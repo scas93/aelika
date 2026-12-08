@@ -284,7 +284,7 @@ function OrderCard({
                     <span>
                       {item.cantidad}× {item.nombreProducto}
                     </span>
-                    <span>${(Number(item.precioUnitario) * item.cantidad).toFixed(2)}</span>
+                    <span>{precioLineaItem(item)}</span>
                   </div>
                   {item.nota && <span className="text-sm italic text-admin-ink-soft">↳ {item.nota}</span>}
                 </li>

@@ -23,7 +23,7 @@ describe('B2C · salidas', () => {
   };
 
   describe('recibo de Telegram ("Pedido recibido")', () => {
-    it('EFECTIVO, lo antes posible: sin línea "Llega en", indicador de cobro pendiente', async () => {
+    it('EFECTIVO, lo antes posible: línea de entrega "Recoge: lo antes posible", indicador de cobro pendiente', async () => {
       await postCheckout(s.h, s.base.tenant.slug, bodyCheckout(s.base));
       await waitForCalls(s.h.fakes.queueAdd);
       expect(recibo().asunto).toBe('Nuevo pedido #1');
@@ -109,7 +109,7 @@ describe('B2C · salidas', () => {
       expect(recibo().texto).toMatchSnapshot();
     });
 
-    it('DOMICILIO: el recibo no menciona entrega ni dirección (congelado tal cual)', async () => {
+    it('DOMICILIO: método, punto de envío y dirección', async () => {
       const punto = await seedPuntoEnvio(s.h.prisma, s.base.tenant.id);
       await postCheckout(
         s.h,
@@ -124,7 +124,7 @@ describe('B2C · salidas', () => {
       );
       await waitForCalls(s.h.fakes.queueAdd);
       const { texto } = recibo();
-      expect(texto).not.toMatch(/Roble|Del Valle|domicilio|Zona Centro/i);
+      expect(texto).toContain('Entrega a domicilio: lo antes posible\nPunto de envío: Zona Centro\nDirección: Calle Roble 12, Del Valle\n');
       expect(texto).toMatchSnapshot();
     });
 

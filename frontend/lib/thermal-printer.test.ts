@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildComandaBytes, type ComandaContext } from "./thermal-printer";
+import { buildComandaBytes, importeLineaItem, precioLineaItem, type ComandaContext } from "./thermal-printer";
 import type { Order } from "./api";
 
 const ctx: ComandaContext = {
@@ -9,7 +9,15 @@ const ctx: ComandaContext = {
   impresoPor: { nombre: "Ana", rol: "OPERADOR" },
 };
 
-function pedido(items: { nombreProducto: string; nota?: string | null }[]): Order {
+type ItemPrueba = {
+  nombreProducto: string;
+  nota?: string | null;
+  precioUnitario?: string;
+  cantidad?: number;
+  modificadores?: { nombreGrupo: string; nombre: string; precioAdicional: string }[];
+};
+
+function pedido(items: ItemPrueba[]): Order {
   return {
     id: "o1",
     folio: "7",
@@ -45,5 +53,32 @@ describe("Comanda WebUSB: nota por producto", () => {
     expect(Array.from(nula)).toStrictEqual(Array.from(sinCampo));
     expect(Array.from(vacia)).toStrictEqual(Array.from(sinCampo));
     expect(texto(pedido([{ nombreProducto: "Latte" }]))).not.toContain(">>");
+  });
+});
+
+describe("Comanda: importe de línea con modificadores", () => {
+  const blondie = {
+    nombreProducto: "Blondie de Lotus",
+    precioUnitario: "38",
+    modificadores: [{ nombreGrupo: "Presentación", nombre: "10 Piezas", precioAdicional: "272" }],
+  };
+
+  it("suma los extras al precio de lista y multiplica por la cantidad", () => {
+    expect(importeLineaItem({ ...blondie, id: "i", productId: "p", cantidad: 1 })).toBe(310);
+    expect(precioLineaItem({ ...blondie, id: "i", productId: "p", cantidad: 2 })).toBe("$620.00");
+  });
+
+  it("sin modificadores (o sin el campo) queda como cantidad × precio", () => {
+    expect(precioLineaItem({ id: "i", productId: "p", nombreProducto: "Pan", precioUnitario: "30.5", cantidad: 2 })).toBe("$61.00");
+    expect(
+      precioLineaItem({ id: "i", productId: "p", nombreProducto: "Pan", precioUnitario: "30.5", cantidad: 2, modificadores: [] }),
+    ).toBe("$61.00");
+  });
+
+  it("la comanda imprime el importe con extras", () => {
+    const t = texto(pedido([blondie]));
+    expect(t).toContain("1x Blondie de Lotus");
+    expect(t).toContain("$310.00");
+    expect(t).not.toContain("$38.00");
   });
 });

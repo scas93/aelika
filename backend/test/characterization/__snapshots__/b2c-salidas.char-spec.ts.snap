@@ -215,12 +215,15 @@ exports[`B2C · salidas HTML del correo (avanzar: PEDIDO_CONFIRMADO / PEDIDO_EN_
 ]
 `;
 
-exports[`B2C · salidas recibo de Telegram ("Pedido recibido") DOMICILIO: el recibo no menciona entrega ni dirección (congelado tal cual) 1`] = `
+exports[`B2C · salidas recibo de Telegram ("Pedido recibido") DOMICILIO: método, punto de envío y dirección 1`] = `
 "NUEVO PEDIDO #1 - Negocio cafe-test
 🕓 PENDIENTE DE COBRO — se cobra al entregar/recoger
 ------------------------------
 Cliente: Ana Prueba
 Telefono: +52 55 1111 2222
+Entrega a domicilio: lo antes posible
+Punto de envío: Zona Centro
+Dirección: Calle Roble 12, Del Valle
 
 1x Café americano (Bebidas) - $45.00 c/u = $45.00
 
@@ -230,12 +233,13 @@ TOTAL: $45.00 MXN
 Recibido: 30/09/2026 10:00"
 `;
 
-exports[`B2C · salidas recibo de Telegram ("Pedido recibido") EFECTIVO, lo antes posible: sin línea "Llega en", indicador de cobro pendiente 1`] = `
+exports[`B2C · salidas recibo de Telegram ("Pedido recibido") EFECTIVO, lo antes posible: línea de entrega "Recoge: lo antes posible", indicador de cobro pendiente 1`] = `
 "NUEVO PEDIDO #1 - Negocio cafe-test
 🕓 PENDIENTE DE COBRO — se cobra al entregar/recoger
 ------------------------------
 Cliente: Ana Prueba
 Telefono: +52 55 1111 2222
+Recoge: lo antes posible
 
 1x Café americano (Bebidas) - $45.00 c/u = $45.00
 
@@ -251,6 +255,7 @@ exports[`B2C · salidas recibo de Telegram ("Pedido recibido") TARJETA: solo se 
 ------------------------------
 Cliente: Ana Prueba
 Telefono: +52 55 1111 2222
+Recoge: lo antes posible
 
 1x Café americano (Bebidas) - $45.00 c/u = $45.00
 
@@ -266,6 +271,7 @@ exports[`B2C · salidas recibo de Telegram ("Pedido recibido") hora específica 
 ------------------------------
 Cliente: Ana Prueba
 Telefono: +52 55 1111 2222
+Recoge: HOY mié 30 sep, 10:45
 Llega en: 10:45
 
 2x Café americano (Bebidas) - $45.00 c/u = $90.00
@@ -286,8 +292,9 @@ exports[`B2C · salidas recibo de Telegram ("Pedido recibido") modificadores por
 ------------------------------
 Cliente: Ana Prueba
 Telefono: +52 55 1111 2222
+Recoge: lo antes posible
 
-1x Café americano (Bebidas) - $45.00 c/u = $85.00
+1x Café americano (Bebidas) - $85.00 c/u = $85.00
    Tamaño: Grande
    Extras: Shot extra
 

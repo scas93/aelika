@@ -107,8 +107,14 @@ export function entregaLinea(order: Order, nombrePuntoEnvio: string | undefined)
     : "Recoger en tienda";
 }
 
+/** Importe de la línea: (precio de lista + extras de los modificadores) × cantidad. Solo presentación. */
+export function importeLineaItem(item: PublicOrderItem): number {
+  const extra = (item.modificadores ?? []).reduce((suma, m) => suma + Number(m.precioAdicional), 0);
+  return Math.round((Number(item.precioUnitario) + extra) * item.cantidad * 100) / 100;
+}
+
 export function precioLineaItem(item: PublicOrderItem): string {
-  return `$${(item.cantidad * Number(item.precioUnitario)).toFixed(2)}`;
+  return `$${importeLineaItem(item).toFixed(2)}`;
 }
 
 // Shared with ComandaImprimible so both surfaces make the exact same
