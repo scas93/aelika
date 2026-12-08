@@ -49,3 +49,45 @@ describe("Ajustes → Pagos", () => {
     expect(fetchTenantSettings).not.toHaveBeenCalled();
   });
 });
+
+describe("Ajustes → Pagos: pago en efectivo", () => {
+  const menudeo = () => {
+    sesion = { token: "t", user: { rol: "DUENO", tenant: { tipoStorefront: "RETAIL_B2C" } } };
+  };
+  const interruptor = () => screen.findByRole("switch", { name: /pago al recoger o al recibir/ });
+
+  it("por defecto (campo ausente) está encendido; sin tarjeta activa no se puede apagar y se explica", async () => {
+    menudeo();
+    fetchTenantSettings.mockResolvedValue(ajustes);
+    render(<Pagos />);
+    const sw = (await interruptor()) as HTMLButtonElement;
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(sw.disabled).toBe(true);
+    expect(screen.getByText(/primero necesitas tener activos los cobros con tarjeta/)).toBeTruthy();
+  });
+
+  it("con tarjeta activa se puede apagar", async () => {
+    menudeo();
+    fetchTenantSettings.mockResolvedValue({ ...ajustes, stripeAccountId: "acct_1", stripeChargesEnabled: true, aceptaEfectivo: true });
+    render(<Pagos />);
+    const sw = (await interruptor()) as HTMLButtonElement;
+    expect(sw.disabled).toBe(false);
+  });
+
+  it("apagado y Stripe inactivo: advertencia visible y no se reactiva solo", async () => {
+    menudeo();
+    fetchTenantSettings.mockResolvedValue({ ...ajustes, aceptaEfectivo: false });
+    render(<Pagos />);
+    const sw = (await interruptor()) as HTMLButtonElement;
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("alert").textContent).toMatch(/no pueden pagar ahora/);
+  });
+
+  it("mayoreo no muestra el interruptor", async () => {
+    sesion = { token: "t", user: { rol: "DUENO", tenant: { tipoStorefront: "RETAIL_B2B" } } };
+    fetchTenantSettings.mockResolvedValue(ajustes);
+    render(<Pagos />);
+    await screen.findByText("Modalidades de cobro");
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+});

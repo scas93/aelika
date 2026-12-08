@@ -290,6 +290,10 @@ export interface PublicTenantInfo {
   // Whether metodoPago = TARJETA can be offered at checkout — the server
   // re-checks this independently at order creation, this is only a UI hint.
   aceptaTarjeta: boolean;
+  // Pago en efectivo («Pagar al recoger/recibir»). Un backend anterior no lo manda: se trata como encendido.
+  aceptaEfectivo?: boolean;
+  // Mínimo (MXN) que Stripe permite cobrar con tarjeta; solo se exige si el efectivo está apagado.
+  minimoTarjeta?: number;
   // Reglas de entrega del negocio — solo para mostrar opciones en el checkout; el servidor las re-valida.
   anticipacionPickupMinutos: number;
   anticipacionDomicilioMinutos: number;
@@ -572,6 +576,8 @@ export interface TenantSettings {
   diasMaxAgendarPickup: number;
   diasMaxAgendarDomicilio: number;
   facturacionModo: FacturacionModo;
+  // Menudeo: el negocio acepta pago en efectivo. Solo se apaga con cobros con tarjeta activos.
+  aceptaEfectivo?: boolean;
   stripeContactEmail: string | null;
   // Read-only — never sent via UpdateTenantSettingsPayload. Managed through
   // createTenantStripeAccount/fetchTenantStripeStatus instead.
@@ -605,6 +611,7 @@ export interface UpdateTenantSettingsPayload {
   horarioAtencion?: HorarioSemana;
   ubicacion?: string;
   facturacionModo?: FacturacionModo;
+  aceptaEfectivo?: boolean;
   anticipacionPickupMinutos?: number;
   anticipacionDomicilioMinutos?: number;
   diasMaxAgendarPickup?: number;
