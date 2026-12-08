@@ -93,6 +93,20 @@ export default function TiendaPage() {
     load();
   }, [slug, router]);
 
+  // Refresca solo los métodos de pago del negocio (el checkout abierto conserva el carrito).
+  async function actualizarPago() {
+    try {
+      const fresco = await fetchPublicTenant(slug);
+      setTenant((prev) =>
+        prev
+          ? { ...prev, aceptaTarjeta: fresco.aceptaTarjeta, aceptaEfectivo: fresco.aceptaEfectivo, minimoTarjeta: fresco.minimoTarjeta }
+          : prev,
+      );
+    } catch {
+      // Sin red: se queda con lo que había; el servidor valida igual.
+    }
+  }
+
   function addToCart(
     productId: string,
     nombre: string,
@@ -354,7 +368,10 @@ export default function TiendaPage() {
 
       {totalItems > 0 && (
         <button
-          onClick={() => setCartOpen(true)}
+          onClick={() => {
+            setCartOpen(true);
+            void actualizarPago();
+          }}
           className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-fit items-center gap-4 rounded-full bg-black px-6 py-3.5 text-sm font-semibold text-white shadow-lg dark:bg-white dark:text-black"
         >
           <span>
@@ -374,6 +391,9 @@ export default function TiendaPage() {
           horario={tenant.horarioAtencion}
           facturacionModo={tenant.facturacionModo}
           aceptaTarjeta={tenant.aceptaTarjeta}
+          aceptaEfectivo={tenant.aceptaEfectivo ?? true}
+          minimoTarjeta={tenant.minimoTarjeta ?? 10}
+          onActualizarPago={actualizarPago}
           anticipacionPickupMinutos={tenant.anticipacionPickupMinutos ?? 0}
           anticipacionDomicilioMinutos={tenant.anticipacionDomicilioMinutos ?? 0}
           diasMaxAgendarPickup={tenant.diasMaxAgendarPickup ?? 0}

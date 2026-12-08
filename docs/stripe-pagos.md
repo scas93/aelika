@@ -50,6 +50,10 @@ Un pedido cuenta cuando está pagado (`estadoPago = PAGADO`); un TARJETA en `PEN
 - **Contadores de `Cliente`** derivados del estado de pago: ver modelo-datos.md.
 - **Corrección de datos** de contadores: `backend/src/scripts/corregir-contadores.ts` (guía `backend/scripts/contadores/README.md`): DRY-RUN por defecto (transacción de solo lectura); `--aplicar` en una sola transacción con verificación por cliente y global (rollback si algo no coincide), idempotente; `--revert <archivo>` restaura los valores previos (incluido `updatedAt`) y se niega si un cliente cambió después, salvo `--forzar`. stdout es NDJSON (el respaldo que se guarda en un archivo local); stderr el resumen sin datos personales. Dentro de Railway exige `--proyecto-esperado`. Nunca se corre en staging/producción sin dry-run revisado.
 
+## Tarjeta como único método (`Tenant.aceptaEfectivo = false`)
+
+Solo con cobros activos. Mínimo de cobro de Stripe en MXN: 10.00 (docs.stripe.com/currencies); un total entre 0 y 10 se rechaza antes de crear el pedido (400 `TOTAL_BAJO_MINIMO_TARJETA`). Si Stripe se desactiva con el efectivo apagado, el negocio queda sin métodos de pago (409 `SIN_METODOS_DE_PAGO`) hasta reactivar Stripe o volver a encender el efectivo. Detalle en pedidos-b2c.md.
+
 ## Reembolsos y Pagos
 
 - `OrdersService.reembolsar` (Gerente/Dueño): `stripe.refunds.create`; `Order.stripeRefundId`; ningún webhook lo confirma (la respuesta de la API es la confirmación). Verifica el detalle B2C antes de tocar Stripe. Best-effort: el cliente pierde esa visita.

@@ -84,6 +84,9 @@ export default function CheckoutModal({
   horario,
   facturacionModo,
   aceptaTarjeta,
+  aceptaEfectivo = true,
+  minimoTarjeta = 10,
+  onActualizarPago,
   anticipacionPickupMinutos = 0,
   anticipacionDomicilioMinutos = 0,
   diasMaxAgendarPickup = 0,
@@ -100,6 +103,12 @@ export default function CheckoutModal({
   horario: HorarioSemana | null;
   facturacionModo: FacturacionModo;
   aceptaTarjeta: boolean;
+  // Pago en efectivo encendido en el negocio (un backend anterior no lo manda: encendido). Apagado → solo tarjeta.
+  aceptaEfectivo?: boolean;
+  // Mínimo (MXN) de Stripe; solo se avisa cuando el efectivo está apagado y el total es menor.
+  minimoTarjeta?: number;
+  // Vuelve a pedir los datos del negocio (métodos de pago) sin perder el carrito.
+  onActualizarPago?: () => void;
   // Reglas de entrega del negocio (horas mínimas por método y días hacia adelante que se puede agendar). El servidor
   // las vuelve a validar; aquí solo definen qué días/horas se ofrecen.
   anticipacionPickupMinutos?: number;
@@ -190,7 +199,12 @@ export default function CheckoutModal({
   const [notas, setNotas] = useState("");
 
   // "pago"
-  const [metodoPago, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
+  const [metodoElegido, setMetodoPago] = useState<MetodoPago>("EFECTIVO");
+  // Método efectivo: nunca uno que el cliente no ve. Sin efectivo → Tarjeta preseleccionada; sin tarjeta → efectivo.
+  const sinMetodosDePago = !aceptaEfectivo && !aceptaTarjeta;
+  const metodoPago: MetodoPago = !aceptaEfectivo ? "TARJETA" : !aceptaTarjeta ? "EFECTIVO" : metodoElegido;
+  // Con el efectivo apagado, un total entre 0 y el mínimo no se puede cobrar con tarjeta: se avisa antes de confirmar.
+  const bajoMinimoTarjeta = !aceptaEfectivo && aceptaTarjeta && total > 0 && total < minimoTarjeta;
   const [requiereFactura, setRequiereFactura] = useState(false);
   const [facturaRazonSocial, setFacturaRazonSocial] = useState("");
   const [facturaRfc, setFacturaRfc] = useState("");
@@ -295,7 +309,7 @@ export default function CheckoutModal({
     facturaCodigoPostal.trim() !== "" &&
     facturaCorreo.trim() !== "";
 
-  const canSubmit = !submitting && (!facturaRequerida || facturaCompleta);
+  const canSubmit = !submitting && !sinMetodosDePago && !bajoMinimoTarjeta && (!facturaRequerida || facturaCompleta);
 
   // Display-only derived values for the redesigned summaries — none of this
   // feeds back into the createPublicOrder payload below.
@@ -376,6 +390,10 @@ export default function CheckoutModal({
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear tu pedido");
+      // El negocio cambió sus métodos de pago con el checkout abierto: se recargan y el carrito se conserva.
+      if (err instanceof ApiError && (err.code === "EFECTIVO_NO_DISPONIBLE" || err.code === "SIN_METODOS_DE_PAGO")) {
+        onActualizarPago?.();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -778,6 +796,7 @@ export default function CheckoutModal({
               <div className="flex flex-col gap-1.5 text-sm font-medium">
                 Método de pago
                 <div className="flex flex-col gap-1.5">
+                  {aceptaEfectivo && (
                   <button
                     type="button"
                     onClick={() => setMetodoPago("EFECTIVO")}
@@ -796,6 +815,7 @@ export default function CheckoutModal({
                     </span>
                     {metodoEntrega === "RECOGER" ? "Pagar al recoger" : "Pagar al recibir"}
                   </button>
+                  )}
 
                   {aceptaTarjeta ? (
                     <button
@@ -929,6 +949,16 @@ export default function CheckoutModal({
                 </div>
               )}
 
+              {sinMetodosDePago && (
+                <p role="alert" className="text-sm text-red-600">
+                  Por ahora este negocio no puede recibir pagos. Intenta de nuevo más tarde.
+                </p>
+              )}
+              {bajoMinimoTarjeta && (
+                <p role="alert" className="text-sm text-red-600">
+                  Este negocio solo acepta pago con tarjeta y el monto mínimo es ${minimoTarjeta.toFixed(2)}. Agrega más productos para continuar.
+                </p>
+              )}
               {error && <p className="text-sm text-red-600">{error}</p>}
 
               <PieFijo>
