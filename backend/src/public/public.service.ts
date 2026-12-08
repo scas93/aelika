@@ -15,6 +15,15 @@ import { ClientesService } from '../clientes/clientes.service';
 import { formatoDuracion, isAbiertoAhora, validarEntregaProgramada, HorarioSemana, ReglasEntrega } from '../common/horario';
 import { resolverFacturacion } from '../common/facturacion';
 import { construirLineaEntrega } from '../common/linea-entrega';
+import {
+  CODIGO_EFECTIVO_NO_DISPONIBLE,
+  CODIGO_SIN_METODOS_DE_PAGO,
+  CODIGO_TOTAL_BAJO_MINIMO_TARJETA,
+  MINIMO_TARJETA_MXN,
+  MSG_EFECTIVO_NO_DISPONIBLE,
+  MSG_SIN_METODOS_DE_PAGO,
+  msgTotalBajoMinimoTarjeta,
+} from '../common/pago-efectivo';
 import { round2 } from '../common/money';
 import { calcularHuellaCheckout, normalizarNombre } from '../common/huella-checkout';
 import {
@@ -101,6 +110,7 @@ export class PublicService {
         horarioAtencion: true,
         ubicacion: true,
         facturacionModo: true,
+        aceptaEfectivo: true,
         stripeAccountId: true,
         stripeChargesEnabled: true,
         tipoStorefront: true,
@@ -130,6 +140,10 @@ export class PublicService {
       // same re-check createOrder does server-side (see step 3 below), so the
       // storefront never shows an option the server would 409 anyway.
       aceptaTarjeta: Boolean(tenant.stripeAccountId) && tenant.stripeChargesEnabled,
+      // Pago en efectivo («Pagar al recoger/recibir»): el negocio puede apagarlo (solo con tarjeta activa). createOrder lo
+      // vuelve a exigir. minimoTarjeta: monto mínimo que Stripe deja cobrar, para avisar antes de confirmar.
+      aceptaEfectivo: tenant.aceptaEfectivo,
+      minimoTarjeta: MINIMO_TARJETA_MXN,
       // Reglas de entrega del negocio (ver validarEntregaProgramada): el storefront solo las usa para mostrar
       // opciones; createOrder las vuelve a exigir.
       anticipacionPickupMinutos: tenant.anticipacionPickupMinutos,
@@ -265,6 +279,7 @@ export class PublicService {
         nombre: true,
         horarioAtencion: true,
         facturacionModo: true,
+        aceptaEfectivo: true,
         stripeAccountId: true,
         stripeChargesEnabled: true,
         anticipacionPickupMinutos: true,
@@ -305,8 +320,23 @@ export class PublicService {
     if (dto.metodoPago === MetodoPago.TRANSFERENCIA) {
       throw new ConflictException('Ese método de pago no está disponible todavía');
     }
-    if (dto.metodoPago === MetodoPago.TARJETA && !(tenant.stripeAccountId && tenant.stripeChargesEnabled)) {
-      throw new ConflictException('Este negocio no acepta pagos con tarjeta todavía');
+    // Efectivo apagado por el negocio (Tenant.aceptaEfectivo): se rechaza aquí aunque la tienda lo oculte (el cliente pudo
+    // abrir el checkout antes del cambio). El `code` deja al checkout refrescar y cambiar a tarjeta sin perder el carrito.
+    const tarjetaDisponible = Boolean(tenant.stripeAccountId && tenant.stripeChargesEnabled);
+    if (dto.metodoPago === MetodoPago.EFECTIVO && !tenant.aceptaEfectivo) {
+      throw new ConflictException(
+        tarjetaDisponible
+          ? { statusCode: 409, error: 'Conflict', message: MSG_EFECTIVO_NO_DISPONIBLE, code: CODIGO_EFECTIVO_NO_DISPONIBLE }
+          : { statusCode: 409, error: 'Conflict', message: MSG_SIN_METODOS_DE_PAGO, code: CODIGO_SIN_METODOS_DE_PAGO },
+      );
+    }
+    if (dto.metodoPago === MetodoPago.TARJETA && !tarjetaDisponible) {
+      // Efectivo apagado + Stripe inactivo: no hay ningún método (el efectivo NO se reactiva solo).
+      throw new ConflictException(
+        tenant.aceptaEfectivo
+          ? 'Este negocio no acepta pagos con tarjeta todavía'
+          : { statusCode: 409, error: 'Conflict', message: MSG_SIN_METODOS_DE_PAGO, code: CODIGO_SIN_METODOS_DE_PAGO },
+      );
     }
 
     // 4. Delivery method / punto de envío — structural checks only (existence,
@@ -415,6 +445,19 @@ export class PublicService {
           `El pedido mínimo para "${puntoEnvio.nombre}" es $${minimo.toFixed(2)} — te faltan $${faltante.toFixed(2)}`,
         );
       }
+    }
+
+    // 6b. Mínimo de cobro con tarjeta (Stripe, MXN). Solo con el efectivo apagado: es la única salida del cliente y, sin este
+    // aviso, el PaymentIntent fallaría y quedaría un pedido FALLIDO. Con efectivo encendido el flujo de tarjeta no cambia.
+    // total = 0 (descuento total) no se cubre aquí a propósito: se comporta como siempre (ver docs/pedidos-b2c.md).
+    if (dto.metodoPago === MetodoPago.TARJETA && !tenant.aceptaEfectivo && total > 0 && total < MINIMO_TARJETA_MXN) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: msgTotalBajoMinimoTarjeta(),
+        code: CODIGO_TOTAL_BAJO_MINIMO_TARJETA,
+        minimo: MINIMO_TARJETA_MXN,
+      });
     }
 
     const notasDescuento = resumenDescuentos.length > 0 ? resumenDescuentos.join('; ') : null;

@@ -19,6 +19,7 @@ import {
   normalizarModalidades,
   validarModalidadesActivas,
 } from '../common/modalidades-cobro';
+import { MSG_APAGAR_EFECTIVO_SIN_TARJETA } from '../common/pago-efectivo';
 import { ClienteCanal, Role } from '../../generated/prisma/enums';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { UpdateNegocioDto } from './dto/update-negocio.dto';
@@ -43,6 +44,7 @@ const SETTINGS_SELECT = {
   diasMaxAgendarPickup: true,
   diasMaxAgendarDomicilio: true,
   facturacionModo: true,
+  aceptaEfectivo: true,
   stripeContactEmail: true,
   // Read-only here — never accepted by UpdateTenantDto. stripeAccountId is
   // set by createOrContinueStripeAccount; charges/payoutsEnabled are only
@@ -151,6 +153,9 @@ export class TenantService {
             dto.modalidadesCobroB2b,
           )
         : undefined;
+    if (dto.aceptaEfectivo === false) {
+      await this.validarApagarEfectivo(tenantId);
+    }
     const tenant = await this.prisma.tenant.update({
       where: { id: tenantId },
       data: {
@@ -166,6 +171,7 @@ export class TenantService {
         ubicacion: dto.ubicacion,
         giroNegocio: dto.giroNegocio,
         facturacionModo: dto.facturacionModo,
+        aceptaEfectivo: dto.aceptaEfectivo,
         stripeContactEmail: dto.stripeContactEmail,
         modalidadesCobroB2b,
         pedidoB2bMinimoPiezas: dto.pedidoB2bMinimoPiezas,
@@ -192,6 +198,23 @@ export class TenantService {
       select: SETTINGS_SELECT,
     });
     return this.present(tenant);
+  }
+
+  /**
+   * Apagar el efectivo solo con cobros con tarjeta activos (cuenta de Stripe con card_payments activo): si no, el checkout
+   * quedaría sin ningún método. Solo menudeo. Encenderlo siempre se permite.
+   */
+  private async validarApagarEfectivo(tenantId: string) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { tipoStorefront: true, stripeAccountId: true, stripeChargesEnabled: true },
+    });
+    if (t.tipoStorefront !== 'RETAIL_B2C') {
+      throw new BadRequestException('El pago en efectivo solo se configura en negocios de menudeo');
+    }
+    if (!(t.stripeAccountId && t.stripeChargesEnabled)) {
+      throw new ConflictException(MSG_APAGAR_EFECTIVO_SIN_TARJETA);
+    }
   }
 
   /**
@@ -394,6 +417,7 @@ export class TenantService {
     diasMaxAgendarPickup: number;
     diasMaxAgendarDomicilio: number;
     facturacionModo: FacturacionModo;
+    aceptaEfectivo: boolean;
     stripeContactEmail: string | null;
     stripeAccountId: string | null;
     stripeChargesEnabled: boolean;
@@ -426,6 +450,7 @@ export class TenantService {
       diasMaxAgendarPickup: tenant.diasMaxAgendarPickup,
       diasMaxAgendarDomicilio: tenant.diasMaxAgendarDomicilio,
       facturacionModo: tenant.facturacionModo,
+      aceptaEfectivo: tenant.aceptaEfectivo,
       stripeAccountId: tenant.stripeAccountId,
       stripeChargesEnabled: tenant.stripeChargesEnabled,
       stripePayoutsEnabled: tenant.stripePayoutsEnabled,

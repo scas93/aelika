@@ -6,6 +6,7 @@ import { ApiError, fetchTenantSettings, type ModalidadPagoB2b } from "@/lib/api"
 import StripeSection from "../stripe-section";
 import ModalidadesCobroSection from "../modalidades-cobro-section";
 import { mensajeSinAcceso } from "../acceso";
+import EfectivoSection from "../efectivo-section";
 import VolverAjustesLink from "../volver-link";
 
 export default function AjustesPagosPage() {
@@ -29,6 +30,7 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
   const [stripeAccountId, setStripeAccountId] = useState<string | null>(null);
   const [stripeChargesEnabled, setStripeChargesEnabled] = useState(false);
   const [stripePayoutsEnabled, setStripePayoutsEnabled] = useState(false);
+  const [aceptaEfectivo, setAceptaEfectivo] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -39,6 +41,7 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
         setStripeAccountId(settings.stripeAccountId);
         setStripeChargesEnabled(settings.stripeChargesEnabled);
         setStripePayoutsEnabled(settings.stripePayoutsEnabled);
+        setAceptaEfectivo(settings.aceptaEfectivo ?? true);
         setModalidades(settings.modalidadesCobroB2b ?? []);
       })
       .catch((err) => setLoadError(err instanceof ApiError ? err.message : "No se pudo cargar la configuración de Stripe"))
@@ -57,7 +60,11 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
     return <ModalidadesCobroSection token={token} activas={modalidades} onUpdated={setModalidades} />;
   }
 
+  const tarjetaActiva = Boolean(stripeAccountId) && stripeChargesEnabled;
+
   return (
+    <div className="flex flex-col gap-4">
+    <EfectivoSection token={token} aceptaEfectivo={aceptaEfectivo} tarjetaActiva={tarjetaActiva} onUpdated={setAceptaEfectivo} />
     <StripeSection
       token={token}
       stripeContactEmail={stripeContactEmail}
@@ -71,5 +78,6 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
         setStripePayoutsEnabled(fields.stripePayoutsEnabled);
       }}
     />
+    </div>
   );
 }

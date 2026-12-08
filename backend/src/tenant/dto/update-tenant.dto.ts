@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsInt,
@@ -53,6 +54,11 @@ export class UpdateTenantDto {
   @IsOptional()
   @IsEnum(FacturacionModo)
   facturacionModo?: FacturacionModo;
+
+  // Menudeo: pago en efectivo en el checkout. Apagarlo exige cobros con tarjeta activos (lo valida TenantService.updateMine).
+  @IsOptional()
+  @IsBoolean()
+  aceptaEfectivo?: boolean;
 
   // Modalidades de cobro B2B activas (Ajustes → Pagos). Reemplaza al antiguo pedidoB2bModoCobro, que ya no se edita por la
   // API (el ValidationPipe whitelist lo descarta). Al menos una, sin repetidas; solo negocios de mayoreo (lo valida el servicio).
