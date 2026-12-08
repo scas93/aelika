@@ -52,7 +52,7 @@ describe('B2C · orden sin DetalleB2C (Etapa 1b-a: sin respaldo de lectura)', ()
     const res = await dueno().get('/orders').expect(200);
     expect(res.body.map((o: { id: string }) => o.id)).toStrictEqual([con.body.id]);
     const et = { ...etiquetasOrder(s.base, res.body[0]) };
-    expectExacto(res.body[0], ordenEsperada({ clienteTelefono: '5500000001' }), et);
+    expectExacto(res.body[0], ordenEsperada({ clienteTelefono: '5500000001' }, { mod: true }), et);
     expect(logsConId(sin1.body.id)).toHaveLength(1);
     expect(logsConId(sin2.body.id)).toHaveLength(1);
     expect(logsConId(con.body.id)).toHaveLength(0);

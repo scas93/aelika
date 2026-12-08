@@ -10,7 +10,7 @@ import { waitForCalls } from './harness';
 describe('B2C · GET /orders/:id de un pedido DOMICILIO completo', () => {
   const s = usarSuite();
 
-  it('devuelve exactamente todos los campos de entrega, factura y totales (los modificadores no viajan en findOne)', async () => {
+  it('devuelve exactamente todos los campos de entrega, factura y totales (con los modificadores de cada línea)', async () => {
     await s.h.prisma.tenant.update({ where: { id: s.base.tenant.id }, data: { facturacionModo: 'OPCIONAL' } });
     const punto = await seedPuntoEnvio(s.h.prisma, s.base.tenant.id, { nombre: 'Zona Centro', pedidoMinimo: '50.00' });
     await seedPromocion(s.h.prisma, s.base.tenant.id, 'DESCUENTO_PRODUCTO', {
@@ -85,8 +85,17 @@ describe('B2C · GET /orders/:id de un pedido DOMICILIO completo', () => {
         notasDescuento: 'Concha x2 (-10%)',
         total: '224.9',
         items: [
-          itemEsperado({ cantidad: 2 }),
-          itemEsperado({ productId: '<productoB>', nombreProducto: 'Concha', precioUnitario: '30.5', cantidad: 2 }),
+          itemEsperado(
+            {
+              cantidad: 2,
+              modificadores: [
+                { nombreGrupo: 'Tamaño', nombre: 'Grande', precioAdicional: '30' },
+                { nombreGrupo: 'Extras', nombre: 'Shot extra', precioAdicional: '10' },
+              ],
+            },
+            true,
+          ),
+          itemEsperado({ productId: '<productoB>', nombreProducto: 'Concha', precioUnitario: '30.5', cantidad: 2 }, true),
         ],
       }),
       etiquetasOrder(s.base, res.body, { [punto.id]: 'punto' }),
