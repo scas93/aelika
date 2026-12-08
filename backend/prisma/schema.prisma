@@ -144,6 +144,10 @@ model Tenant {
   // Whether/how factura* fields on Order are required at checkout — see
   // FacturacionModo and PublicService.createOrder.
   facturacionModo              FacturacionModo    @default(DESACTIVADO)
+  // Menudeo (B2C): si el checkout ofrece pago en efectivo («Pagar al recoger» / «Pagar al recibir»). Encendido por default (también
+  // para negocios existentes). Solo se puede apagar con cobros con tarjeta activos (TenantService.updateMine); si luego Stripe se
+  // desactiva NO se reactiva solo: el checkout queda sin método y avisa. Ver PublicService.createOrder.
+  aceptaEfectivo               Boolean            @default(true)
   // Stripe Connect connected account for this tenant (platform = Aelika).
   // Null until POST /tenant/me/stripe-account is called — see
   // TenantService.createOrContinueStripeAccount. chargesEnabled/payoutsEnabled
