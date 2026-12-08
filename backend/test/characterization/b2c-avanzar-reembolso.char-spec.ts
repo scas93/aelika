@@ -171,10 +171,10 @@ describe('B2C · reembolsar', () => {
   it('caso válido: reembolso total, reverse_transfer, estadoPago REEMBOLSADO + stripeRefundId', async () => {
     const { order, piId } = await pedidoPagadoConTarjeta();
     const res = await dueno().post(`/orders/${order.id}/reembolsar`).expect(201);
-    // aquí el include es items:true (sin `modificadores` en cada item)
+    // el include trae `modificadores` en cada item (vacío si la línea no tiene)
     expectExacto(
       res.body,
-      ordenEsperada({ metodoPago: 'TARJETA', estadoPago: 'REEMBOLSADO', stripePaymentIntentId: 'pi_char_1', stripeRefundId: 're_char_1' }),
+      ordenEsperada({ metodoPago: 'TARJETA', estadoPago: 'REEMBOLSADO', stripePaymentIntentId: 'pi_char_1', stripeRefundId: 're_char_1' }, { mod: true }),
       etiquetasOrder(s.base, order),
     );
     expect(s.h.fakes.refundsCreate).toHaveBeenCalledTimes(1);

@@ -394,6 +394,8 @@ export interface PublicOrderItem {
   cantidad: number;
   // Nota por producto (solo B2C); null cuando la línea no la trae.
   nota?: string | null;
+  // Extras de la línea (precioAdicional por unidad, string decimal); ausente si el endpoint no los incluye.
+  modificadores?: { nombreGrupo: string; nombre: string; precioAdicional: string }[];
 }
 
 export type EstadoPedido = "PENDIENTE_CONFIRMACION" | "CONFIRMADO_SURTIENDO" | "LISTO_ENTREGA" | "DESPACHADO";

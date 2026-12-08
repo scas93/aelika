@@ -19,6 +19,7 @@ import {
   entregaLinea,
   formatFechaHora,
   isWebUsbSupported,
+  lineaModificador,
   precioLineaItem,
   printComandaWebUsb,
   ROLE_LABEL,
@@ -284,7 +285,7 @@ function OrderCard({
                     <span>
                       {item.cantidad}× {item.nombreProducto}
                     </span>
-                    <span>${(Number(item.precioUnitario) * item.cantidad).toFixed(2)}</span>
+                    <span>{precioLineaItem(item)}</span>
                   </div>
                   {item.nota && <span className="text-sm italic text-admin-ink-soft">↳ {item.nota}</span>}
                 </li>
@@ -447,6 +448,11 @@ function ComandaImprimible({
                   <p className="text-right">{precioTexto}</p>
                 </>
               )}
+              {item.modificadores?.map((m, i) => (
+                <p key={i} className="break-words pl-3 text-sm font-normal">
+                  {lineaModificador(m)}
+                </p>
+              ))}
               {item.nota && <p className="pl-3 text-sm font-normal italic">↳ {item.nota}</p>}
             </li>
           );

@@ -35,7 +35,7 @@ describe('B2C · reembolsar con campos de entrega/hora (Etapa 1)', () => {
         direccionNumero: '12-B',
         direccionColonia: 'Del Valle',
         direccionReferencias: 'Portón azul',
-      }),
+      }, { mod: true }),
       etiquetasOrder(s.base, order, { [punto.id]: 'punto' }),
     );
   });
@@ -55,7 +55,8 @@ describe('B2C · reembolsar con campos de entrega/hora (Etapa 1)', () => {
         stripeRefundId: 're_char_1',
         horaRecogidaTipo: 'HORA_ESPECIFICA',
         horaRecogida: '10:30',
-        items: [itemEsperado()],
+        fechaEntrega: '2026-09-30',
+        items: [itemEsperado({}, true)],
       }),
       etiquetasOrder(s.base, order),
     );

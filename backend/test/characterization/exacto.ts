@@ -65,6 +65,7 @@ export function ordenEsperada(overrides: Record<string, unknown> = {}, opts: { m
     notas: null,
     horaRecogidaTipo: 'LO_ANTES_POSIBLE',
     horaRecogida: null,
+    fechaEntrega: null,
     metodoPago: 'EFECTIVO',
     estadoPago: 'PAGADO',
     stripePaymentIntentId: null,

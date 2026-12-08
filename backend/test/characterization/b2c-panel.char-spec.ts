@@ -7,31 +7,31 @@ import { clienteEsperado, expectError, itemEsperado, ordenEsperada } from './exa
 // Área 5 · Panel: findAll, findOne, histórico, CSV, summary*, clientes (summaryDaily, activos, lista).
 // Todas las respuestas con igualdad estricta (claves + valores; ids y fechas normalizados).
 
-/** Pedidos del escenario tal como los devuelve findAll/findOne (items SIN `modificadores`). */
+/** Pedidos del escenario tal como los devuelve findAll/findOne (items con `modificadores`, vacío si la línea no tiene). */
 const PEDIDOS: Record<string, Record<string, unknown>> = {
   '5': ordenEsperada({
     id: '<order5>', folio: '5', clienteNombre: 'Diego Prueba', clienteTelefono: '5566667777', clienteId: '<cliente:5566667777>',
     metodoPago: 'TARJETA', estadoPago: 'PAGADO', stripePaymentIntentId: 'pi_char_2', estadoPedido: 'CONFIRMADO_SURTIENDO', total: '30.5',
-    items: [itemEsperado({ orderId: '<order5>', productId: '<productoB>', nombreProducto: 'Concha', precioUnitario: '30.5' })],
+    items: [itemEsperado({ orderId: '<order5>', productId: '<productoB>', nombreProducto: 'Concha', precioUnitario: '30.5' }, true)],
   }),
   '4': ordenEsperada({
     id: '<order4>', folio: '4', clienteNombre: 'Carla Prueba', clienteTelefono: '5544445555', clienteCorreo: 'carla@test.com',
     clienteId: '<cliente:5544445555>', metodoPago: 'TARJETA', estadoPago: 'PENDIENTE', stripePaymentIntentId: 'pi_char_1', total: '45',
-    items: [itemEsperado({ orderId: '<order4>' })],
+    items: [itemEsperado({ orderId: '<order4>' }, true)],
   }),
   '3': ordenEsperada({
     id: '<order3>', folio: '3', clienteNombre: 'Ana Prueba', clienteTelefono: '5511112222', clienteId: '<cliente:5511112222>', total: '90',
-    items: [itemEsperado({ orderId: '<order3>', cantidad: 2 })],
+    items: [itemEsperado({ orderId: '<order3>', cantidad: 2 }, true)],
   }),
   '2': ordenEsperada({
     id: '<order2>', folio: '2', clienteNombre: 'Beto Prueba', clienteTelefono: '5522223333', clienteId: '<cliente:5522223333>',
     estadoPedido: 'CONFIRMADO_SURTIENDO', total: '61',
-    items: [itemEsperado({ orderId: '<order2>', productId: '<productoB>', nombreProducto: 'Concha', precioUnitario: '30.5', cantidad: 2 })],
+    items: [itemEsperado({ orderId: '<order2>', productId: '<productoB>', nombreProducto: 'Concha', precioUnitario: '30.5', cantidad: 2 }, true)],
   }),
   '1': ordenEsperada({
     id: '<order1>', folio: '1', clienteNombre: 'Ana Prueba', clienteTelefono: '5511112222', clienteId: '<cliente:5511112222>',
     estadoPedido: 'DESPACHADO', total: '45',
-    items: [itemEsperado({ orderId: '<order1>' })],
+    items: [itemEsperado({ orderId: '<order1>' }, true)],
   }),
 };
 const pedidos = (...folios: string[]) => folios.map((f) => PEDIDOS[f]);
@@ -146,7 +146,7 @@ describe('B2C · panel', () => {
   });
 
   describe('GET /orders/:id', () => {
-    it('devuelve la orden con items (sin modificadores) y 404 si no existe', async () => {
+    it('devuelve la orden con items (con modificadores) y 404 si no existe', async () => {
       const res = await api().get(`/orders/${e.ids.o3}`).expect(200);
       // etiquetas necesitan el resto de pedidos solo para los ids; aquí basta con el propio cuerpo.
       exactoUno(res.body, PEDIDOS['3']);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildComandaBytes, type ComandaContext } from "./thermal-printer";
+import { buildComandaBytes, importeLineaItem, precioLineaItem, type ComandaContext } from "./thermal-printer";
 import type { Order } from "./api";
 
 const ctx: ComandaContext = {
@@ -9,7 +9,15 @@ const ctx: ComandaContext = {
   impresoPor: { nombre: "Ana", rol: "OPERADOR" },
 };
 
-function pedido(items: { nombreProducto: string; nota?: string | null }[]): Order {
+type ItemPrueba = {
+  nombreProducto: string;
+  nota?: string | null;
+  precioUnitario?: string;
+  cantidad?: number;
+  modificadores?: { nombreGrupo: string; nombre: string; precioAdicional: string }[];
+};
+
+function pedido(items: ItemPrueba[]): Order {
   return {
     id: "o1",
     folio: "7",
@@ -45,5 +53,63 @@ describe("Comanda WebUSB: nota por producto", () => {
     expect(Array.from(nula)).toStrictEqual(Array.from(sinCampo));
     expect(Array.from(vacia)).toStrictEqual(Array.from(sinCampo));
     expect(texto(pedido([{ nombreProducto: "Latte" }]))).not.toContain(">>");
+  });
+});
+
+describe("Comanda: importe de línea con modificadores", () => {
+  const blondie = {
+    nombreProducto: "Blondie de Lotus",
+    precioUnitario: "38",
+    modificadores: [{ nombreGrupo: "Presentación", nombre: "10 Piezas", precioAdicional: "272" }],
+  };
+
+  it("suma los extras al precio de lista y multiplica por la cantidad", () => {
+    expect(importeLineaItem({ ...blondie, id: "i", productId: "p", cantidad: 1 })).toBe(310);
+    expect(precioLineaItem({ ...blondie, id: "i", productId: "p", cantidad: 2 })).toBe("$620.00");
+  });
+
+  it("sin modificadores (o sin el campo) queda como cantidad × precio", () => {
+    expect(precioLineaItem({ id: "i", productId: "p", nombreProducto: "Pan", precioUnitario: "30.5", cantidad: 2 })).toBe("$61.00");
+    expect(
+      precioLineaItem({ id: "i", productId: "p", nombreProducto: "Pan", precioUnitario: "30.5", cantidad: 2, modificadores: [] }),
+    ).toBe("$61.00");
+  });
+
+  it("la comanda imprime el importe con extras", () => {
+    const t = texto(pedido([blondie]));
+    expect(t).toContain("1x Blondie de Lotus");
+    expect(t).toContain("$310.00");
+    expect(t).not.toContain("$38.00");
+  });
+});
+
+describe("Comanda: modificadores bajo cada producto", () => {
+  const mods = [
+    { nombreGrupo: "Piezas Lotus", nombre: "10 Piezas", precioAdicional: "272" },
+    { nombreGrupo: "Leche", nombre: "Entera", precioAdicional: "0" },
+  ];
+
+  it("lista cada modificador (también los gratis) entre el producto y su nota", () => {
+    const t = texto(pedido([{ nombreProducto: "Blondie", modificadores: mods, nota: "Sin caja" }, { nombreProducto: "Pan" }]));
+    const i = (x: string) => t.indexOf(x);
+    expect(i("Blondie")).toBeLessThan(i("Piezas Lotus: 10 Piezas"));
+    expect(i("Piezas Lotus: 10 Piezas")).toBeLessThan(i("Leche: Entera"));
+    expect(i("Leche: Entera")).toBeLessThan(i(">> Sin caja"));
+    expect(i(">> Sin caja")).toBeLessThan(i("Pan"));
+  });
+
+  it("un nombre largo no se corta: se conserva completo (la impresora lo ajusta)", () => {
+    const largo = { nombreGrupo: "Presentación especial de temporada", nombre: "Caja de diez piezas surtidas con relleno de lotus", precioAdicional: "0" };
+    const t = texto(pedido([{ nombreProducto: "Blondie", modificadores: [largo] }]));
+    // Se parte en varias líneas por palabras (ancho 56), sin perder texto.
+    const aplanado = t.replace(/\n/g, " ");
+    expect(aplanado).toContain("temporada: Caja de diez piezas");
+    expect(aplanado).toContain("surtidas con relleno de lotus");
+  });
+
+  it("sin modificadores los bytes no cambian", () => {
+    expect(Array.from(buildComandaBytes(pedido([{ nombreProducto: "Pan", modificadores: [] }]), ctx))).toStrictEqual(
+      Array.from(buildComandaBytes(pedido([{ nombreProducto: "Pan" }]), ctx)),
+    );
   });
 });

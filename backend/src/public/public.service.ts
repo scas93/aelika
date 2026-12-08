@@ -14,6 +14,7 @@ import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { ClientesService } from '../clientes/clientes.service';
 import { formatoDuracion, isAbiertoAhora, validarEntregaProgramada, HorarioSemana, ReglasEntrega } from '../common/horario';
 import { resolverFacturacion } from '../common/facturacion';
+import { construirLineaEntrega } from '../common/linea-entrega';
 import { round2 } from '../common/money';
 import { calcularHuellaCheckout, normalizarNombre } from '../common/huella-checkout';
 import {
@@ -864,12 +865,13 @@ export class PublicService {
   ): Promise<void> {
     const productIds = order.items.map((item) => item.productId).filter((id): id is string => id !== null);
     const categoriaPorProducto = await this.resolverCategoriasPorProducto(productIds);
+    const puntoEnvioNombre = await this.resolverNombrePuntoEnvio(order.detalleB2c?.puntoEnvioId);
 
     // Fire-and-forget: ningún fallo al armar el recibo debe convertirse en un rechazo sin manejar ni afectar
     // al pedido. Una orden sin DetalleB2C (inconsistencia; ya registrada por exigirDetalleB2C) no genera recibo.
     let texto: string;
     try {
-      texto = this.construirReciboPedidoRecibido(tenantNombre, order, categoriaPorProducto);
+      texto = this.construirReciboPedidoRecibido(tenantNombre, order, categoriaPorProducto, puntoEnvioNombre);
     } catch (err) {
       this.logger.error(`No se pudo armar el recibo de Telegram del pedido ${order.id}: ${err instanceof Error ? err.message : err}`);
       return;
@@ -914,6 +916,21 @@ export class PublicService {
         `No se pudieron resolver categorías para la notificación de pedido recibido: ${error?.message ?? error}`,
       );
       return new Map();
+    }
+  }
+
+  /**
+   * Nombre actual del punto de envío (solo DOMICILIO). Best-effort como las categorías: si la consulta falla o el
+   * punto ya no existe, el recibo omite esa línea en vez de fallar.
+   */
+  private async resolverNombrePuntoEnvio(puntoEnvioId: string | null | undefined): Promise<string | undefined> {
+    if (!puntoEnvioId) return undefined;
+    try {
+      const punto = await this.prisma.puntoEnvio.findUnique({ where: { id: puntoEnvioId }, select: { nombre: true } });
+      return punto?.nombre;
+    } catch (error: any) {
+      this.logger.error(`No se pudo resolver el punto de envío para la notificación de pedido recibido: ${error?.message ?? error}`);
+      return undefined;
     }
   }
 
@@ -976,8 +993,8 @@ export class PublicService {
    * Texto del mensaje de Telegram para "Pedido recibido" — recibo detallado:
    * folio + indicador de cobro (lo primero, antes que cualquier otro dato —
    * es la señal operativa más urgente para quien recibe la notificación),
-   * cliente/teléfono, hora de recogida (solo si HORA_ESPECIFICA — omitida
-   * por completo si LO_ANTES_POSIBLE, no se inventa un estimado), cada línea
+   * cliente/teléfono, línea de entrega (método + día + hora, "lo antes posible"
+   * si no hay hora; en DOMICILIO además punto de envío y dirección), cada línea
    * con sus modificadores como "Grupo: Opción", y el total real del pedido.
    *
    * El subtotal de cada línea es (precioUnitario + suma de precioAdicional
@@ -1003,9 +1020,11 @@ export class PublicService {
     tenantNombre: string,
     order: Prisma.OrderGetPayload<{ include: { items: { include: { modificadores: true } }; detalleB2c: true } }>,
     categoriaPorProducto: Map<string, string>,
+    puntoEnvioNombre?: string,
+    ahora: Date = new Date(),
   ): string {
-    // Hora de recogida: del DetalleB2C vía aRespuestaOrder (sin detalle lanza; encolarPedidoRecibido lo captura y no tumba el pedido).
-    const { horaRecogidaTipo, horaRecogida } = aRespuestaOrder(order);
+    // Entrega: del DetalleB2C vía aRespuestaOrder (sin detalle lanza; encolarPedidoRecibido lo captura y no tumba el pedido).
+    const entrega = exigirDetalleB2C(order).detalleB2c;
     const lineas: string[] = [
       `NUEVO PEDIDO #${order.folio} - ${tenantNombre}`,
       this.construirIndicadorPago({ metodoPago: order.metodoPago, estadoPago: order.estadoPago }),
@@ -1014,21 +1033,42 @@ export class PublicService {
       `Telefono: ${order.clienteTelefono}`,
     ];
 
-    if (horaRecogidaTipo === HoraRecogidaTipo.HORA_ESPECIFICA && horaRecogida) {
-      lineas.push(`Llega en: ${horaRecogida}`);
+    // Método, día y hora (HOY/MAÑANA contra `ahora`, en hora de CDMX). Siempre se imprime, también en "lo antes posible".
+    lineas.push(
+      construirLineaEntrega(
+        {
+          metodoEntrega: entrega.metodoEntrega,
+          horaRecogidaTipo: entrega.horaRecogidaTipo,
+          horaRecogida: entrega.horaRecogida,
+          fechaEntrega: entrega.fechaEntrega,
+          createdAt: order.createdAt,
+        },
+        ahora,
+      ),
+    );
+    if (entrega.metodoEntrega === MetodoEntrega.DOMICILIO) {
+      if (puntoEnvioNombre) lineas.push(`Punto de envío: ${puntoEnvioNombre}`);
+      const direccion = [
+        entrega.direccionCalle && entrega.direccionNumero ? `${entrega.direccionCalle} ${entrega.direccionNumero}` : entrega.direccionCalle,
+        entrega.direccionColonia,
+      ].filter((parte): parte is string => !!parte && parte.trim() !== '');
+      if (direccion.length > 0) lineas.push(`Dirección: ${direccion.join(', ')}`);
+      if (entrega.direccionReferencias?.trim()) lineas.push(`Referencias: ${entrega.direccionReferencias.trim()}`);
     }
 
     lineas.push('');
 
     order.items.forEach((item, index) => {
       const extraPorUnidad = item.modificadores.reduce((sum, m) => sum + Number(m.precioAdicional), 0);
-      const subtotalLinea = round2((Number(item.precioUnitario) + extraPorUnidad) * item.cantidad);
+      // "c/u" incluye los extras de los modificadores: cantidad × c/u = importe de la línea (solo presentación).
+      const precioConExtras = round2(Number(item.precioUnitario) + extraPorUnidad);
+      const subtotalLinea = round2(precioConExtras * item.cantidad);
 
       const categoria = item.productId ? categoriaPorProducto.get(item.productId) : undefined;
       const nombreConCategoria = categoria ? `${item.nombreProducto} (${categoria})` : item.nombreProducto;
 
       lineas.push(
-        `${item.cantidad}x ${nombreConCategoria} - $${Number(item.precioUnitario).toFixed(2)} c/u = $${subtotalLinea.toFixed(2)}`,
+        `${item.cantidad}x ${nombreConCategoria} - $${precioConExtras.toFixed(2)} c/u = $${subtotalLinea.toFixed(2)}`,
       );
       for (const modificador of item.modificadores) {
         lineas.push(`   ${modificador.nombreGrupo}: ${modificador.nombre}`);

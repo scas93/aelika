@@ -34,6 +34,9 @@ import {
 import { ESTADOS_B2C } from './estados-b2c';
 import { FiltroImporteOperador, filtroImporteWhere } from '../common/filtro-importe';
 
+// Extras de cada línea: la comanda y el panel los suman al precio de lista (solo presentación).
+const MODIFICADORES_SELECT = { select: { nombreGrupo: true, nombre: true, precioAdicional: true } } as const;
+
 // Sequential, one-way status flow (see CLAUDE.md) — no arbitrary jumps, no
 // going back. DESPACHADO has no next step.
 const SIGUIENTE_ESTADO: Record<EstadoPedido, EstadoPedido | null> = {
@@ -103,7 +106,7 @@ export class OrdersService {
             : undefined,
       },
       orderBy: { createdAt: 'desc' },
-      include: { items: true, detalleB2c: true },
+      include: { items: { include: { modificadores: MODIFICADORES_SELECT } }, detalleB2c: true },
     });
     return aRespuestaOrdenes(ordenes);
   }
@@ -291,7 +294,7 @@ export class OrdersService {
   async findOne(id: string) {
     const order = await this.tenantPrisma.client.order.findUnique({
       where: { id, tipo: TipoOrden.B2C },
-      include: { items: true, detalleB2c: true },
+      include: { items: { include: { modificadores: MODIFICADORES_SELECT } }, detalleB2c: true },
     });
     if (!order) {
       throw new NotFoundException('Pedido no encontrado');
@@ -554,7 +557,7 @@ export class OrdersService {
       const reembolsada = await this.tenantPrisma.client.order.update({
         where: { id },
         data: { estadoPago: EstadoPago.REEMBOLSADO, stripeRefundId: refund.id },
-        include: { items: true, detalleB2c: true },
+        include: { items: { include: { modificadores: MODIFICADORES_SELECT } }, detalleB2c: true },
       });
       // El cliente pierde esa visita en totalPedidos (REEMBOLSADO ya no cuenta).
       // Best-effort: el reembolso en Stripe y el update de arriba ya ocurrieron — un fallo

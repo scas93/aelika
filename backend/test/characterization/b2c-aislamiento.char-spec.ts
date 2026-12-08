@@ -46,8 +46,8 @@ describe('B2C · aislamiento multi-tenant', () => {
   const DIAS_VACIOS = ['21', '22', '23', '24', '25', '26', '27', '28', '29'];
   const paginaVacia = { data: [], total: 0, page: 1, limit: 25, totalPages: 0 };
 
-  /** Pedido de B tal como lo devuelve findAll (items sin `modificadores`). */
-  const pedidoDeB = () => ordenEsperada({ clienteNombre: 'Cliente de B', clienteTelefono: '5588880001' });
+  /** Pedido de B tal como lo devuelve findAll (items con `modificadores`, vacío). */
+  const pedidoDeB = () => ordenEsperada({ clienteNombre: 'Cliente de B', clienteTelefono: '5588880001' }, { mod: true });
 
   it('B no puede leer un pedido de A por id (404, igual que un id inexistente)', async () => {
     expectError(await apiB().get(`/orders/${ids.efectivoA}`), 404, 'Pedido no encontrado');
