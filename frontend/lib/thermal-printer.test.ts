@@ -82,3 +82,34 @@ describe("Comanda: importe de línea con modificadores", () => {
     expect(t).not.toContain("$38.00");
   });
 });
+
+describe("Comanda: modificadores bajo cada producto", () => {
+  const mods = [
+    { nombreGrupo: "Piezas Lotus", nombre: "10 Piezas", precioAdicional: "272" },
+    { nombreGrupo: "Leche", nombre: "Entera", precioAdicional: "0" },
+  ];
+
+  it("lista cada modificador (también los gratis) entre el producto y su nota", () => {
+    const t = texto(pedido([{ nombreProducto: "Blondie", modificadores: mods, nota: "Sin caja" }, { nombreProducto: "Pan" }]));
+    const i = (x: string) => t.indexOf(x);
+    expect(i("Blondie")).toBeLessThan(i("Piezas Lotus: 10 Piezas"));
+    expect(i("Piezas Lotus: 10 Piezas")).toBeLessThan(i("Leche: Entera"));
+    expect(i("Leche: Entera")).toBeLessThan(i(">> Sin caja"));
+    expect(i(">> Sin caja")).toBeLessThan(i("Pan"));
+  });
+
+  it("un nombre largo no se corta: se conserva completo (la impresora lo ajusta)", () => {
+    const largo = { nombreGrupo: "Presentación especial de temporada", nombre: "Caja de diez piezas surtidas con relleno de lotus", precioAdicional: "0" };
+    const t = texto(pedido([{ nombreProducto: "Blondie", modificadores: [largo] }]));
+    // Se parte en varias líneas por palabras (ancho 56), sin perder texto.
+    const aplanado = t.replace(/\n/g, " ");
+    expect(aplanado).toContain("temporada: Caja de diez piezas");
+    expect(aplanado).toContain("surtidas con relleno de lotus");
+  });
+
+  it("sin modificadores los bytes no cambian", () => {
+    expect(Array.from(buildComandaBytes(pedido([{ nombreProducto: "Pan", modificadores: [] }]), ctx))).toStrictEqual(
+      Array.from(buildComandaBytes(pedido([{ nombreProducto: "Pan" }]), ctx)),
+    );
+  });
+});

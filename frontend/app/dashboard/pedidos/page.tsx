@@ -19,6 +19,7 @@ import {
   entregaLinea,
   formatFechaHora,
   isWebUsbSupported,
+  lineaModificador,
   precioLineaItem,
   printComandaWebUsb,
   ROLE_LABEL,
@@ -447,6 +448,11 @@ function ComandaImprimible({
                   <p className="text-right">{precioTexto}</p>
                 </>
               )}
+              {item.modificadores?.map((m, i) => (
+                <p key={i} className="break-words pl-3 text-sm font-normal">
+                  {lineaModificador(m)}
+                </p>
+              ))}
               {item.nota && <p className="pl-3 text-sm font-normal italic">↳ {item.nota}</p>}
             </li>
           );
