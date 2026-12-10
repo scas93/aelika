@@ -279,7 +279,7 @@ describe('B2B · exportaciones Excel', () => {
     const pagados = filas(
       (
         await descargar(dueno(), '/pedidos-b2b/export-xlsx?estadoPago=PAGADO')
-      ).libro.getWorksheet('Pedidos')!,
+      ).libro.getWorksheet('Datos pedidos')!,
     );
     expect(pagados.map((r) => r['Negocio'])).toStrictEqual(['Abarrotes Uno']);
 
@@ -290,7 +290,7 @@ describe('B2B · exportaciones Excel', () => {
           dueno(),
           '/pedidos-b2b/export-xlsx?estados=PENDIENTE_CONFIRMACION,CONFIRMADO_SURTIENDO,EN_PROCESO&cancelado=false&desde=2026-10-05&hasta=2026-10-05',
         )
-      ).libro.getWorksheet('Pedidos')!,
+      ).libro.getWorksheet('Datos pedidos')!,
     );
     expect(
       activos.map((r) => [r['Negocio'], r['Estado del pedido']]),
@@ -313,11 +313,14 @@ describe('B2B · exportaciones Excel', () => {
     const base =
       '/pedidos-b2b/export-xlsx?estados=PENDIENTE_CONFIRMACION,CONFIRMADO_SURTIENDO,EN_PROCESO&cancelado=false&desde=2026-10-05&hasta=2026-10-05';
     const { libro } = await descargar(apiRol(s.h, s.base, 'GERENTE'), base);
+    // Cambio deliberado (formato agrupado también en Pedidos activos): sus tablas planas pasan a «Datos pedidos» y «Datos entregas».
     expect(libro.worksheets.map((h) => h.name)).toStrictEqual([
       'Pedidos',
       'Entregas',
+      'Datos pedidos',
+      'Datos entregas',
     ]);
-    const hoja = libro.getWorksheet('Entregas')!;
+    const hoja = libro.getWorksheet('Datos entregas')!;
     // Columnas de Pedidos activos definidas por producto: sin Folio, Código del cliente ni Cerrada el; el importe se abre
     // en Subtotal / Descuento / Total.
     expect((hoja.getRow(1).values as string[]).slice(1)).toStrictEqual([
@@ -384,11 +387,11 @@ describe('B2B · exportaciones Excel', () => {
     const porNegocio = (await descargar(dueno(), `${base}&negocioNombre=cafet`))
       .libro;
     expect(
-      filas(porNegocio.getWorksheet('Pedidos')!).map((r) => r['Negocio']),
+      filas(porNegocio.getWorksheet('Datos pedidos')!).map((r) => r['Negocio']),
     ).toStrictEqual(['Cafetería Tres']);
     expect(
       new Set(
-        filas(porNegocio.getWorksheet('Entregas')!).map((r) => r['Negocio']),
+        filas(porNegocio.getWorksheet('Datos entregas')!).map((r) => r['Negocio']),
       ),
     ).toStrictEqual(new Set(['Cafetería Tres']));
     const porEstado = (
@@ -398,14 +401,14 @@ describe('B2B · exportaciones Excel', () => {
       )
     ).libro;
     expect(
-      filas(porEstado.getWorksheet('Pedidos')!).map((r) => r['Negocio']),
+      filas(porEstado.getWorksheet('Datos pedidos')!).map((r) => r['Negocio']),
     ).toStrictEqual(['Abarrotes Uno']);
-    expect(filas(porEstado.getWorksheet('Entregas')!)).toHaveLength(3);
+    expect(filas(porEstado.getWorksheet('Datos entregas')!)).toHaveLength(3);
 
     // Pedidos vacío ⇒ Entregas existe, vacía y con encabezados.
     const vacio = (await descargar(dueno(), `${base}&estadoPago=PAGADO`)).libro;
-    expect(filas(vacio.getWorksheet('Pedidos')!)).toHaveLength(0);
-    const hojaVacia = vacio.getWorksheet('Entregas')!;
+    expect(filas(vacio.getWorksheet('Datos pedidos')!)).toHaveLength(0);
+    const hojaVacia = vacio.getWorksheet('Datos entregas')!;
     expect(filas(hojaVacia)).toHaveLength(0);
     expect((hojaVacia.getRow(1).values as string[]).slice(1)[0]).toBe('Negocio');
   });
@@ -433,9 +436,9 @@ describe('B2B · exportaciones Excel', () => {
   it('Pedidos activos: columnas exactas y en orden de ambas hojas (formatos de moneda intactos)', async () => {
     await escenario();
     const { libro } = await descargar(dueno(), RUTA_ACTIVOS);
-    expect(libro.worksheets.map((h) => h.name)).toStrictEqual(['Pedidos', 'Entregas']);
-    expect(encabezados(libro.getWorksheet('Pedidos')!)).toStrictEqual(ENCABEZADOS_PEDIDOS_ACTIVOS);
-    expect(encabezados(libro.getWorksheet('Entregas')!)).toStrictEqual([
+    expect(libro.worksheets.map((h) => h.name)).toStrictEqual(['Pedidos', 'Entregas', 'Datos pedidos', 'Datos entregas']);
+    expect(encabezados(libro.getWorksheet('Datos pedidos')!)).toStrictEqual(ENCABEZADOS_PEDIDOS_ACTIVOS);
+    expect(encabezados(libro.getWorksheet('Datos entregas')!)).toStrictEqual([
       'Negocio',
       'Fecha de entrega',
       'Día',
@@ -446,9 +449,9 @@ describe('B2B · exportaciones Excel', () => {
       'Total',
       'Nota de la entrega',
     ]);
-    const entregas = libro.getWorksheet('Entregas')!;
+    const entregas = libro.getWorksheet('Datos entregas')!;
     for (const col of [6, 7, 8]) expect(entregas.getRow(2).getCell(col).numFmt).toContain('$');
-    const pedidos = libro.getWorksheet('Pedidos')!;
+    const pedidos = libro.getWorksheet('Datos pedidos')!;
     for (const col of [9, 11, 12]) expect(pedidos.getRow(2).getCell(col).numFmt).toContain('$');
   });
 
@@ -467,7 +470,7 @@ describe('B2B · exportaciones Excel', () => {
       dueno(),
       '/pedidos-b2b/export-xlsx?desde=2026-10-05&hasta=2026-10-05',
     );
-    const fila = filas(libro.getWorksheet('Pedidos')!).find((r) => r['Negocio'] === 'Abarrotes Uno')!;
+    const fila = filas(libro.getWorksheet('Datos pedidos')!).find((r) => r['Negocio'] === 'Abarrotes Uno')!;
     expect(fila['Estado del pedido']).toBe('Cancelado');
     // Motivo del cambio: Piezas ahora excluye las canceladas. El pedido tenía 16; las 2 entregas pendientes (6 + 4 piezas) se
     // cancelaron y queda la cerrada (6).
@@ -475,7 +478,7 @@ describe('B2B · exportaciones Excel', () => {
     expect(fila['Piezas']).toBe(6);
     expect(fila['Entregas']).toBe(3); // las 3 entregas del pedido (2 canceladas + 1 cerrada)
     // La hoja Entregas solo trae la no cancelada: 6 piezas.
-    const hoja = filas(libro.getWorksheet('Entregas')!).filter((r) => r['Negocio'] === 'Abarrotes Uno');
+    const hoja = filas(libro.getWorksheet('Datos entregas')!).filter((r) => r['Negocio'] === 'Abarrotes Uno');
     expect(hoja.map((r) => r['Piezas'])).toStrictEqual([6]);
     // Cuadra: Piezas del pedido = suma de Piezas de sus entregas en la hoja «Entregas».
     expect(hoja.reduce((n, r) => n + (r['Piezas'] as number), 0)).toBe(fila['Piezas']);
@@ -484,7 +487,7 @@ describe('B2B · exportaciones Excel', () => {
   it('Pedidos activos · sin entregas canceladas, Piezas es el total del pedido (no cambia)', async () => {
     const { a } = await escenario();
     const { libro } = await descargar(dueno(), RUTA_ACTIVOS);
-    const fila = filas(libro.getWorksheet('Pedidos')!).find((r) => r['Negocio'] === 'Abarrotes Uno')!;
+    const fila = filas(libro.getWorksheet('Datos pedidos')!).find((r) => r['Negocio'] === 'Abarrotes Uno')!;
     const detalle = (await dueno().get(`/pedidos-b2b/${a.id}`).expect(200)).body;
     expect(fila['Piezas']).toBe(detalle.totalPiezas);
     expect(fila['Piezas']).toBe(16);
@@ -501,7 +504,7 @@ describe('B2B · exportaciones Excel', () => {
     expect(Number(p.descuentoTotal)).toBe(26.66);
 
     const { libro } = await descargar(dueno(), RUTA_ACTIVOS);
-    const f = filas(libro.getWorksheet('Entregas')!);
+    const f = filas(libro.getWorksheet('Datos entregas')!);
     expect(f.map((r) => [r['Día'], r['Subtotal'], r['Descuento'], r['Total']])).toStrictEqual([
       ['Lun', 199.98, 10, 189.98],
       ['Mié', 199.98, 9.99, 189.99],
@@ -511,7 +514,7 @@ describe('B2B · exportaciones Excel', () => {
     expect(suma('Descuento')).toBe(26.66);
     expect(suma('Subtotal')).toBe(533.28);
     expect(suma('Total')).toBe(506.62);
-    const pedido = filas(libro.getWorksheet('Pedidos')!)[0];
+    const pedido = filas(libro.getWorksheet('Datos pedidos')!)[0];
     expect(pedido['Descuento $']).toBe(26.66);
     expect(pedido['Total']).toBe(506.62);
     expect(pedido['Descuento %']).toBe(5);
@@ -528,7 +531,7 @@ describe('B2B · exportaciones Excel', () => {
     await crearAdminB2b(s.h, s.base, { negocioNombre: 'Mismo Negocio', contactoTelefono: '5511000011', items: itemsLunes(3) });
     await crearAdminB2b(s.h, s.base, { negocioNombre: 'Aaa Primero', contactoTelefono: '5511000012', items: itemsLunes(1) });
     const { libro } = await descargar(dueno(), RUTA_ACTIVOS);
-    const f = filas(libro.getWorksheet('Entregas')!);
+    const f = filas(libro.getWorksheet('Datos entregas')!);
     // Mismo día: primero el negocio por orden alfabético; luego, entre los empatados, folio ascendente (6 piezas antes que 3).
     expect(f.map((r) => [r['Negocio'], r['Piezas']])).toStrictEqual([
       ['Aaa Primero', 1],
@@ -575,7 +578,7 @@ describe('B2B · exportaciones Excel', () => {
       'Nota de la entrega',
     ]);
     const activos = (await descargar(dueno(), RUTA_ACTIVOS)).libro;
-    expect(encabezados(activos.getWorksheet('Pedidos')!)).toStrictEqual(ENCABEZADOS_PEDIDOS_ACTIVOS);
+    expect(encabezados(activos.getWorksheet('Datos pedidos')!)).toStrictEqual(ENCABEZADOS_PEDIDOS_ACTIVOS);
   });
 
   it('Históricos · siguen saliendo las entregas ya cerradas (Entregada / No recogida) de un pedido cancelado', async () => {

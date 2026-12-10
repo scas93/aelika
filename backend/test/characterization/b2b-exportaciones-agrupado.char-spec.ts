@@ -8,7 +8,7 @@ import {
 } from './b2b-helpers';
 
 // Excel de Históricos del panel con bloques por negocio, pedido y entrega (hojas «Pedidos» y «Entregas») + las tablas planas
-// («Datos pedidos» y «Datos entregas»). Pedidos activos, Entregas del día y el resumen semanal NO cambian (sus suites lo cubren).
+// («Datos pedidos» y «Datos entregas»). Pedidos activos usa el mismo formato, con los estados al final.
 describe('B2B · Excel de Históricos con bloques', () => {
   const s = usarSuite({ seed: { tipoStorefront: 'RETAIL_B2B' } });
   const dueno = () => apiRol(s.h, s.base, 'DUENO');
@@ -47,7 +47,7 @@ describe('B2B · Excel de Históricos con bloques', () => {
     distribucion: dias.map(([dia, cantidad]) => ({ dia, cantidad })),
   });
 
-  // Lee una hoja en filas tipadas: banda de negocio (celda combinada), pedido/entrega (col 2 con fecha), producto (col 1 con sangría).
+  // Lee una hoja en filas tipadas: banda (solo la col 1 con texto), pedido/entrega (col 2 con fecha), producto (col 1 con sangría).
   type Fila = {
     n: number;
     v: ExcelJS.CellValue[];
@@ -64,9 +64,7 @@ describe('B2B · Excel de Históricos con bloques', () => {
       out.push({
         n,
         v,
-        banda:
-          row.getCell(1).isMerged &&
-          v.slice(1).every((x) => x == null || x === v[0]),
+        banda: typeof v[0] === 'string' && v.slice(1).every((x) => x == null),
         fecha: v[1] instanceof Date,
       });
     });
@@ -112,15 +110,14 @@ describe('B2B · Excel de Históricos con bloques', () => {
     await escenario();
     const hoja = (await descargar()).getWorksheet('Pedidos')!;
     expect((hoja.getRow(1).values as string[]).slice(1)).toStrictEqual([
+      'Negocio / Producto',
       'Semana (inicio)',
       'Semana (fin)',
       'Fecha de creación',
       'Entregas totales',
       'Subtotal',
-      'Descuento %',
-      'Descuento $',
+      'Descuento',
       'Total',
-      'Nota del cliente',
     ]);
     const filas = leer(hoja);
     expect(filas.filter((f) => f.banda).map((f) => f.v[0])).toStrictEqual([
@@ -129,7 +126,7 @@ describe('B2B · Excel de Históricos con bloques', () => {
     ]);
     const semanas = filas
       .filter((f) => f.fecha)
-      .map((f) => (f.v[0] as Date).toISOString().slice(0, 10));
+      .map((f) => (f.v[1] as Date).toISOString().slice(0, 10));
     expect(semanas).toStrictEqual([
       SEMANA_ACTUAL,
       SEMANA_PASADA,
@@ -155,16 +152,16 @@ describe('B2B · Excel de Históricos con bloques', () => {
       if (f.banda) continue;
       if (f.fecha) {
         cerrar();
-        subtotal = f.v[4] as number; // Subtotal
+        subtotal = f.v[5] as number; // Subtotal
         suma = 0;
       } else if (
         f.v[0] === 'Producto' ||
         texto(f.v[0]).startsWith('Subtotal de productos')
       ) {
         continue;
-      } else if (typeof f.v[1] === 'number' && typeof f.v[2] === 'number') {
-        suma += f.v[2];
-        productos[`${subtotal}|${texto(f.v[0])}`] = f.v[1];
+      } else if (typeof f.v[3] === 'number' && typeof f.v[5] === 'number') {
+        suma += f.v[5];
+        productos[`${subtotal}|${texto(f.v[0])}`] = f.v[3];
       }
     }
     cerrar();
@@ -221,7 +218,7 @@ describe('B2B · Excel de Históricos con bloques', () => {
       plana.getRow(2).getCell(cab.indexOf('Estado del pedido')).value,
     ).toBe('Cancelado');
     const producto = filas.find((f) => f.v[0] === 'Concha');
-    expect([producto?.v[1], producto?.v[2]]).toStrictEqual([5, 152.5]); // solo lo de la entrega cerrada
+    expect([producto?.v[3], producto?.v[5]]).toStrictEqual([5, 152.5]); // solo lo de la entrega cerrada
   });
 
   it('Entregas: por negocio, por entrega ordenada por fecha, con día, fecha, piezas, importe y productos que suman el importe', async () => {
@@ -233,8 +230,8 @@ describe('B2B · Excel de Históricos con bloques', () => {
       'Día / Producto',
       'Fecha de entrega',
       'Piezas / Unidades',
+      'Precio unitario',
       'Importe / Monto (antes de descuento)',
-      'Nota de la entrega',
     ]);
     expect(
       (
@@ -277,12 +274,12 @@ describe('B2B · Excel de Históricos con bloques', () => {
           'Domingo',
         ]).toContain(f.v[0]);
         piezas = f.v[2] as number;
-        importe = f.v[3] as number;
+        importe = f.v[4] as number;
         sumaMonto = 0;
         sumaUnidades = 0;
       } else if (typeof f.v[2] === 'number') {
         sumaUnidades += f.v[2];
-        sumaMonto += f.v[3] as number;
+        sumaMonto += f.v[4] as number;
       }
     }
     cerrar();
@@ -321,7 +318,7 @@ describe('B2B · Excel de Históricos con bloques', () => {
     expect(libro.getWorksheet('Datos entregas')!.actualRowCount - 1).toBe(5);
   });
 
-  it('Pedidos activos y Entregas del día conservan su formato', async () => {
+  it('Pedidos activos sale con el mismo formato, con los estados al final y sus tablas planas', async () => {
     await escenario();
     const activos = new ExcelJS.Workbook();
     const res = await dueno()
@@ -336,12 +333,19 @@ describe('B2B · Excel de Históricos con bloques', () => {
     expect(activos.worksheets.map((h) => h.name)).toStrictEqual([
       'Pedidos',
       'Entregas',
+      'Datos pedidos',
+      'Datos entregas',
     ]);
-    expect(
-      (activos.getWorksheet('Pedidos')!.getRow(1).values as string[]).slice(
-        1,
-        3,
-      ),
-    ).toStrictEqual(['Negocio', 'Semana (inicio)']);
+    const encabezados = (hoja: string) =>
+      (activos.getWorksheet(hoja)!.getRow(1).values as string[]).slice(1);
+    expect(encabezados('Pedidos').slice(-2)).toStrictEqual([
+      'Estado del pedido',
+      'Estado de pago',
+    ]);
+    expect(encabezados('Entregas').at(-1)).toBe('Estado de la entrega');
+    expect(encabezados('Datos pedidos').slice(0, 2)).toStrictEqual([
+      'Negocio',
+      'Semana (inicio)',
+    ]);
   });
 });

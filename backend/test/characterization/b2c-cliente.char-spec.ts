@@ -26,6 +26,7 @@ describe('B2C · Cliente derivado del pedido', () => {
       favoritoB2b: null,
       // Resumen semanal por cliente (columnas nuevas del Cliente B2B; en B2C siempre apagadas): cambia a propósito la fila cruda.
       resumenSemanalActivo: false,
+      entregaConfirmadaActivo: false,
       resumenSemanalCorreo: null,
       resumenSemanalActivadoAt: null,
       ultimoAccesoAt: null,
