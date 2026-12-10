@@ -76,3 +76,7 @@ Pasos `cart` ("Confirma tu pedido") → `datos` ("Tus datos") → `entrega` → 
 - **Facturación** (`facturacion-section.tsx`, `<select className="input">` con las 3 opciones, `PATCH /tenant/me`) y **Puntos de envío** (`puntos-envio-section.tsx`: CRUD con cards, edición inline, `ToggleSwitch` y modal de confirmación para `DELETE`; `GET /puntos-envio` a los 3 roles, escritura solo Admin; 409 si el punto tiene pedidos). Cada sección repite sus propias constantes `CARD`/`BTN_*`/`ToggleSwitch` (convención establecida, no una nueva).
 - **Llave del bot** (`Tenant.botApiKey`, sección "Llave del bot"): se genera en `/auth/register`; `POST /tenant/me/regenerate-bot-key` (solo Admin) la reemplaza; `PATCH /tenant/me` nunca la expone. Ver [notificaciones.md](notificaciones.md) para `/internal/bot-config`.
 - **Códigos de descuento** (módulo apagable `CODIGOS_DESCUENTO`).
+
+## Analítica y grabación de sesiones (PostHog)
+
+`components/analitica-tienda.tsx`, montado en `app/tienda/[slug]/layout.tsx`, usa `frontend/lib/analitica.ts` (misma configuración y variables que el portal de mayoreo, ver [diseno-operacion.md](diseno-operacion.md) 7.7). Único evento: `tienda_vista` (`slug`), que además inicia la grabación; el comprador es anónimo (sin `identify`). Para filtrar por negocio en PostHog: por la URL o por el `slug` del evento. Todos los inputs van enmascarados; los datos personales que se muestran como texto (dirección, datos de factura, notas por producto) llevan la clase `ph-no-capture` y no se graban. Al mostrar un dato personal nuevo en la tienda, ponerle esa clase.

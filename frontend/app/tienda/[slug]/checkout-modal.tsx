@@ -442,7 +442,7 @@ export default function CheckoutModal({
                       </span>
                     )}
                     {item.nota && (
-                      <span className="text-xs italic text-black/50 dark:text-white/50">↳ {item.nota}</span>
+                      <span className="ph-no-capture text-xs italic text-black/50 dark:text-white/50">↳ {item.nota}</span>
                     )}
                     <span className="text-xs text-black/50 dark:text-white/50">
                       ${(item.precioUnitario + extraPorUnidad).toFixed(2)} c/u
@@ -747,7 +747,7 @@ export default function CheckoutModal({
                           </span>
                         )}
                         {item.nota && (
-                          <span className="text-xs italic text-black/50 dark:text-white/50">↳ {item.nota}</span>
+                          <span className="ph-no-capture text-xs italic text-black/50 dark:text-white/50">↳ {item.nota}</span>
                         )}
                       </li>
                     );
@@ -781,7 +781,7 @@ export default function CheckoutModal({
                     <span className="text-black/60 dark:text-white/60">Zona</span>
                     <span className="font-medium">{zonaSeleccionada.nombre}</span>
                   </div>
-                  <div className="flex flex-col gap-0.5 text-sm">
+                  <div className="ph-no-capture flex flex-col gap-0.5 text-sm">
                     <span className="text-black/60 dark:text-white/60">Dirección</span>
                     <span className="font-medium">
                       {direccionCalle} {direccionNumero}, {direccionColonia}
@@ -1022,7 +1022,7 @@ export default function CheckoutModal({
                 </div>
               )}
               {order.metodoEntrega === "DOMICILIO" && (
-                <div className="flex flex-col gap-0.5 text-sm">
+                <div className="ph-no-capture flex flex-col gap-0.5 text-sm">
                   <span className="text-black/60 dark:text-white/60">Dirección</span>
                   <span className="font-medium">
                     {order.direccionCalle} {order.direccionNumero}, {order.direccionColonia}
@@ -1061,7 +1061,7 @@ export default function CheckoutModal({
             </div>
 
             {order.requiereFactura && (
-              <div className={RESUMEN_BOX}>
+              <div className={`ph-no-capture ${RESUMEN_BOX}`}>
                 <span className={RESUMEN_LABEL}>Factura</span>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-black/60 dark:text-white/60">Razón social</span>
