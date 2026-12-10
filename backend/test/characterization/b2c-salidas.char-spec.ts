@@ -193,6 +193,7 @@ describe('B2C · salidas', () => {
         }),
       );
       await waitForCalls(s.h.fakes.queueAdd);
+      s.h.fakes.dispararSeguro.mockClear(); // la de pedido creado (ver b2c-checkout)
       await dueno().patch(`/orders/${res.body.id}/avanzar`).expect(200);
 
       expect(s.h.fakes.dispararSeguro).toHaveBeenCalledTimes(1);
@@ -221,6 +222,9 @@ describe('B2C · salidas', () => {
           direccionNumero: null,
           direccionColonia: null,
           metodoPago: 'EFECTIVO',
+          horaRecogidaTipo: 'LO_ANTES_POSIBLE',
+          horaRecogida: null,
+          fechaEntrega: null,
         },
       });
     });
@@ -262,6 +266,9 @@ describe('B2C · salidas', () => {
           direccionNumero: '12',
           direccionColonia: 'Del Valle',
           metodoPago: 'TARJETA',
+          horaRecogidaTipo: 'LO_ANTES_POSIBLE',
+          horaRecogida: null,
+          fechaEntrega: null,
         },
       });
     });

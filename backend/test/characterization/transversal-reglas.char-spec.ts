@@ -421,7 +421,7 @@ describe('Transversal · Reglas de notificación', () => {
       );
     };
 
-    it('cada regla se dispara solo con su origen + estatus, con el contexto correcto por tipo; PENDIENTE_CONFIRMACION nunca dispara; inactivas y de otro tenant no', async () => {
+    it('cada regla se dispara solo con su origen + estatus, con el contexto correcto por tipo; PENDIENTE_CONFIRMACION dispara al crear un pedido de menudeo (no uno B2B); inactivas y de otro tenant no', async () => {
       const R1 = await evento('ORDER', 'CONFIRMADO_SURTIENDO');
       const R2 = await evento('ORDER', 'DESPACHADO');
       const R3 = await evento('PEDIDO_B2B', 'CONFIRMADO_SURTIENDO');
@@ -442,14 +442,14 @@ describe('Transversal · Reglas de notificación', () => {
         } as any,
       });
       await evento('ORDER', 'LISTO_ENTREGA', { activa: false }); // inactiva
-      await evento('ORDER', 'PENDIENTE_CONFIRMACION'); // válida pero nunca dispara
+      await evento('ORDER', 'PENDIENTE_CONFIRMACION'); // dispara al crear el pedido
       await evento('PEDIDO_B2B', 'PENDIENTE_CONFIRMACION'); // válida pero nunca dispara
       const otro = await seedBase(s.h.prisma, { slug: 'otro-negocio' });
       await apiRol(s.h, otro, 'DUENO')
         .post('/reglas', reglaBody({ nombre: 'De otro tenant' }))
         .expect(201);
 
-      // Crear un pedido (de cualquier tipo) NO dispara ninguna regla.
+      // Al crear: solo la regla de menudeo «Pendiente de confirmación»; un pedido B2B no dispara ninguna.
       const o = (
         await postCheckoutMixto(
           s.h,
@@ -461,8 +461,11 @@ describe('Transversal · Reglas de notificación', () => {
       ).body;
       const p = await crearPublicoB2b(s.h, s.base);
       await waitForCalls(s.h.fakes.queueAdd);
+      await waitForCalls(s.h.fakes.reglaEnvio, 1);
       await cederEventLoop();
-      expect(s.h.fakes.reglaEnvio).not.toHaveBeenCalled();
+      expect(s.h.fakes.reglaEnvio).toHaveBeenCalledTimes(1);
+      expect(s.h.fakes.reglaEnvio.mock.calls[0][2].nombre).toBe('ORDER/PENDIENTE_CONFIRMACION');
+      s.h.fakes.reglaEnvio.mockClear();
 
       const ids = {
         [R1.id]: 'R1',
@@ -494,6 +497,9 @@ describe('Transversal · Reglas de notificación', () => {
           direccionNumero: null,
           direccionColonia: null,
           metodoPago: 'EFECTIVO',
+          horaRecogidaTipo: 'LO_ANTES_POSIBLE',
+          horaRecogida: null,
+          fechaEntrega: null,
         },
       });
 

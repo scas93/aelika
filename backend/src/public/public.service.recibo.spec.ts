@@ -36,7 +36,7 @@ function orden(over: Record<string, unknown> = {}, detalle: Record<string, unkno
 }
 
 function recibo(o: ReturnType<typeof orden>, punto?: string, ahora: Date = AHORA): string {
-  const servicio = new PublicService(null as never, null as never, null as never, null as never);
+  const servicio = new PublicService(null as never, null as never, null as never, null as never, null as never);
   return (servicio as any).construirReciboPedidoRecibido('Alekka', o, new Map(), punto, ahora);
 }
 

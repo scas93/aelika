@@ -12,6 +12,7 @@ import { StripeService } from '../stripe/stripe.service';
 import { NotificacionesQueueService } from '../notificaciones/queue/notificaciones-queue.service';
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { ClientesService } from '../clientes/clientes.service';
+import { ReglaEventoPedidoService } from '../notificaciones-reglas/regla-evento-pedido.service';
 import { formatoDuracion, isAbiertoAhora, validarEntregaProgramada, HorarioSemana, ReglasEntrega } from '../common/horario';
 import { resolverFacturacion } from '../common/facturacion';
 import { construirLineaEntrega } from '../common/linea-entrega';
@@ -99,6 +100,7 @@ export class PublicService {
     private readonly stripeService: StripeService,
     private readonly notificacionesQueueService: NotificacionesQueueService,
     private readonly clientesService: ClientesService,
+    private readonly reglaEventoPedidoService: ReglaEventoPedidoService,
   ) {}
 
   async getTenantInfo(slug: string) {
@@ -609,6 +611,7 @@ export class PublicService {
     // EFECTIVO/TRANSFERENCIA: estadoPago ya nació PAGADO/lo que corresponda
     // en la transacción de arriba y no cambia después — encolar aquí mismo.
     void this.encolarPedidoRecibido(tenant.id, tenant.nombre, order);
+    this.dispararReglasPedidoCreado(order);
 
     return aRespuestaOrder(order);
   }
@@ -999,6 +1002,44 @@ export class PublicService {
       return;
     }
     await this.encolarPedidoRecibido(order.tenantId, order.tenant.nombre, order);
+    this.dispararReglasPedidoCreado(order);
+  }
+
+  /**
+   * Reglas EVENTO_PEDIDO con estatus «Pendiente de confirmación» (mensaje al cliente cuando entra su pedido). Se llama en
+   * los mismos dos momentos que "Pedido recibido": al crear un pedido en efectivo, o cuando el webhook confirma el pago
+   * con tarjeta (nunca por un pago pendiente o fallido). No se espera ni puede tumbar el pedido.
+   */
+  private dispararReglasPedidoCreado(
+    order: Prisma.OrderGetPayload<{ include: { items: true; detalleB2c: true } }>,
+  ): void {
+    const detalle = order.detalleB2c;
+    // Sin DetalleB2C (inconsistencia) no hay datos de entrega; ya lo registra el recibo.
+    if (!detalle) return;
+
+    void this.reglaEventoPedidoService.dispararSeguro({
+      tenantId: order.tenantId,
+      origen: 'ORDER',
+      estatus: EstadoPedido.PENDIENTE_CONFIRMACION,
+      clienteId: order.clienteId,
+      contexto: {
+        origen: 'ORDER',
+        folio: order.folio,
+        total: order.total,
+        estatus: order.estadoPedido,
+        createdAt: order.createdAt,
+        items: order.items.map((item) => ({ nombreProducto: item.nombreProducto, cantidad: item.cantidad })),
+        metodoEntrega: detalle.metodoEntrega,
+        direccionCalle: detalle.direccionCalle,
+        direccionNumero: detalle.direccionNumero,
+        direccionColonia: detalle.direccionColonia,
+        horaRecogidaTipo: detalle.horaRecogidaTipo,
+        horaRecogida: detalle.horaRecogida,
+        fechaEntrega: detalle.fechaEntrega,
+        // metodoPago es nullable solo por B2B; estas órdenes son B2C.
+        metodoPago: order.metodoPago ?? MetodoPago.EFECTIVO,
+      },
+    });
   }
 
   /**

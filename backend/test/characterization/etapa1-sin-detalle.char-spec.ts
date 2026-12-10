@@ -61,6 +61,7 @@ describe('B2C · orden sin DetalleB2C (Etapa 1b-a: sin respaldo de lectura)', ()
   it('avanzar: 500 con log y el estatus NO cambia (falla antes de actualizar; no se dispara el contexto de reglas)', async () => {
     const creada = await postCheckout(s.h, s.base.tenant.slug, bodyCheckout(s.base));
     await waitForCalls(s.h.fakes.queueAdd);
+    s.h.fakes.dispararSeguro.mockClear(); // la de pedido creado
     await sinDetalle(creada.body.id);
 
     expect500(await dueno().patch(`/orders/${creada.body.id}/avanzar`));

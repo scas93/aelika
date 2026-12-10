@@ -60,8 +60,10 @@ describe('Resumen semanal · armado (mayoreo)', () => {
       hayPedidos: true,
     });
     expect(r.totales.entregas).toMatchObject({ pendientes: 6 });
-    const [pedidos, entregas] = await hojas(r.adjunto!.contenido);
-    expect([pedidos.nombre, entregas.nombre]).toEqual(['Pedidos', 'Entregas']);
+    // Hojas con bloques primero; las tablas planas (una fila por pedido y por entrega) van al final.
+    const todas = await hojas(r.adjunto!.contenido);
+    expect(todas.map((h) => h.nombre)).toEqual(['Pedidos', 'Entregas', 'Datos pedidos', 'Datos entregas']);
+    const [, , pedidos, entregas] = todas;
     expect(pedidos.valores.length - 1).toBe(2); // encabezado + 2 pedidos
     expect(entregas.valores.length - 1).toBe(6);
     expect(r.adjunto!.nombreArchivo).toBe(
@@ -87,14 +89,14 @@ describe('Resumen semanal · armado (mayoreo)', () => {
       });
     expect(res.status).toBe(200);
     // Cambio deliberado: el Excel de Históricos del panel ahora trae hojas con bloques («Pedidos» y «Entregas») y, al final, las tablas
-    // planas de siempre («Datos pedidos» y «Datos entregas»). El adjunto del resumen semanal conserva el formato plano y debe ser
-    // idéntico a esas dos tablas.
+    // planas de siempre («Datos pedidos» y «Datos entregas»). El adjunto del resumen semanal usa el mismo formato (con estados en las
+    // hojas con bloques) y sus tablas planas deben ser idénticas a las del panel.
     const adjunto = await hojas(r.adjunto!.contenido);
     const panel = await hojas(res.body);
     const plana = (nombre: string) => panel.find((h) => h.nombre === nombre)!.valores;
-    expect(adjunto.map((h) => h.nombre)).toEqual(['Pedidos', 'Entregas']);
-    expect(adjunto[0].valores).toEqual(plana('Datos pedidos'));
-    expect(adjunto[1].valores).toEqual(plana('Datos entregas'));
+    expect(adjunto.map((h) => h.nombre)).toEqual(['Pedidos', 'Entregas', 'Datos pedidos', 'Datos entregas']);
+    expect(adjunto[2].valores).toEqual(plana('Datos pedidos'));
+    expect(adjunto[3].valores).toEqual(plana('Datos entregas'));
   });
 
   it('pedido cancelado: sale en el Excel como Cancelado, se cuenta aparte y no suma (ni sus entregas ya cerradas)', async () => {
@@ -149,7 +151,7 @@ describe('Resumen semanal · armado (mayoreo)', () => {
   it('entregas en días distintos de la semana: todas pertenecen a su pedido y a su semana', async () => {
     await pedido('Tres días');
     const r = await armar();
-    const [, entregas] = await hojas(r.adjunto!.contenido);
+    const [, , , entregas] = await hojas(r.adjunto!.contenido); // «Datos entregas»
     expect(entregas.valores.length - 1).toBe(3);
     expect(JSON.stringify(entregas.valores)).toContain('Tres días');
   });

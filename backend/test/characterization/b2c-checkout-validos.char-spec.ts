@@ -18,7 +18,7 @@ describe('B2C · checkout, casos válidos', () => {
     expect(res.status).toBe(201);
     expectExacto(
       res.body,
-      ordenEsperada({ horaRecogidaTipo: 'HORA_ESPECIFICA', horaRecogida: '10:30', notas: 'Sin azúcar', items: [item()] }, { mod: true }),
+      ordenEsperada({ horaRecogidaTipo: 'HORA_ESPECIFICA', horaRecogida: '10:30', fechaEntrega: '2026-09-30', notas: 'Sin azúcar', items: [item()] }, { mod: true }),
       et(res.body),
     );
     await waitForCalls(s.h.fakes.queueAdd);
@@ -58,7 +58,7 @@ describe('B2C · checkout, casos válidos', () => {
     expect(s.h.fakes.queueAdd).not.toHaveBeenCalled();
   });
 
-  it('DOMICILIO con punto de envío y dirección: recorta espacios y fuerza hora a LO_ANTES_POSIBLE/null', async () => {
+  it('DOMICILIO con punto de envío y dirección: recorta espacios y respeta la hora elegida', async () => {
     const punto = await seedPuntoEnvio(s.h.prisma, s.base.tenant.id, { pedidoMinimo: '50.00' });
     const res = await post({
       metodoEntrega: 'DOMICILIO',
@@ -67,7 +67,6 @@ describe('B2C · checkout, casos válidos', () => {
       direccionNumero: ' 12-B ',
       direccionColonia: ' Del Valle ',
       direccionReferencias: ' Portón azul ',
-      // Lo que mande el cliente para hora se ignora en DOMICILIO.
       horaRecogidaTipo: 'HORA_ESPECIFICA',
       horaRecogida: '11:00',
       items: [{ productId: s.base.productoA.id, cantidad: 2 }],
@@ -84,8 +83,9 @@ describe('B2C · checkout, casos válidos', () => {
           direccionNumero: '12-B',
           direccionColonia: 'Del Valle',
           direccionReferencias: 'Portón azul',
-          horaRecogidaTipo: 'LO_ANTES_POSIBLE',
-          horaRecogida: null,
+          horaRecogidaTipo: 'HORA_ESPECIFICA',
+          horaRecogida: '11:00',
+          fechaEntrega: '2026-09-30',
           total: '90',
           items: [item({ cantidad: 2 })],
         },

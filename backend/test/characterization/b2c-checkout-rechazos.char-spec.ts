@@ -50,11 +50,11 @@ describe('B2C · checkout, rechazos', () => {
       await rechaza(bodyCheckout(s.base, { horaRecogidaTipo: 'HORA_ESPECIFICA' }), 400, 'Elige una hora de recogida');
     });
 
-    it('con menos de 15 min de margen (10:05 cuando son las 10:00): 400 con el rango permitido', async () => {
+    it('con menos de 15 min de margen (10:05 cuando son las 10:00): 400 con la primera hora permitida', async () => {
       await rechaza(
         bodyCheckout(s.base, { horaRecogidaTipo: 'HORA_ESPECIFICA', horaRecogida: '10:05' }),
         400,
-        'Elige una hora de recogida entre 10:15 y 22:00',
+        'Elige una hora a partir de las 10:15',
       );
     });
 
@@ -62,7 +62,7 @@ describe('B2C · checkout, rechazos', () => {
       await rechaza(
         bodyCheckout(s.base, { horaRecogidaTipo: 'HORA_ESPECIFICA', horaRecogida: '22:00' }),
         400,
-        'Elige una hora de recogida entre 10:15 y 22:00',
+        'Elige una hora entre 08:00 y 22:00',
       );
     });
 

@@ -21,6 +21,18 @@ export interface EntregaPedido {
 }
 
 /**
+ * Cuándo es la entrega, para la plantilla de WhatsApp al cliente: "lun 7 dic, 08:30" o "lo antes posible".
+ * Sin HOY/MAÑANA: el cliente puede leer el mensaje otro día.
+ */
+export function cuandoEntrega(entrega: Omit<EntregaPedido, 'metodoEntrega'>): string {
+  if (entrega.horaRecogidaTipo !== 'HORA_ESPECIFICA' || !entrega.horaRecogida) {
+    return 'lo antes posible';
+  }
+  const fecha = entrega.fechaEntrega ?? fechaEnMexico(entrega.createdAt);
+  return `${fechaCortaEs(fecha)}, ${entrega.horaRecogida}`;
+}
+
+/**
  * Línea de entrega de las notificaciones al negocio:
  *   "Recoge: HOY lun 7 dic, 08:30" · "Entrega a domicilio: MAÑANA mar 8 dic, 08:30" · "Recoge: jue 10 dic, 12:00"
  *   y, sin hora específica, "Recoge: lo antes posible".
