@@ -4,6 +4,7 @@ import {
   EstadoEnvioCodigoService,
   sanearMotivo,
 } from './estado-envio-codigo.service';
+import { reportarAviso } from '../monitoreo/monitoreo';
 
 // Mismo supuesto que ReglaEnvioService: teléfonos de 10 dígitos nacionales, Botpress/Meta piden el código de país.
 const LADA_PAIS = '+52';
@@ -114,6 +115,7 @@ export class EnviarCodigoAccesoService {
     this.logger.warn(
       `Envío del código de acceso fallido (negocio=${d.tenantSlug}, correlacion=${correlacionId}): ${motivo}`,
     );
+    reportarAviso('código de acceso del portal', { negocio: d.tenantSlug, detalle: motivo });
     await this.estados
       .cerrar(correlacionId, d.tenantId, 'FALLO', sanearMotivo(motivo))
       .catch(() => undefined);

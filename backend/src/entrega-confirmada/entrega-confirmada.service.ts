@@ -7,6 +7,7 @@ import {
   construirCorreoEntregaConfirmada,
   datosEntregaConfirmada,
 } from './entrega-confirmada';
+import { reportarAviso } from '../monitoreo/monitoreo';
 
 const PRISMA_UNIQUE = 'P2002';
 /** Reintentos ante un rechazo por exceso de tasa de Resend (429), con espera creciente (o la que pida Resend). */
@@ -75,6 +76,7 @@ export class EntregaConfirmadaService {
         this.logger.error(
           `Entrega confirmada (tenant=${tenantId}, entrega=${entregaId}): ${motivoSeguro(error)}`,
         );
+        reportarAviso('aviso de entrega confirmada', { negocio: tenantId, detalle: motivoSeguro(error) });
       }
     });
     this.cola = tarea;
@@ -134,6 +136,9 @@ export class EntregaConfirmadaService {
       this.logger.error(
         `Entrega confirmada: no se pudo registrar el resultado (tenant=${tenantId}, entrega=${entregaId}): ${motivoSeguro(error)}`,
       );
+    }
+    if (r.resultado === 'FALLO') {
+      reportarAviso('aviso de entrega confirmada', { negocio: tenantId, pedidoId: entrega.orderId, detalle: r.motivo });
     }
     this.logger.log(
       `Entrega confirmada (tenant=${tenantId}, cliente=${clienteId}, entrega=${entregaId}): ${r.resultado}${'motivo' in r ? ` — ${r.motivo}` : ''}`,

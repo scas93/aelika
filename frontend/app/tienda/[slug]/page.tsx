@@ -13,8 +13,12 @@ import {
   type PublicPromotion,
   type PublicTenantInfo,
 } from "@/lib/api";
+import { anotarRechazo, reportarError, reportarFalloApi } from "@/lib/monitoreo";
 import CheckoutModal, { type CartItem, type CartItemModifier, type ResumenItem } from "./checkout-modal";
 import ProductModifiersModal from "./product-modifiers-modal";
+
+// A partir de aquí, la carga de la tienda cuenta como fallida (para el monitoreo; la pantalla no cambia).
+const CARGA_LENTA_MS = 15_000;
 
 // Two lines are "the same" (mergeable by incrementing cantidad) when they're
 // the same product AND carry the exact same set of selected modifiers,
@@ -71,6 +75,17 @@ export default function TiendaPage() {
   );
 
   useEffect(() => {
+    const cargaLenta = setTimeout(() => {
+      reportarError(new Error("La tienda tardó más de 15 s en cargar"), { paso: "cargar_tienda", red: true });
+    }, CARGA_LENTA_MS);
+
+    // Regreso de un método de pago con redirección: la tienda todavía no muestra el resultado, así que se registra.
+    if (new URLSearchParams(window.location.search).has("redirect_status")) {
+      reportarError(new Error("El cliente regresó de un pago con redirección y no vio confirmación"), {
+        paso: "confirmar_pago",
+      });
+    }
+
     async function load() {
       try {
         const tenantData = await fetchPublicTenant(slug);
@@ -84,13 +99,18 @@ export default function TiendaPage() {
         setCatalog(catalogData);
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
+          anotarRechazo("cargar_tienda", "negocio no encontrado");
           setNotFound(true);
         } else {
+          reportarFalloApi(err, { paso: "cargar_tienda" });
           setError(err instanceof ApiError ? err.message : "No se pudo cargar la tienda");
         }
+      } finally {
+        clearTimeout(cargaLenta);
       }
     }
     load();
+    return () => clearTimeout(cargaLenta);
   }, [slug, router]);
 
   // Refresca solo los métodos de pago del negocio (el checkout abierto conserva el carrito).
@@ -102,8 +122,9 @@ export default function TiendaPage() {
           ? { ...prev, aceptaTarjeta: fresco.aceptaTarjeta, aceptaEfectivo: fresco.aceptaEfectivo, minimoTarjeta: fresco.minimoTarjeta }
           : prev,
       );
-    } catch {
+    } catch (err) {
       // Sin red: se queda con lo que había; el servidor valida igual.
+      reportarFalloApi(err, { paso: "crear_pedido" });
     }
   }
 

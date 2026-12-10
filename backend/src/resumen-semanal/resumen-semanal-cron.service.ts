@@ -2,6 +2,8 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ResumenSemanalBarridoService } from './resumen-semanal-barrido.service';
 import { ResumenSemanalClienteBarridoService } from './resumen-semanal-cliente-barrido.service';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 /**
  * Disparador del resumen semanal: cada hora (la ventana lunes 10:00 CDMX la decide `ResumenSemanalBarridoService`, en hora de
@@ -31,16 +33,18 @@ export class ResumenSemanalCronService implements OnApplicationBootstrap {
       await this.barrido.ejecutar();
     } catch (error: unknown) {
       this.logger.error(
-        `Resumen semanal (${origen}) falló: ${error instanceof Error ? error.message : String(error)}`,
+        `Resumen semanal (${origen}) falló: ${mensajeSeguro(error)}`,
       );
+      reportarAviso('barrido del resumen semanal', { detalle: error });
     }
     // Aparte: un fallo del resumen al negocio no frena el de los clientes, ni al revés.
     try {
       await this.barridoClientes.ejecutar();
     } catch (error: unknown) {
       this.logger.error(
-        `Resumen semanal a clientes (${origen}) falló: ${error instanceof Error ? error.message : String(error)}`,
+        `Resumen semanal a clientes (${origen}) falló: ${mensajeSeguro(error)}`,
       );
+      reportarAviso('barrido del resumen a clientes', { detalle: error });
     }
   }
 }

@@ -10,6 +10,8 @@ import { NotificacionesQueueService } from '../notificaciones/queue/notificacion
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { PublicService } from '../public/public.service';
 import { EstadoPago, NotificacionEvento } from '../../generated/prisma/client';
+import { mensajeSeguro } from '../monitoreo/limpiar';
+import { marcarReportado, reportar } from '../monitoreo/monitoreo';
 
 // Capability-status events for both configurations we request on account
 // creation (see TenantService.createOrContinueStripeAccount) — card_payments
@@ -64,28 +66,53 @@ export class StripeWebhookController {
     const webhookSecret = this.configService.getOrThrow<string>('STRIPE_WEBHOOK_SECRET');
     const webhookSecretV2 = this.configService.getOrThrow<string>('STRIPE_WEBHOOK_SECRET_V2');
 
+    // La verificación de la firma y el procesamiento van en `try` separados: un fallo al procesar un evento auténtico
+    // no es una firma inválida (responde 500, Stripe reintenta, y queda registrado con su causa real).
+    let event: Stripe.Event | null = null;
     try {
-      const event = await this.stripeService.client.webhooks.constructEventAsync(req.rawBody, signature, webhookSecret);
-      await this.handleClassicEvent(event);
-      return { received: true };
+      event = await this.stripeService.client.webhooks.constructEventAsync(req.rawBody, signature, webhookSecret);
     } catch (error) {
       // Expected for a v2 thin payload (wrong shape for this verifier) as
       // much as for an actually-wrong secret — logged so the two are
       // distinguishable if the thin attempt below also ends up failing.
-      this.logger.debug(`Classic (v1) webhook verification failed, trying thin (v2): ${(error as Error).message}`);
+      this.logger.debug(`Classic (v1) webhook verification failed, trying thin (v2): ${mensajeSeguro(error)}`);
     }
 
-    try {
-      const notification = await this.stripeService.client.parseEventNotificationAsync(
-        req.rawBody,
-        signature,
-        webhookSecretV2,
-      );
-      await this.handleThinEvent(notification);
+    if (event) {
+      const clasico = event;
+      const objeto = clasico.data?.object as { metadata?: Record<string, string> } | undefined;
+      await this.procesar(clasico.type, objeto?.metadata, () => this.handleClassicEvent(clasico));
       return { received: true };
+    }
+
+    let notification: Stripe.V2.Core.EventNotification;
+    try {
+      notification = await this.stripeService.client.parseEventNotificationAsync(req.rawBody, signature, webhookSecretV2);
     } catch (error) {
-      this.logger.warn(`Thin (v2) webhook verification also failed: ${(error as Error).message}`);
+      this.logger.warn(`Thin (v2) webhook verification also failed: ${mensajeSeguro(error)}`);
+      reportar(new Error(`Webhook de Stripe con firma inválida: ${mensajeSeguro(error)}`), {
+        paso: 'webhook_stripe',
+        clave: 'firma',
+      });
       throw new BadRequestException('Firma de webhook inválida');
+    }
+
+    await this.procesar(notification.type, undefined, () => this.handleThinEvent(notification));
+    return { received: true };
+  }
+
+  private async procesar(tipo: string, metadata: Record<string, string> | undefined, accion: () => Promise<void>) {
+    try {
+      await accion();
+    } catch (error) {
+      this.logger.error(`No se pudo procesar el evento ${tipo} de Stripe: ${mensajeSeguro(error)}`);
+      reportar(error, {
+        paso: 'webhook_stripe',
+        clave: `procesar ${tipo}`,
+        negocio: metadata?.slug,
+        pedidoId: metadata?.orderId,
+      });
+      throw marcarReportado(error);
     }
   }
 
@@ -130,7 +157,16 @@ export class StripeWebhookController {
       data: { estadoPago },
     });
 
+    if (event.type === 'payment_intent.payment_failed') {
+      // Rechazo esperado (tarjeta rechazada, fondos, etc.): queda en el log, no alerta.
+      this.logger.log(
+        `Pago rechazado pedido=${paymentIntent.metadata?.orderId ?? '-'} negocio=${paymentIntent.metadata?.slug ?? '-'} ` +
+          `código=${paymentIntent.last_payment_error?.code ?? '-'}`,
+      );
+    }
+
     if (count === 0) {
+      if (estadoPago === EstadoPago.PAGADO) await this.avisarSiNoHayPedido(paymentIntent);
       return;
     }
 
@@ -140,9 +176,7 @@ export class StripeWebhookController {
     try {
       await this.createPaymentRecord(paymentIntent, estadoPago);
     } catch (error) {
-      this.logger.error(
-        `No se pudo crear el registro de Payment para PaymentIntent ${paymentIntent.id}: ${(error as Error).message}`,
-      );
+      this.fallo('No se pudo crear el registro de Payment', error, paymentIntent, 'webhook_stripe');
     }
 
     // PAGADO: el pedido pasa a contar en los contadores del Cliente. Best-effort, igual
@@ -160,6 +194,42 @@ export class StripeWebhookController {
     }
   }
 
+  /**
+   * count = 0 en un `succeeded` es normal si el pedido ya estaba PAGADO (reenvío). Si el cobro es nuestro (lleva
+   * orderId) y ningún pedido lo tiene, se cobró sin pedido.
+   */
+  private async avisarSiNoHayPedido(paymentIntent: Stripe.PaymentIntent) {
+    const { orderId, slug } = paymentIntent.metadata ?? {};
+    if (!orderId) return;
+    try {
+      const existe = await this.prisma.order.findFirst({
+        where: { stripePaymentIntentId: paymentIntent.id },
+        select: { id: true },
+      });
+      if (existe) return;
+      this.logger.error(`Cobro exitoso sin pedido: PaymentIntent ${paymentIntent.id} (pedido=${orderId})`);
+      reportar(new Error(`Cobro exitoso sin pedido: PaymentIntent ${paymentIntent.id}`), {
+        paso: 'cobro_sin_pedido',
+        clave: orderId,
+        negocio: slug,
+        pedidoId: orderId,
+      });
+    } catch (error) {
+      this.logger.error(`No se pudo verificar el pedido del PaymentIntent ${paymentIntent.id}: ${mensajeSeguro(error)}`);
+    }
+  }
+
+  /** Pasos posteriores a marcar el pedido: no tumban el 200, así que Stripe no los reintenta. */
+  private fallo(mensaje: string, error: unknown, paymentIntent: Stripe.PaymentIntent, paso: 'webhook_stripe' | 'aviso') {
+    this.logger.error(`${mensaje} para PaymentIntent ${paymentIntent.id}: ${mensajeSeguro(error)}`);
+    reportar(new Error(`${mensaje}: ${mensajeSeguro(error)}`), {
+      paso,
+      clave: mensaje,
+      negocio: paymentIntent.metadata?.slug,
+      pedidoId: paymentIntent.metadata?.orderId,
+    });
+  }
+
   private async recalcularCliente(paymentIntent: Stripe.PaymentIntent) {
     try {
       const order = await this.prisma.order.findFirst({
@@ -169,9 +239,7 @@ export class StripeWebhookController {
       if (!order) return;
       await recalcularContadoresCliente(this.prisma, order.clienteId);
     } catch (error) {
-      this.logger.error(
-        `No se pudo recalcular el Cliente para PaymentIntent ${paymentIntent.id}: ${(error as Error).message}`,
-      );
+      this.fallo('No se pudo recalcular el Cliente', error, paymentIntent, 'webhook_stripe');
     }
   }
 
@@ -192,9 +260,7 @@ export class StripeWebhookController {
 
       await this.publicService.notificarPedidoRecibidoTrasPago(order.id);
     } catch (error) {
-      this.logger.error(
-        `No se pudo encolar "pedido recibido" para PaymentIntent ${paymentIntent.id}: ${(error as Error).message}`,
-      );
+      this.fallo('No se pudo encolar "pedido recibido"', error, paymentIntent, 'aviso');
     }
   }
 
@@ -223,9 +289,7 @@ export class StripeWebhookController {
         },
       });
     } catch (error) {
-      this.logger.error(
-        `No se pudo encolar "pago confirmado" para PaymentIntent ${paymentIntent.id}: ${(error as Error).message}`,
-      );
+      this.fallo('No se pudo encolar "pago confirmado"', error, paymentIntent, 'aviso');
     }
   }
 

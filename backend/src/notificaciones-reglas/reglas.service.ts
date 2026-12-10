@@ -28,6 +28,8 @@ import { ReglasFiltroService } from './reglas-filtro.service';
 import { ReglaCandadoService } from './regla-candado.service';
 import { ReglaEnvioService } from './regla-envio.service';
 import { FiltroCondicion } from './filtro-condicion.type';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 const PRISMA_NOT_FOUND = 'P2025';
 
@@ -282,8 +284,9 @@ export class ReglasService {
       } catch (error: any) {
         resumen.conError++;
         this.logger.error(
-          `Disparo manual de Regla ${regla.id} a Cliente ${cliente.id} (tenant=${tenantId}) falló: ${error?.message ?? error}`,
+          `Disparo manual de Regla ${regla.id} a Cliente ${cliente.id} (tenant=${tenantId}) falló: ${mensajeSeguro(error)}`,
         );
+        reportarAviso('disparo manual de una regla', { negocio: tenantId, detalle: error });
       }
     }
 

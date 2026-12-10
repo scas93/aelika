@@ -6,6 +6,8 @@ import { NotificacionAudiencia, NotificacionCanalTipo } from '../../../generated
 import { NotificacionProvidersRegistry } from '../providers/notificacion-providers.registry';
 import { NOTIFICACIONES_QUEUE } from './notificaciones-queue.constants';
 import { NotificacionJobData } from './notificacion-job.type';
+import { reportarAviso } from '../../monitoreo/monitoreo';
+import { limpiar } from '../../monitoreo/limpiar';
 
 /**
  * Fase D: dispatch real con destinatario resuelto por audiencia+canal. Para
@@ -69,14 +71,20 @@ export class NotificacionesProcessor extends WorkerHost {
       if (!provider) {
         const msg = `Sin proveedor implementado para el canal ${config.canalConfig.tipo} (audiencia=${config.audiencia})`;
         this.logger.warn(`Job ${job.id}: ${msg}`);
+        reportarAviso(`sin proveedor para el canal ${config.canalConfig.tipo}`, { negocio: tenantId });
         errores.push(msg);
         continue;
       }
 
       const resultado = await provider.enviar(destinatario, mensaje, canalConfigJson);
       if (!resultado.exito) {
-        const msg = `Falló el envío por ${config.canalConfig.tipo} a audiencia=${config.audiencia} (destinatario=${destinatario}): ${resultado.error}`;
+        // Sin el destinatario: es un correo o un chat, y este texto va al log y al registro del job fallido.
+        const msg = `Falló el envío por ${config.canalConfig.tipo} a audiencia=${config.audiencia} (tenant=${tenantId}): ${limpiar(String(resultado.error))}`;
         this.logger.error(`Job ${job.id}: ${msg}`);
+        reportarAviso(`${evento} por ${config.canalConfig.tipo} a ${config.audiencia}`, {
+          negocio: tenantId,
+          detalle: resultado.error,
+        });
         errores.push(msg);
       } else {
         this.logger.log(`Job ${job.id}: envío exitoso por ${config.canalConfig.tipo} a audiencia=${config.audiencia}`);

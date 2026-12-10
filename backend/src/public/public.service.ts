@@ -8,6 +8,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { mensajeSeguro } from '../monitoreo/limpiar';
+import { marcarReportado, reportar, reportarAviso } from '../monitoreo/monitoreo';
 import { StripeService } from '../stripe/stripe.service';
 import { NotificacionesQueueService } from '../notificaciones/queue/notificaciones-queue.service';
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
@@ -723,7 +725,8 @@ export class PublicService {
       await this.prisma.order.update({ where: { id: order.id }, data: { stripePaymentIntentId: pi.id } });
       return pi;
     } catch (err) {
-      this.logger.error(`No se pudo crear el PaymentIntent del pedido ${order.id}: ${(err as Error)?.message}`);
+      this.logger.error(`No se pudo crear el PaymentIntent del pedido ${order.id}: ${mensajeSeguro(err)}`);
+      reportar(err, { paso: 'iniciar_pago', clave: 'crear PaymentIntent', negocio: slug, pedidoId: order.id });
       try {
         // Solo si sigue pendiente y sin PaymentIntent: nunca pisar un PAGADO/PaymentIntent ya guardado
         // por otro request concurrente con la misma llave.
@@ -734,7 +737,7 @@ export class PublicService {
       } catch (e) {
         this.logger.error(`Tampoco se pudo marcar FALLIDO el pedido ${order.id}: ${(e as Error)?.message}`);
       }
-      throw new ServiceUnavailableException(MSG_PAGO_NO_INICIADO);
+      throw marcarReportado(new ServiceUnavailableException(MSG_PAGO_NO_INICIADO));
     }
   }
 
@@ -805,8 +808,9 @@ export class PublicService {
         pi = await this.stripeService.client.paymentIntents.retrieve(piId!);
       } catch (err) {
         if ((err as { code?: string })?.code === 'resource_missing') return { tipo: 'rechazado' };
-        this.logger.error(`No se pudo recuperar el PaymentIntent ${piId}: ${(err as Error)?.message}`);
-        throw new ServiceUnavailableException(MSG_PAGO_NO_INICIADO);
+        this.logger.error(`No se pudo recuperar el PaymentIntent ${piId}: ${mensajeSeguro(err)}`);
+        reportar(err, { paso: 'iniciar_pago', clave: 'recuperar PaymentIntent', negocio: slug, pedidoId: cand.id });
+        throw marcarReportado(new ServiceUnavailableException(MSG_PAGO_NO_INICIADO));
       }
       if (pi.status === 'processing' || pi.status === 'succeeded') {
         throw new ConflictException(MSG_PAGO_EN_PROCESO);
@@ -919,7 +923,8 @@ export class PublicService {
     try {
       texto = this.construirReciboPedidoRecibido(tenantNombre, order, categoriaPorProducto, puntoEnvioNombre);
     } catch (err) {
-      this.logger.error(`No se pudo armar el recibo de Telegram del pedido ${order.id}: ${err instanceof Error ? err.message : err}`);
+      this.logger.error(`No se pudo armar el recibo de Telegram del pedido ${order.id}: ${mensajeSeguro(err)}`);
+      reportarAviso('no se pudo armar el recibo de pedido recibido', { negocio: tenantId, pedidoId: order.id, detalle: err });
       return;
     }
 

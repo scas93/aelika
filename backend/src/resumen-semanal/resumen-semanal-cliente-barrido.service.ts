@@ -5,6 +5,8 @@ import { fechaDeSemana } from '../notificaciones-reglas/recordatorio-semanal';
 import { ResumenSemanalClienteEnvioService } from './resumen-semanal-cliente-envio.service';
 import { inicioVentanaDeEnvio } from './resumen-semanal-cliente';
 import { semanaAnterior, ventanaActivaResumen } from './resumen-semanal';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 /**
  * Pausa entre un correo y el siguiente. Resend limita las peticiones por segundo del equipo (la documentación consultada da
@@ -123,15 +125,17 @@ export class ResumenSemanalClienteBarridoService {
           } catch (error: unknown) {
             stats.conError += 1;
             this.logger.error(
-              `Resumen a clientes: error inesperado (tenant=${c.tenantId}, cliente=${cli.id}): ${error instanceof Error ? error.message : String(error)}`,
+              `Resumen a clientes: error inesperado (tenant=${c.tenantId}, cliente=${cli.id}): ${mensajeSeguro(error)}`,
             );
+            reportarAviso('resumen semanal a un cliente', { negocio: c.tenantId, detalle: error });
           }
         }
       } catch (error: unknown) {
         stats.conError += 1;
         this.logger.error(
-          `Resumen a clientes: error inesperado (tenant=${c.tenantId}): ${error instanceof Error ? error.message : String(error)}`,
+          `Resumen a clientes: error inesperado (tenant=${c.tenantId}): ${mensajeSeguro(error)}`,
         );
+        reportarAviso('resumen semanal a clientes', { negocio: c.tenantId, detalle: error });
       }
     }
     if (

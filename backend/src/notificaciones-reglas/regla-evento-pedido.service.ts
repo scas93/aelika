@@ -5,6 +5,8 @@ import { ReglaEnvioService } from './regla-envio.service';
 import { ReglaTriggerOrigenPedido } from '../../generated/prisma/enums';
 import { Regla, Tenant } from '../../generated/prisma/client';
 import { PedidoContexto } from './plantilla-variable.type';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 type ReglaConTenant = Regla & { tenant: Tenant };
 
@@ -92,15 +94,17 @@ export class ReglaEventoPedidoService {
         } catch (error: any) {
           this.logger.error(
             `EVENTO_PEDIDO: error disparando Regla ${regla.id} para Cliente ${cliente.id} (tenant=${params.tenantId}, ` +
-              `origen=${params.origen}, estatus=${params.estatus}): ${error?.message ?? error}`,
+              `origen=${params.origen}, estatus=${params.estatus}): ${mensajeSeguro(error)}`,
           );
+          reportarAviso('regla de aviso por estatus de pedido', { negocio: params.tenantId, detalle: error });
         }
       }
     } catch (error: any) {
       this.logger.error(
         `EVENTO_PEDIDO: error resolviendo Reglas para tenant=${params.tenantId} origen=${params.origen} ` +
-          `estatus=${params.estatus}: ${error?.message ?? error}`,
+          `estatus=${params.estatus}: ${mensajeSeguro(error)}`,
       );
+      reportarAviso('no se pudieron resolver las reglas de un pedido', { negocio: params.tenantId, detalle: error });
     }
   }
 }

@@ -16,6 +16,8 @@ import {
   type PublicPuntoEnvio,
 } from "@/lib/api";
 import { getStripe } from "@/lib/stripe";
+import { anotarRechazo, reportarError, reportarFalloApi } from "@/lib/monitoreo";
+import { capturar } from "@/lib/analitica";
 import {
   diasDisponibles,
   duracionesDisponibles,
@@ -220,7 +222,10 @@ export default function CheckoutModal({
   useEffect(() => {
     fetchPublicPuntosEnvio(slug)
       .then(setPuntosEnvio)
-      .catch(() => setPuntosEnvio([]));
+      .catch((err: unknown) => {
+        reportarFalloApi(err, { paso: "entrega" });
+        setPuntosEnvio([]);
+      });
   }, [slug]);
 
   // Reglas de entrega: cada método tiene su anticipación mínima y el negocio define cuántos días se pueden elegir.
@@ -385,10 +390,14 @@ export default function CheckoutModal({
       if (metodoPago === "TARJETA" && created.clientSecret) {
         irA("pago-tarjeta");
       } else {
+        if (metodoPago === "TARJETA") {
+          reportarError(new Error("Pedido con tarjeta sin clientSecret"), { paso: "iniciar_pago", pedidoId: created.id });
+        }
         irA("confirmation");
         onSuccess();
       }
     } catch (err) {
+      reportarFalloApi(err, { paso: "crear_pedido" });
       setError(err instanceof ApiError ? err.message : "No se pudo crear tu pedido");
       // El negocio cambió sus métodos de pago con el checkout abierto: se recargan y el carrito se conserva.
       if (err instanceof ApiError && (err.code === "EFECTIVO_NO_DISPONIBLE" || err.code === "SIN_METODOS_DE_PAGO")) {
@@ -1193,6 +1202,20 @@ function TarjetaPagoStep({
   onAtras: () => void;
   onPagado: () => void;
 }) {
+  useEffect(() => {
+    const fallo = (motivo: string) =>
+      reportarError(new Error(`No se pudo cargar el formulario de pago: ${motivo}`), {
+        paso: "iniciar_pago",
+        pedidoId: order.id,
+      });
+    getStripe().then(
+      (stripe) => {
+        if (!stripe) fallo("falta la llave pública de Stripe");
+      },
+      () => fallo("Stripe.js no cargó"),
+    );
+  }, [order.id]);
+
   return (
     <Elements stripe={getStripe()} options={{ clientSecret: order.clientSecret! }}>
       <TarjetaPagoForm slug={slug} order={order} total={total} onAtras={onAtras} onPagado={onPagado} />
@@ -1254,17 +1277,32 @@ export function TarjetaPagoForm({
     // redirect: 'if_required' — card payments resolve synchronously; only
     // redirect-based methods (if the tenant's Stripe account has any enabled)
     // would leave this page, hence still needing a return_url.
-    const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: window.location.href },
-      redirect: "if_required",
-    });
+    const { error: confirmError, paymentIntent } = await stripe
+      .confirmPayment({
+        elements,
+        confirmParams: { return_url: window.location.href },
+        redirect: "if_required",
+      })
+      .catch((err: unknown) => {
+        reportarError(err, { paso: "confirmar_pago", pedidoId: order.id });
+        throw err;
+      });
 
     if (confirmError) {
       // Rechazo síncrono (tarjeta rechazada, CVC inválido, etc.) — se queda
       // en el formulario, mismo pedido/folio, puede reintentar. Camino
       // mutuamente excluyente con la espera de abajo: nunca se llega a fijar
       // respuestaStripe en este caso.
+      if (confirmError.type === "card_error" || confirmError.type === "validation_error") {
+        anotarRechazo("confirmar_pago", `tarjeta rechazada (${confirmError.code ?? confirmError.type})`);
+        capturar("pago_rechazado", { slug });
+      } else {
+        reportarError(new Error(`Stripe no pudo procesar el pago: ${confirmError.type} ${confirmError.code ?? ""}`), {
+          paso: "confirmar_pago",
+          pedidoId: order.id,
+          red: confirmError.type === "api_connection_error",
+        });
+      }
       setError(confirmError.message ?? "No se pudo procesar el pago");
       setPaying(false);
       return;
@@ -1279,6 +1317,10 @@ export function TarjetaPagoForm({
       return;
     }
 
+    reportarError(new Error(`El pago quedó en estado ${paymentIntent?.status ?? "desconocido"}`), {
+      paso: "confirmar_pago",
+      pedidoId: order.id,
+    });
     setError("El pago no se completó — intenta de nuevo");
     setPaying(false);
   }
@@ -1307,6 +1349,7 @@ export function TarjetaPagoForm({
         }
 
         if (estadoPago === "FALLIDO") {
+          anotarRechazo("confirmar_pago", "pago rechazado");
           setRespuestaStripe(null);
           setError("El pago no se pudo confirmar — intenta de nuevo");
           setPaying(false);
@@ -1323,6 +1366,14 @@ export function TarjetaPagoForm({
       if (cancelado) return;
 
       if (Date.now() - inicio >= CONFIRMACION_MAX_ESPERA_MS) {
+        reportarError(
+          new Error(
+            respuestaStripe === "succeeded"
+              ? "Cobro sin pedido confirmado: Stripe cobró y el pedido no se confirmó a tiempo"
+              : "El pago siguió en proceso y no se pudo confirmar a tiempo",
+          ),
+          { paso: "confirmar_pago", pedidoId: order.id },
+        );
         if (respuestaStripe === "succeeded") {
           // Stripe ya confirmó el cobro del lado del cliente — solo falta
           // que el webhook se refleje en el backend. Decirle al cliente que
@@ -1373,7 +1424,14 @@ export function TarjetaPagoForm({
       </p>
 
       <form onSubmit={handlePagar} className="flex flex-col gap-3">
-        <PaymentElement />
+        <PaymentElement
+          onLoadError={({ error: fallo }) =>
+            reportarError(new Error(`No se pudo cargar el formulario de pago: ${fallo.type} ${fallo.code ?? ""}`), {
+              paso: "iniciar_pago",
+              pedidoId: order.id,
+            })
+          }
+        />
 
         {error && <p className="text-sm text-red-600">{error}</p>}
 

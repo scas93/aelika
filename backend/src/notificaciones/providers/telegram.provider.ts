@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { dividirMensajeTelegram } from './telegram-dividir';
 import type { NotificacionEnvioResultado, NotificacionMensaje, NotificacionProvider } from './notificacion-provider.interface';
+import { limpiar, mensajeSeguro } from '../../monitoreo/limpiar';
 
 /**
  * Envía mensajes vía la Bot API de Telegram (https://api.telegram.org/bot<token>/sendMessage)
@@ -46,14 +47,14 @@ export class TelegramProvider implements NotificacionProvider {
         if (!response.ok || !body?.ok) {
           const detalle = body?.description ?? `HTTP ${response.status}`;
           const parte = partes.length > 1 ? ` (parte ${i + 1}/${partes.length})` : '';
-          this.logger.warn(`Telegram rechazó el envío a chat_id=${destinatario}${parte}: ${detalle}`);
+          this.logger.warn(`Telegram rechazó un envío${parte}: ${limpiar(String(detalle))}`);
           return { exito: false, error: `Telegram: ${detalle}${parte}` };
         }
       }
 
       return { exito: true };
     } catch (error: any) {
-      this.logger.error(`Error de red enviando a Telegram (chat_id=${destinatario}): ${error?.message ?? error}`);
+      this.logger.error(`Error de red enviando a Telegram: ${mensajeSeguro(error)}`);
       return { exito: false, error: `Telegram: error de red — ${error?.message ?? 'desconocido'}` };
     }
   }

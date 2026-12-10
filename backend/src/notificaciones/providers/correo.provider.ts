@@ -6,6 +6,7 @@ import type {
   NotificacionMensaje,
   NotificacionProvider,
 } from './notificacion-provider.interface';
+import { limpiar, mensajeSeguro } from '../../monitoreo/limpiar';
 
 // Dominio fijo del lado de Aelika, ya verificado en Resend (Fase C) — cada
 // tenant ya NO trae su propio dominio (ver el hallazgo de la Fase B en
@@ -78,7 +79,7 @@ export class CorreoProvider implements NotificacionProvider {
 
       if (error) {
         this.logger.warn(
-          `Resend rechazó el envío a ${destinatario} desde "${from}": ${error.message}`,
+          `Resend rechazó un envío: ${limpiar(error.message)}`,
         );
         return { exito: false, error: `Resend: ${error.message}` };
       }
@@ -86,7 +87,7 @@ export class CorreoProvider implements NotificacionProvider {
       return { exito: true };
     } catch (error: any) {
       this.logger.error(
-        `Error enviando correo vía Resend a ${destinatario}: ${error?.message ?? error}`,
+        `Error enviando correo vía Resend: ${mensajeSeguro(error)}`,
       );
       return {
         exito: false,
@@ -149,7 +150,7 @@ export class CorreoProvider implements NotificacionProvider {
       });
       if (error) {
         this.logger.warn(
-          `Resend rechazó un correo con adjuntos a ${params.destinatarios.length} destinatario(s): ${error.message}`,
+          `Resend rechazó un correo con adjuntos a ${params.destinatarios.length} destinatario(s): ${limpiar(error.message)}`,
         );
         if (error.name === 'rate_limit_exceeded' || error.statusCode === 429) {
           const espera = Number(headers?.['retry-after']);
@@ -167,7 +168,7 @@ export class CorreoProvider implements NotificacionProvider {
       return { exito: true };
     } catch (error: any) {
       this.logger.error(
-        `Error enviando correo con adjuntos vía Resend (${params.destinatarios.length} destinatario(s)): ${error?.message ?? error}`,
+        `Error enviando correo con adjuntos vía Resend (${params.destinatarios.length} destinatario(s)): ${mensajeSeguro(error)}`,
       );
       return {
         exito: false,

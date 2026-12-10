@@ -8,6 +8,7 @@ import {
 import { ResumenSemanalArmadoService } from './resumen-semanal-armado.service';
 import { fechaDeSemana } from '../notificaciones-reglas/recordatorio-semanal';
 import type { SemanaResumen } from './resumen-semanal';
+import { reportarAviso } from '../monitoreo/monitoreo';
 
 const PRISMA_UNIQUE = 'P2002';
 const MAX_MOTIVO = 300;
@@ -124,6 +125,7 @@ export class ResumenSemanalEnvioService {
         resueltoAt: new Date(),
       },
     });
+    if (resultado === 'FALLO') reportarAviso('resumen semanal al negocio', { negocio: tenantId, detalle: motivo });
     this.logger.log(
       `Resumen semanal ${tipo} (tenant=${tenantId}, semana=${semana.inicio}, destinatarios=${correos.length}): ${resultado}${motivo ? ` — ${motivo}` : ''}`,
     );

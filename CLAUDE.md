@@ -15,6 +15,7 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 | Hotel: reservas desde Amenitiz y reglas automáticas | Operativo | docs/hoteles-reservas.md |
 | Notificaciones: canales, motor de reglas, avisos internos, bot-config, resumen semanal por correo (mayoreo: al negocio y a cada cliente B2B) | Operativo | docs/notificaciones.md |
 | Lealtad (tarjeta de sellos + pase de wallet) | Operativo | docs/lealtad.md |
+| Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Código listo; configuración en Sentry/Vercel/Railway por confirmar | docs/monitoreo.md |
 | Aelika Scan Lite | Existe; producto sin definir | docs/architecture.md |
 | **No construido:** configurador de bot y OAuth de canales (Meta), resolución de tenant por canal (`CHANNEL_CONNECTION`), cobro de la suscripción a los negocios, impresión automática en red, Dashboard "mejorado" | — | docs/historial.md, docs/aelika-roadmap-maestro.md |
 | Días sin entrega (festivos) B2B: lista por negocio que bloquea fechas en el portal y el panel | Operativo | docs/diseno-operacion.md |
@@ -96,6 +97,7 @@ Lee el documento que corresponda al área que vas a tocar (no hace falta leerlos
 | Pedidos B2B, entregas, estados, portal `/mayoreo`, clientes B2B, Excel, Adopción (**el diseño manda**) | docs/diseno-operacion.md |
 | Catálogo, promociones, modificadores, storefront `/tienda`, checkout, pedidos B2C, Ajustes del negocio | docs/pedidos-b2c.md |
 | Stripe, tarjeta, reembolsos, estado de pago, huella de checkout | docs/stripe-pagos.md |
+| Errores, alertas, Sentry, datos personales en logs, revisión de cobros | docs/monitoreo.md |
 | Hotel, reservas, Amenitiz, teléfonos internacionales | docs/hoteles-reservas.md |
 | Reglas de notificación, avisos internos, bot, Botpress, plantillas de WhatsApp | docs/notificaciones.md |
 | Programa de lealtad | docs/lealtad.md |

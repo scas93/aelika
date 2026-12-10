@@ -36,7 +36,10 @@ async function resolverTipoStorefront(slug: string): Promise<string | null> {
     const res = await fetch(`${API_URL}/public/tenants/${encodeURIComponent(slug)}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status !== 404) console.warn(`proxy: la API respondió ${res.status} al consultar el tipo de storefront`);
+      return null;
+    }
     const data: unknown = await res.json();
     if (
       typeof data === "object" &&
@@ -47,7 +50,8 @@ async function resolverTipoStorefront(slug: string): Promise<string | null> {
       return (data as { tipoStorefront: string }).tipoStorefront;
     }
     return null;
-  } catch {
+  } catch (error) {
+    console.warn(`proxy: no se pudo consultar el tipo de storefront (${error instanceof Error ? error.name : "error"})`);
     // Red caída, timeout (AbortSignal.timeout lanza), JSON inválido, etc. —
     // todos tratados igual: no se pudo determinar, ver fallback en proxy().
     return null;
