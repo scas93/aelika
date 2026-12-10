@@ -1,15 +1,18 @@
-// Analítica de producto (PostHog) SOLO para el portal de clientes de mayoreo (/mayoreo/[slug]/...).
+// Analítica de producto (PostHog) para el portal de mayoreo (/mayoreo/[slug]/...) y la tienda de menudeo (/tienda/[slug]).
+// El panel (/dashboard) no la carga.
 //
 // Garantías de diseño:
 //  · Sin NEXT_PUBLIC_POSTHOG_KEY no se inicializa nada: cero llamadas de red (local y staging no envían por defecto).
-//  · Nunca rompe ni retrasa el portal: posthog-js se carga con import dinámico (no entra en el bundle inicial), cada
+//  · Nunca rompe ni retrasa la página: posthog-js se carga con import dinámico (no entra en el bundle inicial), cada
 //    función es "dispara y olvida" y traga cualquier error (adblock, red caída, script bloqueado).
 //  · Solo eventos explícitos: autocapture, heatmaps, pageviews automáticos, web vitals y encuestas, apagados.
 //  · Propiedades permitidas: slug, semana (lunes YYYY-MM-DD), dias, piezas. Nunca teléfono, OTP, nombres, notas ni montos.
-//  · Grabación de sesiones con todos los inputs enmascarados (teléfono, código, nota, búsqueda).
+//  · Grabación de sesiones con todos los inputs enmascarados (teléfono, código, nota, búsqueda). Los datos personales
+//    que la tienda muestra como texto (dirección, factura, notas) llevan la clase `ph-no-capture` y no se graban.
 import type { PostHog } from "posthog-js";
 
 export type EventoPortal =
+  | "tienda_vista"
   | "portal_visto"
   | "codigo_solicitado"
   | "otp_verificado"

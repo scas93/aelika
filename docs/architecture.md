@@ -25,7 +25,7 @@ docker-compose.yml  Postgres + Redis locales
 - **Redis:** códigos de acceso y límites del portal (`portal/codigos-store.ts`, `ioredis`), token de conexión de Telegram (`notificaciones/telegram/telegram-token.service.ts`), claves de idempotencia del portal y la cola BullMQ de notificaciones (`notificaciones/queue/`).
 - **Archivos:** Cloudflare R2 (compatible S3) vía `common/r2-storage.service.ts` (fotos de producto, logos).
 - **Hosting:** backend en Railway, frontend en Vercel. `main` → producción, `staging` → staging (ver `CLAUDE.md`). `start:prod` corre `prisma migrate deploy` antes de arrancar.
-- **Servicios externos:** Stripe (Connect), Botpress (bot compartido y envíos de WhatsApp por webhook), Meta (plantillas), Telegram, Resend (correo), WalletWallet (pases de lealtad), Apify (Aelika Scan), PostHog (analítica del portal, solo frontend).
+- **Servicios externos:** Stripe (Connect), Botpress (bot compartido y envíos de WhatsApp por webhook), Meta (plantillas), Telegram, Resend (correo), WalletWallet (pases de lealtad), Apify (Aelika Scan), PostHog (analítica del portal y de la tienda, solo frontend).
 - **Variables de entorno del backend** (nombres, ver `backend/.env.example`): `DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `STOREFRONT_BASE_URL`, `CORS_ORIGINS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET_V2`, `API_BASE_URL`, `REDIS_URL`, `PORTAL_OTP_SECRET`, `PORTAL_CODIGO_EN_LOG`, `PORTAL_TOPE_DIARIO_NEGOCIO`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `WALLETWALLET_API_KEY`, `WALLETWALLET_SHARE_BASE_URL` (opcional), `R2_*`. Otras que lee el código y documentan sus áreas: `CONFIRMADO_AT_DESDE` (ver diseno-operacion.md), `RAILWAY_PROJECT_NAME`. Frontend: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`.
 
 ## Módulos del backend (`backend/src/`)
@@ -92,7 +92,7 @@ Next.js 16.3.1, React 19, Tailwind 4 (tokens en `app/globals.css`), Vitest + Tes
 - `lib/api.ts`: cliente del panel y tipos compartidos del contrato (`METODO_PAGO_LABEL`, etc.). `lib/portal-api.ts`: cliente del portal. `lib/session*.ts`, `lib/roles.ts` (`ROLE_LABEL`), `lib/thermal-printer.ts`, `lib/horario.ts`, `lib/portal-*-modelo.ts` / `*-formato.ts` (lógica pura del portal), `lib/analitica.ts` (PostHog), `lib/stripe.ts`.
 - `frontend/proxy.ts`: middleware; deja pasar `/api-portal`. `next.config.ts` reenvía `/api-portal/*` a la API (cookie de primera parte para el portal, sin DNS ni CORS).
 - `app/dashboard/_components/`: componentes compartidos del panel (convenciones en [panel-admin-estilo.md](panel-admin-estilo.md)).
-- `components/`: `cantidad-input.tsx`, `horario-editor.tsx` (reutilizable en registro y Configuración), `analitica-portal.tsx`.
+- `components/`: `cantidad-input.tsx`, `horario-editor.tsx` (reutilizable en registro y Configuración), `analitica-portal.tsx`, `analitica-tienda.tsx`.
 - Imágenes de producto: `<img>` planas (no `next/image`); cada negocio trae URLs externas y `next.config.ts` no declara `remotePatterns`.
 
 ### Login con `?next=`

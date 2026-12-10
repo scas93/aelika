@@ -24,7 +24,7 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 ## Stack
 
 - **Backend:** Node 24+, TypeScript, NestJS 11, Prisma 7 (PostgreSQL, driver `@prisma/adapter-pg`, cliente en `backend/generated/prisma`), BullMQ + Redis (cola de notificaciones, códigos y límites del portal, token de Telegram), ExcelJS (exportes `.xlsx`), `ioredis`.
-- **Frontend:** Next.js 16 (App Router), React 19, Tailwind 4, Vitest + Testing Library, PostHog (solo portal de mayoreo), Stripe Elements.
+- **Frontend:** Next.js 16 (App Router), React 19, Tailwind 4, Vitest + Testing Library, PostHog (portal de mayoreo y tienda de menudeo), Stripe Elements.
 - **Servicios:** Stripe (Connect, Accounts API v2), Botpress + Meta (WhatsApp por webhook), Telegram, Resend (correo), WalletWallet (pases de lealtad), Cloudflare R2 (fotos), Apify (Aelika Scan).
 - **Hosting:** backend + Postgres + Redis en Railway; frontend en Vercel. Docker Compose local (Postgres + Redis).
 - **Next 16 tiene cambios incompatibles** con lo que conoces: lee `node_modules/next/dist/docs/` antes de escribir código de frontend (regla autogenerada en `frontend/AGENTS.md`; no editar `frontend/CLAUDE.md` ni `frontend/AGENTS.md`).
