@@ -23,6 +23,8 @@ import { sanitizarParaMeta } from './plantilla-variable-formato';
 import { resolverBotonUrlValor } from './boton-url';
 import { telefonoDestino } from '../clientes/cliente-b2b';
 import { telefonoParaEnvio } from '../common/telefono-internacional';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 // Cliente.telefono (B2C) y ClienteTelefono (B2B) guardan 10 dígitos nacionales para México (ver common/telefono.ts), sin
 // código de país; los números internacionales de reservas se guardan con "+" y completos (common/telefono-internacional.ts).
@@ -139,12 +141,15 @@ export class ReglaEnvioService {
       });
 
       if (!response.ok) {
-        const detalle = await response
-          .text()
-          .catch(() => `HTTP ${response.status}`);
+        // Solo el estado: el cuerpo de la respuesta puede repetir el teléfono y las variables del mensaje.
         this.logger.warn(
-          `Botpress rechazó el POST inicial para ReglaEnvioLog ${log.id} (tenant=${tenant.id}): ${detalle}`,
+          `Botpress rechazó el POST inicial para ReglaEnvioLog ${log.id} (tenant=${tenant.id}): HTTP ${response.status}`,
         );
+        reportarAviso('Botpress rechazó un mensaje de WhatsApp', {
+          negocio: tenant.slug,
+          pedidoId: orderId,
+          detalle: `HTTP ${response.status}`,
+        });
         return this.prisma.reglaEnvioLog.update({
           where: { id: log.id },
           data: { estado: 'FALLO' },
@@ -158,8 +163,13 @@ export class ReglaEnvioService {
     } catch (error: unknown) {
       const vencio = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       this.logger.error(
-        `${vencio ? `Botpress no respondió en ${TIMEOUT_ENVIO_MS / 1000} s` : 'Error de red'} mandando ReglaEnvioLog ${log.id} (tenant=${tenant.id}) a Botpress: ${error instanceof Error ? error.message : String(error)}`,
+        `${vencio ? `Botpress no respondió en ${TIMEOUT_ENVIO_MS / 1000} s` : 'Error de red'} mandando ReglaEnvioLog ${log.id} (tenant=${tenant.id}) a Botpress: ${mensajeSeguro(error)}`,
       );
+      reportarAviso(vencio ? 'Botpress no respondió' : 'error de red hacia Botpress', {
+        negocio: tenant.slug,
+        pedidoId: orderId,
+        detalle: error,
+      });
       return this.prisma.reglaEnvioLog.update({
         where: { id: log.id },
         data: { estado: 'FALLO' },
@@ -201,6 +211,13 @@ export class ReglaEnvioService {
         `Callback repetido para ReglaEnvioLog ${logId} (tenant=${tenantId}) — ya estaba en estado ${log.estado}, se ignora.`,
       );
       return log;
+    }
+
+    if (estado === 'FALLO') {
+      reportarAviso('Botpress reportó que un mensaje de WhatsApp no salió', {
+        negocio: tenantId,
+        pedidoId: log.orderId ?? undefined,
+      });
     }
 
     return this.prisma.reglaEnvioLog.update({

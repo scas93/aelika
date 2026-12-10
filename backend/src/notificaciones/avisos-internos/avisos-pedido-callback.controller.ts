@@ -6,6 +6,7 @@ import { CurrentTenant } from '../../auth/decorators/current-tenant.decorator';
 import type { Tenant } from '../../../generated/prisma/client';
 import { sanearMotivo } from '../../portal/estado-envio-codigo.service';
 import { AvisoPedidoModificadoService } from './aviso-pedido-modificado.service';
+import { reportarAviso } from '../../monitoreo/monitoreo';
 
 class ActualizarEstadoAvisoDto {
   @IsIn(['EXITO', 'FALLO'])
@@ -39,6 +40,7 @@ export class AvisosPedidoCallbackController {
     const r = await this.avisos.actualizarEstadoDesdeCallback(tenant.id, id, dto.estado, sanearMotivo(dto.motivo));
     // Mismo 404 para inexistente y de otro negocio.
     if (!r) throw new NotFoundException('No se encontró el envío');
+    if (dto.estado === 'FALLO') reportarAviso('Botpress reportó que un aviso interno no salió', { negocio: tenant.slug });
     return r;
   }
 }

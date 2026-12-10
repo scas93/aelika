@@ -1,0 +1,84 @@
+# Monitoreo de errores (Sentry)
+
+Avisa por correo cuando un cliente no puede comprar. Sin las variables de Sentry, todo funciona igual y no se envía nada.
+
+## Qué se envía
+
+| Fuente | Qué reporta | Código |
+|---|---|---|
+| API | Errores no controlados y respuestas 5xx de toda la API | `backend/src/monitoreo/monitoreo.filter.ts` |
+| API | Cobro que no se pudo iniciar; webhook de Stripe con firma inválida o que falla al procesarse | `public/public.service.ts`, `webhooks/stripe-webhook.controller.ts` |
+| API | Avisos al negocio o al cliente que no salieron (`reportarAviso`) | notificaciones, reglas, portal, entrega confirmada, resumen semanal |
+| API | Cobros sin pedido confirmado (revisión cada 10 min) | `monitoreo/revision-cobros.service.ts` |
+| Tienda (`/tienda`) | Errores de JavaScript, fallos al cargar, crear el pedido o pagar, carga de más de 15 s | `frontend/lib/monitoreo.ts` |
+
+Los **rechazos esperados** (4xx, negocio cerrado, agotado, tarjeta rechazada, validaciones) no son errores: quedan en el log de Railway (`[Rechazo]`, `Pago rechazado`), en PostHog (`pago_rechazado`) y como contexto si después ocurre un error en la tienda.
+
+Cada evento lleva ambiente, versión (commit) y las etiquetas `paso`, `negocio` (slug o id), `pedido_id` si existe y `tipo` (`error` o `red`).
+
+## Privacidad
+
+No se envían petición, cuerpo, cabeceras, usuario, IP, grabación de pantalla ni rastros automáticos. Los mensajes pasan por `limpiar` (correos, teléfonos y otras tiras de dígitos, RFC, secretos, parámetros de URL); de un error de Prisma solo va el nombre y el código. La limpieza es por patrones: **no detecta nombres ni direcciones en texto libre**, así que nunca los pongas en el mensaje de un error.
+
+## Revisión de cobros
+
+Cada 10 minutos lista los PaymentIntents de las últimas 72 h y reporta los exitosos (con 5 min de margen) cuyo pedido no está `PAGADO` ni `REEMBOLSADO`. Solo lee: **no corrige datos**. Reporta cada caso una vez por hora mientras siga igual. Avisa a Sentry que corrió (monitor `revision-cobros-stripe`); si deja de hacerlo, Sentry abre una incidencia.
+
+## Webhook de Stripe
+
+Firma inválida responde 400. Un evento auténtico que falla al procesarse responde 500 con su causa real en el log (Stripe lo reintenta).
+
+## Configuración
+
+| Dónde | Variable | Valor |
+|---|---|---|
+| Railway (API) | `SENTRY_DSN` | DSN del proyecto de la API |
+| Railway (API) | `SENTRY_ENVIRONMENT` | `staging` o `production` |
+| Vercel (frontend) | `NEXT_PUBLIC_SENTRY_DSN` | DSN del proyecto de la tienda |
+| Vercel (frontend) | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | `staging` o `production` |
+
+La versión sale sola de `RAILWAY_GIT_COMMIT_SHA` y `VERCEL_GIT_COMMIT_SHA`. En Vercel las variables se aplican al compilar: hay que volver a desplegar.
+
+### En Sentry (plan Developer: un usuario, 5,000 errores al mes)
+
+1. Dos proyectos: `aelika-api` (Node.js) y `aelika-tienda` (Browser JavaScript). Copia el DSN de cada uno.
+2. En cada proyecto, Security & Privacy: deja activo el Data Scrubber y activa **Prevent Storing of IP Addresses**.
+3. Borra la alerta que Sentry crea por defecto (duplicaría correos).
+4. Crea tres alertas sobre ambos proyectos, todas con disparador «An event is captured», acción correo y frecuencia **60 minutos**:
+
+| Alerta | Filtro |
+|---|---|
+| Errores | etiqueta `tipo` igual a `error` |
+| Fallos de red | etiqueta `tipo` igual a `red` **y** más de 2 eventos en 15 minutos |
+| Revisión de cobros detenida | etiqueta `monitor.slug` igual a `revision-cobros-stripe` |
+
+5. Mientras pruebas, deja las alertas en todos los ambientes; al terminar, filtra cada una por `production`.
+
+El plan incluye un solo monitor de tareas, que se crea con el primer reporte. Por confirmar: si Sentry cuenta staging y producción como dos monitores, solo se podrá vigilar producción.
+
+## Probar
+
+Ningún endpoint dispara errores de prueba.
+
+API y aviso fallido, dentro del contenedor de staging (no envía mensajes ni toca la base):
+
+```bash
+railway ssh -p e2686010-d4f1-4431-91c2-89c880dbd243 -e b073bd1a-4f41-4707-a64c-68c1f93f0469 -s aelika -- node dist/src/scripts/probar-monitoreo.js api
+```
+
+```bash
+railway ssh -p e2686010-d4f1-4431-91c2-89c880dbd243 -e b073bd1a-4f41-4707-a64c-68c1f93f0469 -s aelika -- node dist/src/scripts/probar-monitoreo.js aviso
+```
+
+Navegador: abre una tienda de staging y en la consola de las herramientas de desarrollo ejecuta (solo afecta a tu navegador):
+
+```js
+window.onerror("Prueba", "", 0, 0, new Error("Prueba de monitoreo del navegador"))
+```
+
+## Límites
+
+- No hay monitor de disponibilidad: si la tienda no abre, no se reporta desde dentro.
+- Un bloqueador de anuncios puede impedir los reportes del navegador.
+- No se suben source maps: el stack de un error del navegador llega minificado.
+- La API manda como máximo un evento igual cada 5 minutos.

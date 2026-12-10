@@ -6,6 +6,7 @@ import { fechaDeSemana } from '../notificaciones-reglas/recordatorio-semanal';
 import { ResumenSemanalArmadoService } from './resumen-semanal-armado.service';
 import { motivoSeguro } from './resumen-semanal-envio.service';
 import type { SemanaResumen } from './resumen-semanal';
+import { reportarAviso } from '../monitoreo/monitoreo';
 
 const PRISMA_UNIQUE = 'P2002';
 /** Reintentos ante un rechazo por exceso de tasa de Resend (429), con espera creciente (o la que pida Resend). */
@@ -97,6 +98,9 @@ export class ResumenSemanalClienteEnvioService {
         resueltoAt: new Date(),
       },
     });
+    if (resultado === 'FALLO') {
+      reportarAviso('resumen semanal a un cliente', { negocio: cliente.tenantId, detalle: motivo });
+    }
     this.logger.log(
       `Resumen semanal a cliente (tenant=${cliente.tenantId}, cliente=${cliente.id}, semana=${semana.inicio}): ${resultado}${motivo ? ` — ${motivo}` : ''}`,
     );

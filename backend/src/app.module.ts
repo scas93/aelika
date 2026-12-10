@@ -30,6 +30,7 @@ import { AdopcionModule } from './adopcion/adopcion.module';
 import { ReservasModule } from './reservas/reservas.module';
 import { EntregaConfirmadaModule } from './entrega-confirmada/entrega-confirmada.module';
 import { ResumenSemanalModule } from './resumen-semanal/resumen-semanal.module';
+import { MonitoreoModule } from './monitoreo/monitoreo.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { ResumenSemanalModule } from './resumen-semanal/resumen-semanal.module';
     ReservasModule,
     ResumenSemanalModule,
     EntregaConfirmadaModule,
+    MonitoreoModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

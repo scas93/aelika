@@ -14,6 +14,8 @@ SDK oficial `stripe@22.5.0`. Campos de `Tenant`: `stripeAccountId` (único), `st
 
 ## Webhook (`POST /webhooks/stripe`, `webhooks/stripe-webhook.controller.ts`)
 
+- Respuestas: firma inválida = 400; evento auténtico que falla al procesarse = 500 (Stripe reintenta). Ambos se reportan (ver monitoreo.md).
+
 - Intenta primero `stripe.webhooks.constructEventAsync` (eventos clásicos v1, ej. `payment_intent.*`) y si falla cae a `stripe.parseEventNotificationAsync` (eventos v2 "thin"). Misma verificación de firma (`stripe-signature` + HMAC); las variables son `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_V2`.
 - Los eventos v2 llegan "thin" (`related_object.id`/`.type`/`.url`), así que el handler vuelve a pedir la cuenta (`accounts.retrieve(id, { include: [...] })`, mismo código que `getStripeStatus`) en vez de confiar en el payload.
 - Escucha `v2.core.account[configuration.merchant].capability_status_updated` y el equivalente `recipient`, más `payment_intent.succeeded` / `.payment_failed` (clásicos); `payment_intent.processing` mueve a `PROCESANDO`. `payment_intent.canceled` y cualquier otro tipo se ignoran con 200.

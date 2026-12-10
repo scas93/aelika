@@ -22,6 +22,8 @@ import {
   hoyCdmx,
   ventanaActiva,
 } from './reserva-trigger';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 type ReglaConTenant = Regla & { tenant: Tenant };
 
@@ -160,7 +162,8 @@ export class ReglaBarridoService {
         // malformado) no debe tumbar el resto de la corrida — mismo
         // criterio que NotificacionesProcessor con canales individuales.
         stats.reglasConError++;
-        this.logger.error(`Error procesando Regla ${regla.id} (tenant=${regla.tenantId}): ${error?.message ?? error}`);
+        this.logger.error(`Error procesando Regla ${regla.id} (tenant=${regla.tenantId}): ${mensajeSeguro(error)}`);
+        reportarAviso('barrido de reglas', { negocio: regla.tenantId, detalle: error });
       }
     }
 
@@ -537,8 +540,9 @@ export class ReglaBarridoService {
       // corrida.
       stats.enviosConError++;
       this.logger.error(
-        `Error enviando Regla ${regla.id} a Cliente ${cliente.id} (tenant=${regla.tenantId}): ${error?.message ?? error}`,
+        `Error enviando Regla ${regla.id} a Cliente ${cliente.id} (tenant=${regla.tenantId}): ${mensajeSeguro(error)}`,
       );
+      reportarAviso('envío programado de una regla', { negocio: regla.tenantId, detalle: error });
       return 'error';
     }
   }

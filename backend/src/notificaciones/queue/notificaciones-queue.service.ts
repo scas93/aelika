@@ -3,6 +3,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { NOTIFICACIONES_QUEUE } from './notificaciones-queue.constants';
 import { NOTIFICACION_JOB_DESPACHAR, NotificacionJobData } from './notificacion-job.type';
+import { reportarAviso } from '../../monitoreo/monitoreo';
+import { mensajeSeguro } from '../../monitoreo/limpiar';
 
 /**
  * Productor de la cola de notificaciones.
@@ -31,8 +33,9 @@ export class NotificacionesQueueService {
       await this.encolar(data);
     } catch (error: any) {
       this.logger.error(
-        `No se pudo encolar notificación (tenant=${data.tenantId}, evento=${data.evento}): ${error?.message ?? error}`,
+        `No se pudo encolar notificación (tenant=${data.tenantId}, evento=${data.evento}): ${mensajeSeguro(error)}`,
       );
+      reportarAviso(`no se pudo encolar ${data.evento}`, { negocio: data.tenantId, detalle: error });
     }
   }
 }

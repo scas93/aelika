@@ -3,6 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { correosDeConfig } from '../notificaciones/notificacion-correo-resumen';
 import { ResumenSemanalEnvioService } from './resumen-semanal-envio.service';
 import { semanaAnterior, ventanaActivaResumen } from './resumen-semanal';
+import { reportarAviso } from '../monitoreo/monitoreo';
+import { mensajeSeguro } from '../monitoreo/limpiar';
 
 export interface EstadisticasResumenSemanal {
   /** ¿Estaba en la ventana (lunes desde las 10:00 CDMX)? Si no, no se evaluó ningún negocio. */
@@ -73,8 +75,9 @@ export class ResumenSemanalBarridoService {
       } catch (error: unknown) {
         stats.conError += 1;
         this.logger.error(
-          `Resumen semanal: error inesperado (tenant=${c.tenantId}): ${error instanceof Error ? error.message : String(error)}`,
+          `Resumen semanal: error inesperado (tenant=${c.tenantId}): ${mensajeSeguro(error)}`,
         );
+        reportarAviso('resumen semanal al negocio', { negocio: c.tenantId, detalle: error });
       }
     }
     this.logger.log(

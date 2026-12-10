@@ -9,6 +9,8 @@ const REGISTRO_ABIERTO = process.env.NEXT_PUBLIC_REGISTRO_ABIERTO === "true";
 const STOREFRONT_HOST = process.env.STOREFRONT_HOST;
 
 const nextConfig: NextConfig = {
+  // Versión que corre (commit), para el monitoreo de errores (lib/monitoreo.ts). Vercel la define al compilar.
+  env: { NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? "desconocida" },
   // Solo desarrollo: el indicador de Next (esquina inferior izquierda por defecto) tapaba el bloque del usuario al fondo de la barra
   // lateral, y en otra esquina tapa el pie del panel del pedido. Los errores de compilación/ejecución siguen mostrándose.
   devIndicators: false,

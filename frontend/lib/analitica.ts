@@ -13,6 +13,7 @@ import type { PostHog } from "posthog-js";
 
 export type EventoPortal =
   | "tienda_vista"
+  | "pago_rechazado"
   | "portal_visto"
   | "codigo_solicitado"
   | "otp_verificado"

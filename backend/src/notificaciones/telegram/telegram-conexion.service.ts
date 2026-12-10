@@ -4,6 +4,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificacionCanalTipo } from '../../../generated/prisma/enums';
 import { TelegramTokenService } from './telegram-token.service';
 import type { TelegramUpdate } from './telegram-update.type';
+import { reportarAviso } from '../../monitoreo/monitoreo';
+import { mensajeSeguro } from '../../monitoreo/limpiar';
 
 /**
  * Deep link "t.me/<bot>?start=<token>" — Telegram, al abrirlo, manda un
@@ -52,7 +54,7 @@ export class TelegramConexionService {
 
     const tenantId = await this.tokenService.resolverYConsumir(token);
     if (!tenantId) {
-      this.logger.warn(`Token de conexión inválido o vencido recibido en chat_id=${chatId}`);
+      this.logger.warn('Token de conexión de Telegram inválido o vencido');
       await this.responder(
         chatId,
         'Este link de conexión ya no es válido (venció o ya se usó). Genera uno nuevo desde el panel de Aelika e inténtalo de nuevo.',
@@ -66,7 +68,7 @@ export class TelegramConexionService {
       update: { conectado: true, config: { chatId: String(chatId) } },
     });
 
-    this.logger.log(`Tenant ${tenantId} conectó Telegram (chat_id=${chatId})`);
+    this.logger.log(`Tenant ${tenantId} conectó Telegram`);
     await this.responder(chatId, '¡Listo! Tu negocio ya está conectado a las notificaciones de Aelika.');
   }
 
@@ -83,7 +85,8 @@ export class TelegramConexionService {
         body: JSON.stringify({ chat_id: chatId, text: texto }),
       });
     } catch (error: any) {
-      this.logger.error(`No se pudo responder al chat_id=${chatId}: ${error?.message ?? error}`);
+      this.logger.error(`No se pudo responder en el chat de Telegram: ${mensajeSeguro(error)}`);
+      reportarAviso('respuesta de conexión de Telegram', { detalle: error });
     }
   }
 }

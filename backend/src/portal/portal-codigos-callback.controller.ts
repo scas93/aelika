@@ -18,6 +18,7 @@ import {
   EstadoEnvioCodigoService,
   sanearMotivo,
 } from './estado-envio-codigo.service';
+import { reportarAviso } from '../monitoreo/monitoreo';
 
 class ActualizarEstadoCodigoDto {
   @IsIn(['EXITO', 'FALLO'])
@@ -70,6 +71,7 @@ export class PortalCodigosCallbackController {
     // Mismo 404 para inexistente, vencido y de otro negocio.
     if (!r) throw new NotFoundException('Envío no encontrado');
     if (r.cambio && dto.estado === 'FALLO') {
+      reportarAviso('Botpress reportó que un código de acceso no salió', { negocio: tenant.slug });
       this.logger.warn(
         `Envío del código de acceso fallido según Botpress (negocio=${tenant.slug}, correlacion=${id})${motivo ? `: ${motivo}` : ''}`,
       );

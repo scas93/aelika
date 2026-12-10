@@ -5,6 +5,7 @@ import { NotificacionEvento, TipoStorefront } from '../../../generated/prisma/en
 import { AvisoWebhookClient } from './aviso-webhook.client';
 import { construirPayloadAviso, ultimos4 } from './aviso-pedido-modificado';
 import type { DestinatarioWhatsapp } from '../notificacion-whatsapp';
+import { reportarAviso } from '../../monitoreo/monitoreo';
 
 /** Envíos simultáneos al webhook por aviso (acotado: 10 destinatarios como máximo, 10 s cada uno en el peor caso). */
 export const CONCURRENCIA_AVISOS = 4;
@@ -32,6 +33,7 @@ export class AvisoPedidoModificadoService {
     const tarea: Promise<void> = this.avisar(params)
       .catch((error: unknown) => {
         this.logger.error(`Aviso interno de pedido modificado falló antes de enviar (tenant=${params.tenantId}, tipo=${tipoDeError(error)})`);
+        reportarAviso('aviso interno de pedido modificado', { negocio: params.tenantId, pedidoId: params.orderId, detalle: error });
       })
       .finally(() => {
         this.pendientes.delete(tarea);
@@ -97,6 +99,7 @@ export class AvisoPedidoModificadoService {
         });
       } catch (error: unknown) {
         this.logger.error(`No se pudo registrar el aviso interno (tenant=${tenantId}, tipo=${tipoDeError(error)}); no se envía`);
+        reportarAviso('no se pudo registrar el aviso interno', { negocio: tenantId, pedidoId: orderId, detalle: error });
         return;
       }
 
@@ -121,6 +124,7 @@ export class AvisoPedidoModificadoService {
         return;
       }
       this.logger.warn(`Aviso interno fallido (tenant=${tenantId}, envio=${correlacionId}): ${fallo}`);
+      reportarAviso('aviso interno por WhatsApp', { negocio: tenantId, pedidoId: orderId, detalle: fallo });
       await this.prisma.avisoInternoEnvio
         .updateMany({
           where: { id: correlacionId, tenantId, estado: 'EN_CURSO' },
