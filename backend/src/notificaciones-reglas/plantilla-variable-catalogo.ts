@@ -1,6 +1,7 @@
 import { Cliente, Tenant } from '../../generated/prisma/client';
 import { ReglaPlantillaVariableFuente, ReglaTriggerOrigenPedido, ReglaTriggerTipo } from '../../generated/prisma/enums';
 import { PedidoContexto } from './plantilla-variable.type';
+import { cuandoEntrega } from '../common/linea-entrega';
 import {
   diasDesde,
   ESTADO_PEDIDO_LABEL,
@@ -245,6 +246,16 @@ export const CATALOGO_VARIABLES: CatalogoVariableDef[] = [
       if (contexto.metodoEntrega === 'RECOGER') return 'Recoger en tienda';
       return direccionEntrega(contexto);
     },
+  },
+  {
+    fuente: ReglaPlantillaVariableFuente.CAMPO_PEDIDO,
+    valor: 'fechaHoraEntrega',
+    grupo: 'PEDIDO',
+    label: 'Fecha y hora de entrega',
+    ejemplo: 'lun 7 dic, 08:30',
+    restriccion: SOLO_EVENTO_PEDIDO_MENUDEO,
+    fallback: '—',
+    resolver: ({ contexto }) => (contexto?.origen === 'ORDER' ? cuandoEntrega(contexto) : null),
   },
   {
     fuente: ReglaPlantillaVariableFuente.CAMPO_PEDIDO,

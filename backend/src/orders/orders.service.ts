@@ -332,6 +332,8 @@ export class OrdersService {
     });
     // Forma plana (campos B2C tomados solo de DetalleB2C) — la usan la respuesta y el contexto de reglas.
     const respuesta = aRespuestaOrder(actualizado);
+    // fechaEntrega solo existe en el detalle (no está en el tipo de la respuesta).
+    const detalle = exigirDetalleB2C(actualizado).detalleB2c;
 
     const evento = EVENTO_POR_ESTADO[siguiente];
     if (evento) {
@@ -392,6 +394,9 @@ export class OrdersService {
         direccionCalle: respuesta.direccionCalle,
         direccionNumero: respuesta.direccionNumero,
         direccionColonia: respuesta.direccionColonia,
+        horaRecogidaTipo: detalle.horaRecogidaTipo,
+        horaRecogida: detalle.horaRecogida,
+        fechaEntrega: detalle.fechaEntrega,
         // Etapa 2: metodoPago es nullable solo por B2B; estas órdenes son B2C (la CHECK de la base lo garantiza).
         metodoPago: actualizado.metodoPago ?? MetodoPago.EFECTIVO,
       },

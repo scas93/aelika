@@ -1,7 +1,8 @@
 import request from 'supertest';
 import { waitForCalls } from './harness';
+import { conectarStripe } from './db';
 import { etiquetasOrder, expectExacto, ordenEsperada } from './exacto';
-import { bodyCheckout, usarSuite } from './helpers';
+import { bodyCheckout, cederEventLoop, crearPedidoTarjeta, eventoPaymentIntent, postWebhook, usarSuite } from './helpers';
 
 // Área 1 · caso base: checkout EFECTIVO / RECOGER (respuesta con igualdad estricta).
 describe('B2C · checkout EFECTIVO (caso base)', () => {
@@ -49,7 +50,32 @@ describe('B2C · checkout EFECTIVO (caso base)', () => {
       evento: 'PEDIDO_RECIBIDO',
       mensaje: { asunto: 'Nuevo pedido #1' },
     });
-    expect(s.h.fakes.dispararSeguro).not.toHaveBeenCalled();
+    // Reglas «Pendiente de confirmación»: en efectivo se disparan al crear el pedido.
+    expect(s.h.fakes.dispararSeguro).toHaveBeenCalledTimes(1);
+    expect(s.h.fakes.dispararSeguro.mock.calls[0][0]).toMatchObject({
+      tenantId: s.base.tenant.id,
+      origen: 'ORDER',
+      estatus: 'PENDIENTE_CONFIRMACION',
+      clienteId: cliente[0].id,
+      contexto: { origen: 'ORDER', folio: '1', metodoPago: 'EFECTIVO', horaRecogidaTipo: 'LO_ANTES_POSIBLE' },
+    });
     expect(s.h.fakes.paymentIntentsCreate).not.toHaveBeenCalled();
+  });
+
+  it('con tarjeta, las reglas de pedido creado esperan a que el pago se confirme y no se repiten', async () => {
+    await conectarStripe(s.h.prisma, s.base.tenant.id);
+    const { piId } = await crearPedidoTarjeta(s.h, s.base);
+    expect(s.h.fakes.dispararSeguro).not.toHaveBeenCalled();
+
+    await postWebhook(s.h, eventoPaymentIntent('payment_intent.succeeded', piId, 4500)).expect(200);
+    await waitForCalls(s.h.fakes.dispararSeguro);
+    await postWebhook(s.h, eventoPaymentIntent('payment_intent.succeeded', piId, 4500)).expect(200);
+    await cederEventLoop();
+
+    expect(s.h.fakes.dispararSeguro).toHaveBeenCalledTimes(1);
+    expect(s.h.fakes.dispararSeguro.mock.calls[0][0]).toMatchObject({
+      estatus: 'PENDIENTE_CONFIRMACION',
+      contexto: { metodoPago: 'TARJETA' },
+    });
   });
 });

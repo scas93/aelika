@@ -41,6 +41,9 @@ const contextoOrderRecoger: PedidoContextoOrder = {
   direccionNumero: null,
   direccionColonia: null,
   metodoPago: 'EFECTIVO',
+  horaRecogidaTipo: 'LO_ANTES_POSIBLE',
+  horaRecogida: null,
+  fechaEntrega: null,
 };
 
 const contextoOrderDomicilio: PedidoContextoOrder = {
@@ -249,5 +252,33 @@ describe('CAMPO_RESERVA/nombreHuespedMayusculas', () => {
   it('fuera de una reserva no resuelve (lo rechaza la restricción antes de enviar)', () => {
     expect(resolverReserva(undefined, 'es')).toBeNull();
     expect(resolverReserva(contextoOrderRecoger, 'es')).toBeNull();
+  });
+});
+
+describe('Fecha y hora de entrega', () => {
+  const programado: PedidoContextoOrder = {
+    ...contextoOrderRecoger,
+    horaRecogidaTipo: 'HORA_ESPECIFICA',
+    horaRecogida: '08:30',
+    fechaEntrega: '2026-12-07',
+  };
+
+  it('con hora específica manda el día y la hora elegidos', () => {
+    expect(resolver(F.CAMPO_PEDIDO, 'fechaHoraEntrega', programado)).toBe('lun 7 dic, 08:30');
+  });
+
+  it('sin fecha guardada usa el día en que se creó el pedido', () => {
+    expect(resolver(F.CAMPO_PEDIDO, 'fechaHoraEntrega', { ...programado, fechaEntrega: null })).toBe('jue 24 sep, 08:30');
+  });
+
+  it('sin hora específica dice "lo antes posible"', () => {
+    expect(resolver(F.CAMPO_PEDIDO, 'fechaHoraEntrega', contextoOrderRecoger)).toBe('lo antes posible');
+  });
+
+  it('solo se puede usar en reglas de pedidos de menudeo', () => {
+    const def = buscarEnCatalogo(F.CAMPO_PEDIDO, 'fechaHoraEntrega')!;
+    expect(disponibleParaTrigger(def.restriccion, ReglaTriggerTipo.EVENTO_PEDIDO, ReglaTriggerOrigenPedido.ORDER)).toBe(true);
+    expect(disponibleParaTrigger(def.restriccion, ReglaTriggerTipo.EVENTO_PEDIDO, ReglaTriggerOrigenPedido.PEDIDO_B2B)).toBe(false);
+    expect(resolver(F.CAMPO_PEDIDO, 'fechaHoraEntrega', contextoB2b)).toBeNull();
   });
 });

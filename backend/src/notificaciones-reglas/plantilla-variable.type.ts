@@ -38,7 +38,7 @@ interface PedidoContextoBase {
 /**
  * Campos exclusivos de Order (menudeo) — PedidoB2b no tiene tipo de
  * entrega/dirección/método de pago propio (ver auditoría del catálogo de
- * variables). CATALOGO_VARIABLES restringe estas 3 variables a
+ * variables). CATALOGO_VARIABLES restringe las variables que los usan a
  * `origen: 'ORDER'`.
  */
 export interface PedidoContextoOrder extends PedidoContextoBase {
@@ -48,6 +48,11 @@ export interface PedidoContextoOrder extends PedidoContextoBase {
   direccionNumero: string | null;
   direccionColonia: string | null;
   metodoPago: string;
+  horaRecogidaTipo: 'LO_ANTES_POSIBLE' | 'HORA_ESPECIFICA';
+  /** "HH:mm" */
+  horaRecogida: string | null;
+  /** "YYYY-MM-DD" (America/Mexico_City); null en pedidos anteriores a las reglas de entrega = día de creación. */
+  fechaEntrega: string | null;
 }
 
 export interface PedidoContextoPedidoB2b extends PedidoContextoBase {

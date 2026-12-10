@@ -33,6 +33,9 @@ const contextoOrder: PedidoContextoOrder = {
   direccionNumero: null,
   direccionColonia: null,
   metodoPago: 'EFECTIVO',
+  horaRecogidaTipo: 'LO_ANTES_POSIBLE',
+  horaRecogida: null,
+  fechaEntrega: null,
 };
 
 function crearServicio() {

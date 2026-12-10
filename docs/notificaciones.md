@@ -33,7 +33,11 @@ Todos los envíos (reglas, avisos internos, código del portal) hacen POST al we
 
 ## Triggers de reglas (`ReglaTriggerTipo`)
 
+**Cuándo dispara `EVENTO_PEDIDO` en menudeo:** al avanzar el pedido en el panel (`OrdersService.avanzar`) y, con estatus «Pendiente de confirmación», cuando entra el pedido (`PublicService.dispararReglasPedidoCreado`): en efectivo al crearlo; con tarjeta solo cuando el webhook confirma el pago (una sola vez; un pago pendiente o fallido no dispara). En B2B, «Pendiente de confirmación» no dispara.
+
 `EVENTO_PEDIDO`, `ESTADO_CLIENTE`, `FECHA_PROGRAMADA`, `MANUAL`, `RESERVA_AUTOMATICA` (solo Hotel), `RECORDATORIO_SEMANAL_PEDIDO` (solo mayoreo). Filtros: `ReglasFiltroService` (solo clientes del canal del negocio y nunca de baja). Plantillas con variables (`CAMPO_CLIENTE`, `CAMPO_PEDIDO`, `CAMPO_NEGOCIO`, `CAMPO_RESERVA`; catálogo en `plantilla-variable-catalogo.ts`). `FECHA_PROGRAMADA` (`disparadaEn`), `MANUAL`, `EVENTO_PEDIDO` y el filtro no se ven afectados por lo que sigue.
+
+En reglas de pedido de menudeo, `CAMPO_PEDIDO/fechaHoraEntrega` («Fecha y hora de entrega») es el día y hora que eligió el cliente, para recoger o a domicilio («lun 7 dic, 08:30»), o «lo antes posible» sin hora específica (`cuandoEntrega`, `common/linea-entrega.ts`). Siempre en español y sin HOY/MAÑANA. No confundir con `fechaHora`, que es cuando se hizo el pedido.
 
 ### `ESTADO_CLIENTE`: sin reenvío
 
