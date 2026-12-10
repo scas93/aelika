@@ -15,7 +15,7 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 | Hotel: reservas desde Amenitiz y reglas automáticas | Operativo | docs/hoteles-reservas.md |
 | Notificaciones: canales, motor de reglas, avisos internos, bot-config, resumen semanal por correo (mayoreo: al negocio y a cada cliente B2B) | Operativo | docs/notificaciones.md |
 | Lealtad (tarjeta de sellos + pase de wallet) | Operativo | docs/lealtad.md |
-| Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Código listo; configuración en Sentry/Vercel/Railway por confirmar | docs/monitoreo.md |
+| Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Operativo | docs/monitoreo.md |
 | Aelika Scan Lite | Existe; producto sin definir | docs/architecture.md |
 | **No construido:** configurador de bot y OAuth de canales (Meta), resolución de tenant por canal (`CHANNEL_CONNECTION`), cobro de la suscripción a los negocios, impresión automática en red, Dashboard "mejorado" | — | docs/historial.md, docs/aelika-roadmap-maestro.md |
 | Días sin entrega (festivos) B2B: lista por negocio que bloquea fechas en el portal y el panel | Operativo | docs/diseno-operacion.md |
