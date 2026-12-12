@@ -39,22 +39,26 @@ Firma inválida responde 400. Un evento auténtico que falla al procesarse respo
 
 La versión sale sola de `RAILWAY_GIT_COMMIT_SHA` y `VERCEL_GIT_COMMIT_SHA`. En Vercel las variables se aplican al compilar: hay que volver a desplegar.
 
-### En Sentry (plan Developer: un usuario, 5,000 errores al mes)
+### En Sentry (organización `aelika`, plan Developer: un usuario, 5,000 errores al mes)
 
-1. Dos proyectos: `aelika-api` (Node.js) y `aelika-tienda` (Browser JavaScript). Copia el DSN de cada uno.
-2. En cada proyecto, Security & Privacy: deja activo el Data Scrubber y activa **Prevent Storing of IP Addresses**.
-3. Borra la alerta que Sentry crea por defecto (duplicaría correos).
-4. Crea tres alertas sobre ambos proyectos, todas con disparador «An event is captured», acción correo y frecuencia **60 minutos**:
+Configurado para staging y producción. Para rehacerlo:
 
-| Alerta | Filtro |
-|---|---|
-| Errores | etiqueta `tipo` igual a `error` |
-| Fallos de red | etiqueta `tipo` igual a `red` **y** más de 2 eventos en 15 minutos |
-| Revisión de cobros detenida | etiqueta `monitor.slug` igual a `revision-cobros-stripe` |
+1. Dos proyectos: `aelika-api` (Node.js, la API) y `aelika` (creado como Next.js, recibe la tienda). Copia el DSN de cada uno.
+2. En cada proyecto, Security & Privacy: Data Scrubber y **Prevent Storing of IP Addresses** activos.
+3. Borra las alertas «high priority issues» que Sentry crea por proyecto (duplicarían correos).
+4. Crea tres alertas (Monitors → Alerts), todas con disparador «An event or issue activity is captured», correo al usuario, frecuencia **60 minutos** y ambiente `production`:
 
-5. Mientras pruebas, deja las alertas en todos los ambientes; al terminar, filtra cada una por `production`.
+| Alerta | Fuente | Filtro |
+|---|---|---|
+| Errores | ambos proyectos | etiqueta `tipo` igual a `error` |
+| Fallos de red | ambos proyectos | etiqueta `tipo` igual a `red` **y** más de 2 eventos en 15 minutos |
+| Revisión de cobros detenida | monitor `revision-cobros-stripe` | ninguno |
 
-El plan incluye un solo monitor de tareas, que se crea con el primer reporte. Por confirmar: si Sentry cuenta staging y producción como dos monitores, solo se podrá vigilar producción.
+El ambiente `production` solo aparece en el filtro de un proyecto que ya recibió algo de producción; por eso «Fallos de red» incluye también `aelika-api`.
+
+El monitor `revision-cobros-stripe` se crea solo con el primer reporte, y uno solo cubre staging y producción.
+
+Para probar una alerta en staging, quítale temporalmente el filtro de ambiente.
 
 ## Probar
 
