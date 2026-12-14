@@ -6,6 +6,7 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import {
   ApiError,
   createPublicOrder,
+  type DiaCerrado,
   fetchPublicEstadoPago,
   fetchPublicPuntosEnvio,
   type FacturacionModo,
@@ -93,6 +94,8 @@ export default function CheckoutModal({
   anticipacionDomicilioMinutos = 0,
   diasMaxAgendarPickup = 0,
   diasMaxAgendarDomicilio = 0,
+  diaCerradoHoy = null,
+  diasCerrados = [],
   onChangeQty,
   onClose: onCerrarProp,
   onSuccess,
@@ -117,6 +120,9 @@ export default function CheckoutModal({
   anticipacionDomicilioMinutos?: number;
   diasMaxAgendarPickup?: number;
   diasMaxAgendarDomicilio?: number;
+  // Días cerrados del negocio: hoy (la tienda no recibe nada) y las fechas que no se pueden elegir.
+  diaCerradoHoy?: DiaCerrado | null;
+  diasCerrados?: DiaCerrado[];
   // Keyed by CartItem.id (the line), not productId — two lines can share a
   // productId once modifiers are involved, so productId alone can't identify
   // which one to adjust.
@@ -183,6 +189,8 @@ export default function CheckoutModal({
   const [duracionElegida, setDuracionElegida] = useState<number | null>(null);
   // Día elegido ("YYYY-MM-DD"); "" = el primero disponible.
   const [fechaElegida, setFechaElegida] = useState("");
+  // El servidor rechazó la fecha porque el negocio la cerró con el checkout abierto: se avisa en «Entrega».
+  const [avisoFecha, setAvisoFecha] = useState<string | null>(null);
   const [puntosEnvio, setPuntosEnvio] = useState<PublicPuntoEnvio[] | null>(null);
   const [puntoEnvioId, setPuntoEnvioId] = useState("");
   const [direccionCalle, setDireccionCalle] = useState("");
@@ -236,15 +244,20 @@ export default function CheckoutModal({
   const anticipacionMinutos = metodoEntrega === "DOMICILIO" ? anticipacionDomicilioMinutos : anticipacionPickupMinutos;
   const minutosMinimos = Math.max(MARGEN_MINIMO_MINUTOS, anticipacionMinutos);
   const hoy = fechaActualMexico();
+  const fechasCerradas = new Set(diasCerrados.map((d) => d.fecha));
   const dias = diasDisponibles(
     horario,
     metodoEntrega === "DOMICILIO" ? diasMaxAgendarDomicilio : diasMaxAgendarPickup,
     minutosMinimos,
+    new Date(),
+    fechasCerradas,
   );
   const fechaSel = dias.find((d) => d.fecha === fechaElegida)?.fecha ?? dias[0]?.fecha ?? hoy;
   const modoDuracion = metodoEntrega === "RECOGER" && dias.length <= 1 && fechaSel === hoy;
-  const duraciones = modoDuracion ? duracionesDisponibles(horario, minutosMinimos) : [];
-  const horasDelDia = modoDuracion ? [] : horasDisponiblesParaFecha(horario, fechaSel, minutosMinimos);
+  const fechaSelCerrada = fechasCerradas.has(fechaSel);
+  const duraciones = modoDuracion && !fechaSelCerrada ? duracionesDisponibles(horario, minutosMinimos) : [];
+  const horasDelDia =
+    modoDuracion || fechaSelCerrada ? [] : horasDisponiblesParaFecha(horario, fechaSel, minutosMinimos);
   const duracionSel =
     duracionElegida != null && duraciones.includes(duracionElegida) ? duracionElegida : (duraciones[0] ?? null);
   const horaSel = horasDelDia.includes(horaRecogida) ? horaRecogida : (horasDelDia[0] ?? "");
@@ -265,6 +278,7 @@ export default function CheckoutModal({
   }
 
   function elegirFecha(fecha: string) {
+    setAvisoFecha(null);
     setFechaElegida(fecha);
     reiniciarHora();
   }
@@ -342,6 +356,7 @@ export default function CheckoutModal({
 
     setSubmitting(true);
     setError(null);
+    setAvisoFecha(null);
     try {
       // Con la rueda de "recoger en X", la hora real se calcula aquí, lo más cerca posible del request, con la hora
       // actual de este instante (el cliente tarda en pasar por "Datos"/"Pago" y la hora mostrada se habría quedado
@@ -403,18 +418,30 @@ export default function CheckoutModal({
       if (err instanceof ApiError && (err.code === "EFECTIVO_NO_DISPONIBLE" || err.code === "SIN_METODOS_DE_PAGO")) {
         onActualizarPago?.();
       }
+      // El negocio cerró hoy o la fecha elegida: se recargan las fechas y se vuelve a «Entrega» para que el cliente elija
+      // (nunca se le cambia la fecha sin que la vea). Si cerró hoy, la recarga muestra «Estamos cerrados».
+      if (err instanceof ApiError && err.code === "DIA_CERRADO") {
+        setAvisoFecha(err.message);
+        setFechaElegida("");
+        reiniciarHora();
+        onActualizarPago?.();
+        atras();
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (!abierto) {
+  // Un pedido ya creado (pago con tarjeta en curso o confirmación) no se tapa si el negocio cierra mientras tanto.
+  if (!abierto && step !== "pago-tarjeta" && step !== "confirmation") {
     return (
       <HojaInferior>
         <div className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold">Estamos cerrados</h2>
           <p className="text-sm text-black/60 dark:text-white/60">
-            No podemos recibir pedidos en este momento. Vuelve a intentarlo cuando abramos.
+            {diaCerradoHoy
+              ? `Hoy no abrimos${diaCerradoHoy.nota ? ` (${diaCerradoHoy.nota})` : ""}. No estamos recibiendo pedidos.`
+              : "No podemos recibir pedidos en este momento. Vuelve a intentarlo cuando abramos."}
           </p>
           <button
             onClick={cerrar}
@@ -498,6 +525,11 @@ export default function CheckoutModal({
         {step === "entrega" && (
           <>
             <EncabezadoPantalla titulo="Entrega" onAtras={atras} />
+            {avisoFecha && (
+              <p role="alert" className="text-sm text-red-600">
+                {avisoFecha}
+              </p>
+            )}
 
             <div className="flex flex-col gap-1.5 text-sm font-medium">
               Método de entrega

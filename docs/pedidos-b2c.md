@@ -49,6 +49,16 @@ El cliente manda `clienteNombre`, `clienteTelefono`, `notas`, `horaRecogidaTipo`
 - **Facturación** (`Tenant.facturacionModo`): `DESACTIVADO` ignora los campos `factura*` (whitelist); `OBLIGATORIO` exige `requiereFactura: true` y todos los campos; `OPCIONAL` los exige solo si `requiereFactura: true`. **No hay IVA/impuestos.**
 - `ClientesService.sincronizarDesdePedido` crea/resuelve el `Cliente` en la misma transacción.
 
+### Días cerrados (festivos)
+
+Fechas sueltas en las que la tienda no abre, sin tocar el horario semanal. Es la misma lista (`DiaSinEntrega`), pantalla y permisos que los «Días sin entrega» de mayoreo (Ajustes → Días cerrados; Admin y Gerente; hotel no la tiene), con otra regla. Fechas de calendario en `America/Mexico_City`.
+
+- **Hoy cerrado:** `GET /public/tenants/:slug` devuelve `abierto: false` y `diaCerradoHoy {fecha, nota}`; la tienda muestra el aviso con la nota y `POST .../orders` rechaza todo pedido (también para otra fecha), igual que un descanso semanal.
+- **Fecha futura cerrada:** `diasCerrados` la quita del selector (recoger y domicilio) y el servidor la rechaza. Los días cerrados dentro de la ventana `diasMaxAgendar*` no la alargan (mismo criterio que un descanso semanal).
+- **El servidor decide:** 409 con `code: 'DIA_CERRADO'` antes de crear el pedido o el PaymentIntent, en cualquier método de pago. Con ese código el checkout recarga las fechas y regresa a «Entrega» (o muestra «cerrados» si fue hoy). Reglas en `backend/src/common/dias-cerrados.ts`.
+- **Pago con tarjeta iniciado antes de marcar la fecha:** si se confirma después, el webhook no lo rechaza: pedido y cobro se conservan, y el aviso «Pedido recibido» al negocio lleva la línea «⚠️ OJO: agendado para un día cerrado».
+- **Al marcar una fecha:** no se modifica ni cancela nada; la respuesta lista en `afectadas` los pedidos agendados ese día, pagados (efectivo, o tarjeta ya cobrada), sin cancelar ni despachar. Quitar la fecha reabre de inmediato.
+
 ### UI del checkout (`frontend/app/tienda/[slug]/checkout-modal.tsx`)
 
 El checkout es una **hoja anclada abajo** (`HojaInferior` en `checkout-modal.tsx`): fondo `bg-black/85` con blur, esquinas redondeadas arriba, altura que sigue al contenido de cada paso (ResizeObserver, transición suave) con tope de 92 dvh; en pasos largos scrollea por dentro con `EncabezadoPantalla` (flecha atrás, o X en el primer paso, más el título; sticky arriba) y `PieFijo` (botón principal sticky abajo, con safe-area de iOS). Sigue siendo un solo componente con estado interno (no hay rutas por paso), pero cada paso empuja una entrada de historial (`irA`, `pila`, listener de `popstate`): el botón «atrás» del navegador o el gesto del celular vuelve al paso anterior, y desde el primero cierra el checkout. La confirmación reemplaza la entrada del paso previo (no se vuelve a pagar) y cerrar con la X o «Cerrar» deshace las entradas empujadas (`cerrar`).

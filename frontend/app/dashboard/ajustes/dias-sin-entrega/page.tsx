@@ -13,10 +13,10 @@ export default function AjustesDiasSinEntregaPage() {
       <VolverAjustesLink />
       {!puedeVerAjustes(user.rol) ? (
         <p className="text-sm text-admin-ink-soft">{mensajeSinAcceso(user.rol)}</p>
-      ) : user.tenant.tipoStorefront !== "RETAIL_B2B" ? (
-        <p className="text-sm text-admin-ink-soft">Esta sección solo aplica a negocios de mayoreo.</p>
+      ) : user.tenant.tipoStorefront === "HOTEL" ? (
+        <p className="text-sm text-admin-ink-soft">Esta sección no aplica a tu negocio.</p>
       ) : (
-        <DiasSinEntregaSection token={token} />
+        <DiasSinEntregaSection token={token} menudeo={user.tenant.tipoStorefront === "RETAIL_B2C"} />
       )}
     </div>
   );

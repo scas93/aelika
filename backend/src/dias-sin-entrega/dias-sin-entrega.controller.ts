@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../../generated/prisma/enums';
-import { TenantB2bPanelGuard } from '../pedidos-b2b/tenant-b2b.guard';
+import { DiasSinEntregaGuard } from './dias-sin-entrega.guard';
 import { DiasSinEntregaService } from './dias-sin-entrega.service';
 import { CreateDiaSinEntregaDto } from './dto/create-dia-sin-entrega.dto';
 
 // Leer la lista: los 3 roles (el selector de fechas del panel la necesita). Marcar y quitar: Gerente/Dueño; el Operador da 403.
-@UseGuards(TenantB2bPanelGuard)
+@UseGuards(DiasSinEntregaGuard)
 @Controller('dias-sin-entrega')
 export class DiasSinEntregaController {
   constructor(private readonly service: DiasSinEntregaService) {}

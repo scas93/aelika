@@ -186,6 +186,12 @@ export function getNavItems(rol: Role, tipoStorefront: TipoStorefront, modulosDe
   });
 }
 
+/** Título de una sección según el tipo de negocio: en menudeo, «Días sin entrega» se llama «Días cerrados». */
+export function etiquetaNav(item: NavItem, tipoStorefront: TipoStorefront): string {
+  if (item.href === "/dashboard/ajustes/dias-sin-entrega" && tipoStorefront === "RETAIL_B2C") return "Días cerrados";
+  return item.label;
+}
+
 // Búsqueda recursiva (padre + hijos) — usada por PageHeader.tsx para resolver el
 // título de cualquier ruta, incluyendo las anidadas bajo "Notificaciones".
 export function buscarPorHref(items: NavItem[], href: string): NavItem | undefined {

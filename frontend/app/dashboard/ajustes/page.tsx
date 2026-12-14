@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "@/lib/session-context";
-import { ALL_NAV_ITEMS, moduloActivo } from "../nav-items";
+import { ALL_NAV_ITEMS, etiquetaNav, moduloActivo } from "../nav-items";
 import Card from "../_components/Card";
 import { mensajeSinAcceso, puedeVerAjustes, puedeVerSubmodulo } from "./acceso";
 
@@ -21,6 +21,7 @@ const DESCRIPCIONES: Record<string, string> = {
   "/dashboard/ajustes/notificaciones": "Avisos por Telegram y correo cuando algo pasa con un pedido",
 };
 
+const DESCRIPCION_DIAS_CERRADOS = "Festivos y fechas en las que tu tienda no abre";
 const DESCRIPCION_PAGOS_B2B = "Modalidades de cobro: a crédito o pago por adelantado";
 
 interface Grupo {
@@ -70,7 +71,12 @@ export default function AjustesPage() {
   const ocultos = new Set<string>();
   if (esB2b) ocultos.add("/dashboard/ajustes/envios");
   if (!moduloActivo(user.tenant.modulosDesactivados, "CODIGOS_DESCUENTO")) ocultos.add("/dashboard/ajustes/codigos-descuento");
-  const grupos = (esB2b ? [...GRUPOS, GRUPO_PEDIDOS_B2B] : GRUPOS)
+  // Menudeo: «Días cerrados» va junto a la información del negocio (su horario). Hotel no la tiene.
+  const esB2c = user.tenant.tipoStorefront === "RETAIL_B2C";
+  const base = esB2c
+    ? GRUPOS.map((g) => (g.titulo === "Negocio" ? { ...g, hrefs: [...g.hrefs, "/dashboard/ajustes/dias-sin-entrega"] } : g))
+    : GRUPOS;
+  const grupos = (esB2b ? [...base, GRUPO_PEDIDOS_B2B] : base)
     .map((grupo) => ({
       ...grupo,
       hrefs: grupo.hrefs.filter((href) => !ocultos.has(href) && puedeVerSubmodulo(user.rol, href)),
@@ -98,9 +104,13 @@ export default function AjustesPage() {
                       <Icon size={22} />
                     </span>
                     <div className="flex min-w-0 flex-col">
-                      <span className="text-sm font-bold text-admin-ink">{item.label}</span>
+                      <span className="text-sm font-bold text-admin-ink">{etiquetaNav(item, user.tenant.tipoStorefront)}</span>
                       <span className="truncate text-xs text-admin-ink-soft">
-                        {esB2b && href === "/dashboard/ajustes/pagos" ? DESCRIPCION_PAGOS_B2B : DESCRIPCIONES[href]}
+                        {esB2b && href === "/dashboard/ajustes/pagos"
+                          ? DESCRIPCION_PAGOS_B2B
+                          : esB2c && href === "/dashboard/ajustes/dias-sin-entrega"
+                            ? DESCRIPCION_DIAS_CERRADOS
+                            : DESCRIPCIONES[href]}
                       </span>
                     </div>
                   </Card>

@@ -15,7 +15,20 @@ import { NotificacionesQueueService } from '../notificaciones/queue/notificacion
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { ClientesService } from '../clientes/clientes.service';
 import { ReglaEventoPedidoService } from '../notificaciones-reglas/regla-evento-pedido.service';
-import { formatoDuracion, isAbiertoAhora, validarEntregaProgramada, HorarioSemana, ReglasEntrega } from '../common/horario';
+import {
+  cargarDiasCerrados,
+  diaCerrado,
+  rechazoFechaCerrada,
+  rechazoHoyCerrado,
+} from '../common/dias-cerrados';
+import {
+  fechaEnMexico,
+  formatoDuracion,
+  isAbiertoAhora,
+  validarEntregaProgramada,
+  HorarioSemana,
+  ReglasEntrega,
+} from '../common/horario';
 import { resolverFacturacion } from '../common/facturacion';
 import { construirLineaEntrega } from '../common/linea-entrega';
 import {
@@ -42,6 +55,7 @@ import {
   PromotionTipo,
   TipoOrden,
   TipoSeleccion,
+  TipoStorefront,
 } from '../../generated/prisma/client';
 import { aRespuestaOrder, exigirDetalleB2C } from '../orders/order-respuesta';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
@@ -122,6 +136,7 @@ export class PublicService {
         anticipacionDomicilioMinutos: true,
         diasMaxAgendarPickup: true,
         diasMaxAgendarDomicilio: true,
+        id: true,
       },
     });
     if (!tenant) {
@@ -129,13 +144,21 @@ export class PublicService {
     }
 
     const horario = tenant.horarioAtencion as HorarioSemana | null;
+    // Días cerrados: solo menudeo (mayoreo usa la misma lista con otra regla y hotel no la usa).
+    const diasCerrados =
+      tenant.tipoStorefront === TipoStorefront.RETAIL_B2C
+        ? await cargarDiasCerrados(this.prisma, tenant.id)
+        : [];
+    const diaCerradoHoy = diaCerrado(diasCerrados, fechaEnMexico());
     return {
       nombre: tenant.nombre,
       logoUrl: tenant.logoUrl,
       tipoStorefront: tenant.tipoStorefront,
       horarioAtencion: horario,
       ubicacion: tenant.ubicacion,
-      abierto: isAbiertoAhora(horario),
+      abierto: !diaCerradoHoy && isAbiertoAhora(horario),
+      diaCerradoHoy,
+      diasCerrados,
       // Exposed so the storefront checkout can decide, without a second
       // fetch, whether to show/require the factura fields — see
       // resolverFacturacion below for the same logic re-enforced server-side.
@@ -298,6 +321,14 @@ export class PublicService {
 
     const horario = tenant.horarioAtencion as HorarioSemana | null;
 
+    // 0. Día cerrado (festivo): hoy no entra ningún pedido. Va antes del horario para que el cliente vea la nota, y antes de
+    // cualquier cobro (sirve para efectivo, transferencia y tarjeta).
+    const diasCerrados = await cargarDiasCerrados(this.prisma, tenant.id);
+    const cierreHoy = diaCerrado(diasCerrados, fechaEnMexico());
+    if (cierreHoy) {
+      throw rechazoHoyCerrado(cierreHoy);
+    }
+
     // 1. Closed right now? This can't depend on the client's own "abierto"
     // banner staying in sync — re-check server-side no matter what the
     // frontend showed.
@@ -316,6 +347,12 @@ export class PublicService {
         metodoEntrega === MetodoEntrega.DOMICILIO ? tenant.diasMaxAgendarDomicilio : tenant.diasMaxAgendarPickup,
       margenMinutos: MARGEN_MINIMO_MINUTOS,
     });
+    const cierreFecha = fechaEntrega
+      ? diaCerrado(diasCerrados, fechaEntrega)
+      : null;
+    if (cierreFecha) {
+      throw rechazoFechaCerrada(cierreFecha);
+    }
 
     // 3. Payment method. TARJETA requires a connected Stripe account with
     // card_payments actually active — same check exposed to the client as
@@ -928,6 +965,14 @@ export class PublicService {
       return;
     }
 
+    // Solo puede pasar con tarjeta: el pago se inició antes de que el negocio cerrara esa fecha y se confirmó después. El pedido
+    // y el cobro se conservan; el negocio se entera aquí.
+    const aviso = await this.avisoDiaCerrado(tenantId, order);
+    if (aviso) {
+      const [titulo, ...resto] = texto.split('\n');
+      texto = [titulo, aviso, ...resto].join('\n');
+    }
+
     void this.notificacionesQueueService.encolarSeguro({
       tenantId,
       evento: NotificacionEvento.PEDIDO_RECIBIDO,
@@ -936,6 +981,33 @@ export class PublicService {
         texto,
       },
     });
+  }
+
+  /** Línea de advertencia si el pedido quedó agendado para un día cerrado; null si no (o si no se pudo consultar). */
+  private async avisoDiaCerrado(
+    tenantId: string,
+    order: {
+      createdAt: Date;
+      detalleB2c: { fechaEntrega: string | null } | null;
+    },
+  ): Promise<string | null> {
+    try {
+      const fecha =
+        order.detalleB2c?.fechaEntrega ?? fechaEnMexico(order.createdAt);
+      // Desde que se creó el pedido: la fecha puede ya haber pasado cuando llega la confirmación del pago.
+      const dia = diaCerrado(
+        await cargarDiasCerrados(this.prisma, tenantId, order.createdAt),
+        fecha,
+      );
+      return dia
+        ? `⚠️ OJO: agendado para un día cerrado${dia.nota ? ` (${dia.nota})` : ''}. Contacta al cliente.`
+        : null;
+    } catch (err) {
+      this.logger.error(
+        `No se pudo revisar si el pedido cae en un día cerrado: ${mensajeSeguro(err)}`,
+      );
+      return null;
+    }
   }
 
   /**

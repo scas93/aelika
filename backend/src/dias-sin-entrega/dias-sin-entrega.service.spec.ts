@@ -6,7 +6,13 @@ import { DiasSinEntregaService } from './dias-sin-entrega.service';
 
 const f = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
-function servicio(opciones: { existente?: boolean; entregas?: unknown[] } = {}) {
+function servicio(
+  opciones: {
+    existente?: boolean;
+    entregas?: unknown[];
+    pedidos?: unknown[];
+  } = {},
+) {
   const db = {
     diaSinEntrega: {
       findMany: jest.fn().mockResolvedValue([{ id: 'd1', fecha: f('2026-12-25'), nota: 'Navidad' }]),
@@ -14,6 +20,7 @@ function servicio(opciones: { existente?: boolean; entregas?: unknown[] } = {}) 
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'd2', ...data })),
       delete: jest.fn().mockResolvedValue({}),
     },
+    order: { findMany: jest.fn().mockResolvedValue(opciones.pedidos ?? []) },
     entrega: {
       findMany: jest.fn().mockResolvedValue(opciones.entregas ?? []),
       update: jest.fn(),
@@ -70,6 +77,48 @@ describe('DiasSinEntregaService', () => {
     const r = await service.create({ fecha: '2026-12-25' });
     expect(r.dia.nota).toBeNull();
     expect(r.afectadas).toEqual({ total: 0, entregas: [] });
+  });
+
+  it('menudeo: avisa de los pedidos agendados ese día (incluido «lo antes posible» por su fecha en CDMX), sin tocarlos', async () => {
+    const pedido = (
+      folio: string,
+      fechaEntrega: string | null,
+      createdAt: string,
+      metodoPago = 'EFECTIVO',
+    ) => ({
+      folio,
+      clienteNombre: `Cliente ${folio}`,
+      estadoPedido: 'PENDIENTE_CONFIRMACION',
+      metodoPago,
+      createdAt: new Date(createdAt),
+      detalleB2c: { fechaEntrega },
+    });
+    const { db, service } = servicio({
+      pedidos: [
+        pedido('1', '2026-12-25', '2026-12-20T18:00:00Z', 'TARJETA'),
+        // Sin fecha, creado el 25 a las 23:30 de CDMX (ya 26 en UTC): cuenta.
+        pedido('2', null, '2026-12-26T05:30:00Z'),
+        // Sin fecha, creado el 24 a las 23:00 de CDMX (ya 25 en UTC): no cuenta.
+        pedido('3', null, '2026-12-25T05:00:00Z'),
+      ],
+    });
+    const r = await service.create({ fecha: '2026-12-25' });
+    expect(r.afectadas.total).toBe(2);
+    expect(r.afectadas.entregas.map((e) => [e.folio, e.pagado])).toEqual([
+      ['1', true],
+      ['2', false],
+    ]);
+    // Solo pagados (un intento de pago sin completar no cuenta), sin entregar y sin cancelar.
+    expect(db.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tipo: 'B2C',
+          cancelado: false,
+          estadoPago: 'PAGADO',
+          estadoPedido: { not: 'DESPACHADO' },
+        }) as unknown,
+      }),
+    );
   });
 
   it('acepta fechas pasadas', async () => {
