@@ -7,7 +7,7 @@ import { generateApiKey } from '../../common/api-key';
 // "Iniciar" en Telegram sin apuro, corto porque el token, una vez usado o
 // vencido, ya no debe servir para "robar" la conexión de otro tenant si
 // alguien más lo intercepta.
-const TTL_SEGUNDOS = 15 * 60;
+export const TTL_SEGUNDOS = 15 * 60;
 const KEY_PREFIX = 'notificaciones:telegram:conectar:';
 
 /**

@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePat
 vi.mock("../volver-link", () => ({ default: () => null }));
 
 const fetchNotificacionCanales = vi.fn();
+const fetchAvisoPedidoNuevo = vi.fn();
 const fetchNotificacionEventos = vi.fn();
 const fetchTenantSettings = vi.fn();
 const createNotificacionCanal = vi.fn();
@@ -18,7 +19,7 @@ const createNotificacionEvento = vi.fn();
 const enviarResumenSemanalPrueba = vi.fn();
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
-  return { ...actual, fetchNotificacionCanales, fetchNotificacionEventos, fetchTenantSettings, createNotificacionCanal, updateNotificacionCanal, createNotificacionEvento, enviarResumenSemanalPrueba };
+  return { ...actual, fetchNotificacionCanales, fetchNotificacionEventos, fetchTenantSettings, createNotificacionCanal, updateNotificacionCanal, createNotificacionEvento, enviarResumenSemanalPrueba, fetchAvisoPedidoNuevo };
 });
 
 const { default: Pagina } = await import("./page");
@@ -26,6 +27,12 @@ const { default: Pagina } = await import("./page");
 function datos(opts: { canales?: NotificacionCanalConfig[]; eventos?: NotificacionEventoConfig[]; webhook?: string | null } = {}) {
   fetchNotificacionCanales.mockResolvedValue(opts.canales ?? []);
   fetchNotificacionEventos.mockResolvedValue(opts.eventos ?? []);
+  fetchAvisoPedidoNuevo.mockResolvedValue({
+    aplica: true,
+    algunCanal: false,
+    correo: { activo: false, destino: "" },
+    telegram: { activo: false, conectado: false, disponible: true, canalId: null },
+  });
   fetchTenantSettings.mockResolvedValue({ botWebhookUrl: opts.webhook === undefined ? "https://bot/hook" : opts.webhook });
 }
 
@@ -36,7 +43,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 // CAMBIO A PROPÓSITO (reorganización de Notificaciones para mayoreo): las pruebas de mayoreo (tarjetas WhatsApp y Correo con canal/evento
-// por separado) pasaron a notificaciones-mayoreo.test.tsx con la pantalla nueva. Aquí queda menudeo/Hotel, que no cambia.
+// por separado) pasaron a notificaciones-mayoreo.test.tsx con la pantalla nueva. Aquí queda menudeo/Hotel.
+// En menudeo «Pedido recibido» pasó a «Avisos de pedidos nuevos» (avisos-pedido.test.tsx).
 describe("Ajustes · Canales de notificación por tipo de negocio", () => {
   it.each(["RETAIL_B2C", "HOTEL"])("%s: Telegram, Correo y eventos de menudeo como siempre; sin WhatsApp ni evento nuevo; no consulta el webhook", async (t) => {
     tipo = t;
@@ -44,7 +52,7 @@ describe("Ajustes · Canales de notificación por tipo de negocio", () => {
     render(<Pagina />);
     await screen.findByText("Telegram");
     expect(screen.getByText("Correo")).toBeTruthy();
-    expect(screen.getByText("Pedido recibido")).toBeTruthy();
+    expect(screen.queryByText("Pedido recibido")).toEqual(t === "HOTEL" ? expect.anything() : null);
     expect(screen.getByText("Para tus clientes")).toBeTruthy();
     expect(screen.queryByText("WhatsApp (avisos internos)")).toBeNull();
     expect(screen.queryByText("Pedido modificado por el cliente")).toBeNull();

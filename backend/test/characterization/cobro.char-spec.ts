@@ -96,7 +96,8 @@ describe('Métodos de pago y conexión con Stripe', () => {
     const d = await duenoEnPaso6('solo-efectivo');
     const r = await d.guardar(true, false);
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ pasoAlta: null, stripeCuenta: false });
+    // Sigue el paso 7 (avisos).
+    expect(r.body).toMatchObject({ pasoAlta: 7, stripeCuenta: false });
     await anon().post('/tenant/me/publicar').set(d.auth).expect(200);
     expect(await d.publica()).toMatchObject({
       aceptaEfectivo: true,

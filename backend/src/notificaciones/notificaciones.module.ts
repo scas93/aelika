@@ -15,6 +15,8 @@ import { TelegramWebhookSecretGuard } from './telegram/telegram-webhook-secret.g
 import { TelegramConexionController } from './telegram/telegram-conexion.controller';
 import { NotificacionCanalConfigController } from './notificacion-canal-config.controller';
 import { NotificacionEventoConfigController } from './notificacion-evento-config.controller';
+import { AvisoPedidoNuevoController } from './aviso-pedido-nuevo.controller';
+import { AvisoPedidoNuevoService } from './aviso-pedido-nuevo.service';
 
 @Module({
   imports: [
@@ -31,7 +33,12 @@ import { NotificacionEventoConfigController } from './notificacion-evento-config
     }),
     BullModule.registerQueue({ name: NOTIFICACIONES_QUEUE }),
   ],
-  controllers: [TelegramConexionController, NotificacionCanalConfigController, NotificacionEventoConfigController],
+  controllers: [
+    TelegramConexionController,
+    NotificacionCanalConfigController,
+    NotificacionEventoConfigController,
+    AvisoPedidoNuevoController,
+  ],
   providers: [
     NotificacionCanalConfigService,
     NotificacionEventoConfigService,
@@ -43,7 +50,8 @@ import { NotificacionEventoConfigController } from './notificacion-evento-config
     TelegramTokenService,
     TelegramConexionService,
     TelegramWebhookSecretGuard,
+    AvisoPedidoNuevoService,
   ],
-  exports: [NotificacionCanalConfigService, NotificacionEventoConfigService, NotificacionesQueueService, CorreoProvider],
+  exports: [AvisoPedidoNuevoService, NotificacionCanalConfigService, NotificacionEventoConfigService, NotificacionesQueueService, CorreoProvider],
 })
 export class NotificacionesModule {}

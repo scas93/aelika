@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SessionProvider, useSession } from "@/lib/session-context";
 import DashboardNav from "./nav";
+import AlertaSinAviso from "./_components/AlertaSinAviso";
 import { PageHeader } from "./_components/PageHeader";
 
 // Teléfono (< 768 px): la barra lateral se oculta y arriba queda una barra fija con ☰ y el nombre del negocio; ☰ abre el menú
@@ -37,6 +38,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <BarraMovil onAbrirMenu={() => setSidebarOpen(true)} />
             <main className="mx-auto w-full max-w-[920px] flex-1 p-4 max-md:pt-[4.5rem] md:p-8">
               <PageHeader />
+              <AlertaSinAviso />
               {children}
             </main>
           </div>

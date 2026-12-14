@@ -10,6 +10,23 @@ Cinco piezas que comparten infraestructura de envío:
 
 **Estado de despliegue:** todo lo descrito está en `main` (último merge `533a119`, 2026-10-28). La plantilla de Meta de cada flujo y el workflow de Botpress se configuran fuera del repo: ver "Por confirmar" al final de este documento.
 
+## Avisos de pedido nuevo (menudeo B2C)
+
+Que ningún negocio se quede sin enterarse de sus pedidos. Se configura en el paso 7 del alta y en Ajustes → Notificaciones; las dos pantallas aplican las mismas reglas (`notificaciones/aviso-pedido-nuevo.ts` y `aviso-pedido-nuevo.service.ts`). No hay columnas nuevas: se usan los canales y eventos de siempre.
+
+- **Un canal «avisa»** solo si está activo, tiene activo `PEDIDO_RECIBIDO` (audiencia `NEGOCIO`) y puede enviar: Telegram conectado con `chatId`; correo con `correoDestino` y `nombreRemitente` (si falta, se pone el nombre del negocio).
+- **Guardar** (`PUT /notificaciones/pedido-nuevo`, y `PUT /tenant/alta/avisos` en el alta; solo Admin) exige al menos un canal que avise, enciende el evento en los elegidos y lo apaga en los no elegidos. No toca otros eventos ni envía nada. Errores: 400 `CORREO_AVISOS_INVALIDO` y `SIN_CANAL_DE_AVISO`; 403 fuera de menudeo.
+- **El correo de avisos** es solo un destinatario: no cambia el correo de inicio de sesión ni el de Stripe. No se verifica: una dirección bien escrita pero equivocada se acepta, el envío cuenta como hecho (no se procesan rebotes) y el panel no muestra nada.
+- **Conectar Telegram** (`POST /notificaciones/telegram/conectar`): enlace `t.me/<bot>?start=<token>` de un solo uso, vence en 15 minutos y el token apunta a un único negocio (Redis, `GETDEL`). Es «al portador»: quien lo abra conecta su chat a ese negocio, así que no se comparte. Generar otro no invalida el anterior antes de que venza. Al tocar Iniciar, el webhook guarda el chat y enciende `PEDIDO_RECIBIDO` en menudeo; las pantallas consultan el estado cada 3 s mientras el enlace está a la vista y pasan a «Conectado» sin recargar.
+- **Sin bot** (falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` o `TELEGRAM_WEBHOOK_SECRET`): `conectar` responde 503 `TELEGRAM_NO_CONFIGURADO`, las pantallas lo dicen y se puede seguir solo con correo.
+- **Alerta del panel** (`frontend/app/dashboard/_components/AlertaSinAviso.tsx`): arriba de todas las pantallas del panel, para el Admin de un negocio de menudeo sin ningún canal que avise; lleva a Ajustes → Notificaciones. `GET /notificaciones/pedido-nuevo` es de solo lectura. Mayoreo y hotel no la ven.
+- **En Ajustes de menudeo** «Pedido recibido» se decide con los canales (ya no tiene fila en «Eventos», que solo admitía un canal). Hotel conserva la pantalla anterior.
+- **Cuándo sale:** al crear el pedido en efectivo; con tarjeta, solo cuando el webhook confirma el pago. Un aviso por canal activo. Quien además tenga activo «Pago confirmado» recibe ese segundo mensaje en los pedidos con tarjeta (el alta no lo enciende).
+
+### Configurar el bot de avisos en un entorno
+
+Un bot propio de Telegram (no el que atiende a clientes), creado con `@BotFather`. Variables del backend: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (sin `@`), `TELEGRAM_WEBHOOK_SECRET` (cadena aleatoria), además de `REDIS_URL`; para el correo, `RESEND_API_KEY` y `RESEND_FROM_ADDRESS`. El webhook se registra una vez por bot (`setWebhook` de la Bot API) con `url = <API>/notificaciones/telegram/webhook` y `secret_token = TELEGRAM_WEBHOOK_SECRET`. Un bot solo admite un webhook: cada entorno necesita el suyo.
+
 ## Bot compartido y `/internal/bot-config`
 
 Un solo bot en Botpress, compartido por todos los negocios (no un bot por tenant). Botpress identifica la cuenta receptora del mensaje y debe resolverla contra la API de Aelika para obtener el tenant. **Pendiente (no construido):** la API de resolución de tenant por canal (`CHANNEL_CONNECTION`: dado un canal y el ID de cuenta, qué negocio es). En Fase 1 esa vinculación se hace a mano en Botpress.

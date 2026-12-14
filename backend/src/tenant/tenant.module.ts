@@ -10,21 +10,26 @@ import { TenantCobroService } from './tenant-cobro.service';
 import { TenantMarcaService } from './tenant-marca.service';
 import { R2StorageService } from '../common/r2-storage.service';
 import { StripeModule } from '../stripe/stripe.module';
+import { NotificacionesModule } from '../notificaciones/notificaciones.module';
+import { TenantAvisosController } from './tenant-avisos.controller';
+import { TenantAvisosService } from './tenant-avisos.service';
 
 @Module({
-  imports: [StripeModule],
+  imports: [StripeModule, NotificacionesModule],
   controllers: [
     TenantController,
     TenantNegocioController,
     TenantMarcaController,
     TenantVentaController,
     TenantCobroController,
+    TenantAvisosController,
   ],
   providers: [
     TenantService,
     TenantMarcaService,
     TenantVentaService,
     TenantCobroService,
+    TenantAvisosService,
     R2StorageService,
   ],
 })

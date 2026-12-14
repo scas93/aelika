@@ -1,8 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificacionCanalTipo } from '../../../generated/prisma/enums';
-import { TelegramTokenService } from './telegram-token.service';
+import { TelegramTokenService, TTL_SEGUNDOS } from './telegram-token.service';
+import { telegramDisponible } from './telegram-disponible';
+import { AvisoPedidoNuevoService } from '../aviso-pedido-nuevo.service';
 import type { TelegramUpdate } from './telegram-update.type';
 import { reportarAviso } from '../../monitoreo/monitoreo';
 import { mensajeSeguro } from '../../monitoreo/limpiar';
@@ -21,12 +27,26 @@ export class TelegramConexionService {
     private readonly prisma: PrismaService,
     private readonly tokenService: TelegramTokenService,
     private readonly configService: ConfigService,
+    private readonly avisos: AvisoPedidoNuevoService,
   ) {}
 
-  async generarLinkConexion(tenantId: string): Promise<{ url: string }> {
-    const botUsername = this.configService.getOrThrow<string>('TELEGRAM_BOT_USERNAME');
+  async generarLinkConexion(
+    tenantId: string,
+  ): Promise<{ url: string; venceEnSegundos: number }> {
+    if (!telegramDisponible(this.configService))
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: 'TELEGRAM_NO_CONFIGURADO',
+        message: 'Telegram no está disponible por ahora.',
+      });
+    const botUsername = this.configService.getOrThrow<string>(
+      'TELEGRAM_BOT_USERNAME',
+    );
     const token = await this.tokenService.generar(tenantId);
-    return { url: `https://t.me/${botUsername}?start=${token}` };
+    return {
+      url: `https://t.me/${botUsername}?start=${token}`,
+      venceEnSegundos: TTL_SEGUNDOS,
+    };
   }
 
   /**
@@ -68,6 +88,19 @@ export class TelegramConexionService {
       update: { conectado: true, config: { chatId: String(chatId) } },
     });
 
+    // Conectar es querer enterarse por ahí: «Pedido recibido» queda encendido en este canal. Si fallara, la conexión se
+    // conserva y el Admin puede encenderlo en Ajustes (la alerta del panel lo delata).
+    try {
+      await this.avisos.activarTelegramRecienConectado(tenantId);
+    } catch (error) {
+      this.logger.error(
+        `No se pudo activar «Pedido recibido» en Telegram: ${mensajeSeguro(error)}`,
+      );
+      reportarAviso('activar pedido recibido al conectar Telegram', {
+        negocio: tenantId,
+        detalle: error,
+      });
+    }
     this.logger.log(`Tenant ${tenantId} conectó Telegram`);
     await this.responder(chatId, '¡Listo! Tu negocio ya está conectado a las notificaciones de Aelika.');
   }

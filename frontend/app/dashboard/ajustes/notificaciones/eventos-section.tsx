@@ -78,11 +78,14 @@ export default function NotificacionesEventosSection({
   canales,
   eventos,
   onChange,
+  sinPedidoRecibido = false,
 }: {
   token: string;
   canales: NotificacionCanalConfig[] | null;
   eventos: NotificacionEventoConfig[] | null;
   onChange: () => Promise<void>;
+  /** Menudeo lo maneja en «Avisos de pedidos nuevos» (admite varios canales a la vez). */
+  sinPedidoRecibido?: boolean;
 }) {
   return (
     <section className="flex flex-col gap-3">
@@ -92,7 +95,7 @@ export default function NotificacionesEventosSection({
         <h3 className="text-xs font-bold text-admin-ink-soft">Para tu negocio</h3>
         <Card padding={0} className="overflow-hidden">
           <ul className="flex flex-col divide-y divide-admin-border">
-            {EVENTOS_NEGOCIO.map((def) => (
+            {EVENTOS_NEGOCIO.filter((def) => !sinPedidoRecibido || def.evento !== "PEDIDO_RECIBIDO").map((def) => (
               <EventoRow key={def.evento} def={def} token={token} canales={canales} eventos={eventos} onChange={onChange} />
             ))}
           </ul>

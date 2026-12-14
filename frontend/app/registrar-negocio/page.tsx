@@ -10,18 +10,19 @@ import PasoNegocio from "@/components/alta/paso-negocio";
 import PasoMarca from "@/components/alta/paso-marca";
 import PasoVenta from "@/components/alta/paso-venta";
 import PasoCobro from "@/components/alta/paso-cobro";
+import PasoAvisos from "@/components/alta/paso-avisos";
 import MarcoAlta from "@/components/alta/marco";
 import { errorDeAlta, type ErrorAlta } from "@/components/alta/errores";
 
-type Vista = { paso: 1 } | { paso: 2; registroId: string; email: string } | { paso: 3; token: string; email?: string } | { paso: 4; token: string; email: string } | { paso: 5; token: string; email: string } | { paso: 6; token: string; email: string } | { paso: "cargando"; error?: ErrorAlta };
+type Vista = { paso: 1 } | { paso: 2; registroId: string; email: string } | { paso: 3; token: string; email?: string } | { paso: 4; token: string; email: string } | { paso: 5; token: string; email: string } | { paso: 6; token: string; email: string } | { paso: 7; token: string; email: string } | { paso: "cargando"; error?: ErrorAlta };
 
 /**
  * Recorrido del alta. En qué paso continúa quien regresa: con token de alta, el que diga el servidor; con sesión de panel y
- * el paso 4, 5 o 6 sin terminar, ese; con un registro sin verificar en esta pestaña (o traído del login), el 2; si no, el 1.
+ * uno de los pasos 4 a 7 sin terminar, ese; con un registro sin verificar en esta pestaña (o traído del login), el 2; si no, el 1.
  */
 function vistaDePaso(paso: number, session: Session) {
   const datos = { token: session.accessToken, email: session.user.email };
-  return paso === 6 ? { paso: 6 as const, ...datos } : paso === 5 ? { paso: 5 as const, ...datos } : { paso: 4 as const, ...datos };
+  return paso === 7 ? { paso: 7 as const, ...datos } : paso === 6 ? { paso: 6 as const, ...datos } : paso === 5 ? { paso: 5 as const, ...datos } : { paso: 4 as const, ...datos };
 }
 
 export default function RegisterPage() {
@@ -69,14 +70,14 @@ export default function RegisterPage() {
     router.push("/dashboard");
   }
 
-  const irAPaso = useCallback((paso: 4 | 5 | 6) => {
+  const irAPaso = useCallback((paso: 4 | 5 | 6 | 7) => {
     const session = loadSession();
     if (session) setVista(vistaDePaso(paso, session));
   }, []);
 
   // El avance de la sesión nunca retrocede: volver a un paso anterior no lo baja.
   const avanzarA = useCallback(
-    (paso: 5 | 6) => {
+    (paso: 5 | 6 | 7) => {
       const session = loadSession();
       if (session) saveSession({ ...session, pasoAlta: Math.max(paso, session.pasoAlta ?? 0) });
       irAPaso(paso);
@@ -86,8 +87,10 @@ export default function RegisterPage() {
   const marcaLista = useCallback(() => avanzarA(5), [avanzarA]);
   const ventaLista = useCallback(() => avanzarA(6), [avanzarA]);
 
-  // Los pasos 7 a 9 todavía no existen: al terminar el 6 se entra al panel.
-  const cobroListo = useCallback(() => {
+  const cobroListo = useCallback(() => avanzarA(7), [avanzarA]);
+
+  // Los pasos 8 y 9 todavía no existen: al terminar el 7 se entra al panel.
+  const avisosListo = useCallback(() => {
     const session = loadSession();
     if (session) saveSession({ ...session, pasoAlta: undefined });
     router.push("/dashboard");
@@ -162,6 +165,9 @@ export default function RegisterPage() {
   }
   if (vista.paso === 6) {
     return <PasoCobro token={vista.token} correo={vista.email} onListo={cobroListo} onAtras={() => irAPaso(5)} />;
+  }
+  if (vista.paso === 7) {
+    return <PasoAvisos token={vista.token} correo={vista.email} onListo={avisosListo} onAtras={() => irAPaso(6)} />;
   }
   if (!vista.error) return null;
   return (

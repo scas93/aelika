@@ -16,7 +16,7 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 | Hotel: reservas desde Amenitiz y reglas automáticas | Operativo | docs/hoteles-reservas.md |
 | Notificaciones: canales, motor de reglas, avisos internos, bot-config, resumen semanal por correo (mayoreo: al negocio y a cada cliente B2B) | Operativo | docs/notificaciones.md |
 | Lealtad (tarjeta de sellos + pase de wallet) | Operativo | docs/lealtad.md |
-| Alta autoservicio por pasos (solo menudeo B2C; construidos 1–6 de 9): verificación de correo, sin enumeración de cuentas y límites de intentos | Operativo | docs/cuentas-acceso.md |
+| Alta autoservicio por pasos (solo menudeo B2C; construidos 1–7 de 9): verificación de correo, sin enumeración de cuentas y límites de intentos | Operativo | docs/cuentas-acceso.md |
 | Plataforma: plan, estado de cuenta y prueba gratis de cada negocio (solo se guardan, sin cobro ni pausa automáticos; el operador los gestiona por `/platform/*`) | Operativo (fase 1) | docs/plataforma-cuentas.md |
 | Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Operativo | docs/monitoreo.md |
 | Aelika Scan Lite | Existe; producto sin definir | docs/architecture.md |

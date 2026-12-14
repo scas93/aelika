@@ -14,6 +14,7 @@ import { mensajeSinAcceso } from "../acceso";
 import VolverAjustesLink from "../volver-link";
 import NotificacionesCanalesSection from "./canales-section";
 import NotificacionesEventosSection from "./eventos-section";
+import AvisosPedidoSection from "./avisos-pedido-section";
 import NotificacionesMayoreo from "./notificaciones-mayoreo";
 
 export default function NotificacionesAjustesPage() {
@@ -25,6 +26,7 @@ export default function NotificacionesAjustesPage() {
 
   const esMayoreo = user.tenant.tipoStorefront === "RETAIL_B2B";
   const esAdmin = user.rol === "DUENO";
+  const esMenudeo = user.tenant.tipoStorefront === "RETAIL_B2C";
 
   const load = useCallback(async () => {
     // Quien no es Admin ve el mensaje de acceso y no dispara ninguna llamada (el backend igual respondería 403).
@@ -98,8 +100,13 @@ export default function NotificacionesAjustesPage() {
     <div className="flex flex-col gap-6">
       <VolverAjustesLink />
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <NotificacionesCanalesSection token={token} canales={canales} onChange={load} />
-      <NotificacionesEventosSection token={token} canales={canales} eventos={eventos} onChange={load} />
+      {esMenudeo ? (
+        <AvisosPedidoSection token={token} correoCuenta={user.email} nombreNegocio={user.tenant.nombre} canales={canales} onChange={load} />
+      ) : (
+        <NotificacionesCanalesSection token={token} canales={canales} onChange={load} />
+      )}
+      {/* En menudeo «Pedido recibido» se decide arriba, con los canales. */}
+      <NotificacionesEventosSection token={token} canales={canales} eventos={eventos} onChange={load} sinPedidoRecibido={esMenudeo} />
     </div>
   );
 }

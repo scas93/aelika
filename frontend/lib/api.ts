@@ -1499,7 +1499,7 @@ export function enviarEntregaConfirmadaPrueba(token: string, payload: { clienteI
 }
 
 export function conectarTelegram(token: string) {
-  return request<{ url: string }>("/notificaciones/telegram/conectar", {
+  return request<{ url: string; venceEnSegundos: number }>("/notificaciones/telegram/conectar", {
     method: "POST",
     headers: authHeaders(token),
   });
@@ -2852,4 +2852,42 @@ export function fetchCobro(token: string) {
 
 export function guardarCobro(token: string, payload: { aceptaEfectivo: boolean; aceptaTarjeta: boolean }) {
   return request<CobroAlta>("/tenant/alta/cobro", { method: "PUT", headers: authHeaders(token), body: JSON.stringify(payload) });
+}
+
+// --- Avisos de pedido nuevo (paso 7 del alta, Ajustes → Notificaciones y alerta del panel) ---
+
+export interface EstadoAvisoPedidoNuevo {
+  /** false = este tipo de negocio no usa «Pedido recibido»: no se alerta. */
+  aplica: boolean;
+  algunCanal: boolean;
+  correo: { activo: boolean; destino: string };
+  telegram: { activo: boolean; conectado: boolean; disponible: boolean; canalId: string | null };
+}
+
+export type AvisosAlta = EstadoAvisoPedidoNuevo & { pasoAlta: number | null };
+
+export interface EleccionAvisos {
+  correo: boolean;
+  correoDestino: string;
+  telegram: boolean;
+}
+
+export function fetchAvisosAlta(token: string) {
+  return request<AvisosAlta>("/tenant/alta/avisos", { headers: authHeaders(token) });
+}
+
+export function guardarAvisosAlta(token: string, payload: EleccionAvisos) {
+  return request<AvisosAlta>("/tenant/alta/avisos", { method: "PUT", headers: authHeaders(token), body: JSON.stringify(payload) });
+}
+
+export function fetchAvisoPedidoNuevo(token: string) {
+  return request<EstadoAvisoPedidoNuevo>("/notificaciones/pedido-nuevo", { headers: authHeaders(token) });
+}
+
+export function guardarAvisoPedidoNuevo(token: string, payload: EleccionAvisos) {
+  return request<EstadoAvisoPedidoNuevo>("/notificaciones/pedido-nuevo", {
+    method: "PUT",
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
 }

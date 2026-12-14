@@ -27,6 +27,10 @@ const api = {
   guardarCobro: vi.fn(),
   createTenantStripeAccount: vi.fn(),
   fetchTenantStripeStatus: vi.fn(),
+  fetchAvisosAlta: vi.fn(),
+  guardarAvisosAlta: vi.fn(),
+  conectarTelegram: vi.fn(),
+  deleteNotificacionCanal: vi.fn(),
 };
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -48,10 +52,23 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   guardarCobro: (t: string, p: unknown) => api.guardarCobro(t, p),
   createTenantStripeAccount: (t: string, d: string) => api.createTenantStripeAccount(t, d),
   fetchTenantStripeStatus: (t: string) => api.fetchTenantStripeStatus(t),
+  fetchAvisosAlta: (t: string) => api.fetchAvisosAlta(t),
+  guardarAvisosAlta: (t: string, p: unknown) => api.guardarAvisosAlta(t, p),
+  conectarTelegram: (t: string) => api.conectarTelegram(t),
+  deleteNotificacionCanal: (t: string, id: string) => api.deleteNotificacionCanal(t, id),
 }));
 
 const COBRO = { aceptaEfectivo: true, aceptaTarjeta: true, stripeCuenta: false, chargesEnabled: false, payoutsEnabled: false, stripeDisponible: true, pasoAlta: 6 };
 const VENTA_VACIA = { horarioAtencion: null, anticipacionPickupMinutos: 0, diasMaxAgendarPickup: 0, configurado: false, pasoAlta: 5 };
+const AVISOS = {
+  aplica: true,
+  algunCanal: false,
+  correo: { activo: false, destino: "" },
+  telegram: { activo: false, conectado: false, disponible: true, canalId: null as string | null },
+  pasoAlta: 7,
+};
+const CONECTADO = { ...AVISOS, telegram: { activo: true, conectado: true, disponible: true, canalId: "c1" } };
+const ENLACE = "https://t.me/aelika_bot?start=abc";
 const escribir = (etiqueta: string | RegExp, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 const boton = (nombre: string | RegExp) => screen.getByRole("button", { name: nombre }) as HTMLButtonElement;
 const paso = (n: number) => screen.findByText(`Paso ${n} de 9`);
@@ -86,6 +103,10 @@ beforeEach(() => {
   api.guardarVenta.mockResolvedValue({});
   api.fetchCobro.mockResolvedValue(COBRO);
   api.guardarCobro.mockResolvedValue({});
+  api.fetchAvisosAlta.mockResolvedValue(AVISOS);
+  api.guardarAvisosAlta.mockResolvedValue({});
+  api.conectarTelegram.mockResolvedValue({ url: ENLACE, venceEnSegundos: 900 });
+  api.deleteNotificacionCanal.mockResolvedValue({});
 });
 afterEach(() => {
   cleanup();
@@ -484,9 +505,10 @@ describe("paso 6: cómo cobras", () => {
     screen.getByText("Sin conectar");
     screen.getByText("Puedes publicar solo con pago al recoger");
     continuar();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await paso(7);
+    expect(push).not.toHaveBeenCalled();
     expect(api.guardarCobro.mock.calls[0][1]).toEqual({ aceptaEfectivo: true, aceptaTarjeta: false });
-    expect(sesion().pasoAlta).toBeUndefined();
+    expect(sesion().pasoAlta).toBe(7);
     expect(api.fetchTenantStripeStatus).not.toHaveBeenCalled();
   });
 
@@ -547,7 +569,7 @@ describe("paso 6: cómo cobras", () => {
     screen.getByText("El pago en línea no está disponible por ahora");
     expect(screen.queryByRole("button", { name: "Conectar Stripe" })).toBeNull();
     continuar();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await paso(7);
   });
 
   it("«Atrás» regresa al paso 5", async () => {
@@ -556,5 +578,138 @@ describe("paso 6: cómo cobras", () => {
     fireEvent.click(boton("Atrás"));
     await paso(5);
     expect(sesion().pasoAlta).toBe(6);
+  });
+});
+
+describe("paso 7: cómo te enteras", () => {
+  const continuar = () => fireEvent.click(boton("Continuar"));
+  const casilla = (nombre: string) => screen.getByRole("checkbox", { name: nombre }) as HTMLInputElement;
+  const correo = () => casilla("Avisarme por correo");
+  const telegram = () => casilla("Avisarme por Telegram");
+  const campoCorreo = () => screen.getByLabelText("Correo para avisos") as HTMLInputElement;
+
+  async function enPaso7(datos: Record<string, unknown> = {}) {
+    localStorage.setItem("aelika_session", JSON.stringify({ ...SESION, pasoAlta: 7 }));
+    api.fetchAvisosAlta.mockResolvedValue({ ...AVISOS, ...datos });
+    render(<RegisterPage />);
+    await paso(7);
+    await screen.findByRole("checkbox", { name: "Avisarme por correo" });
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("correo encendido con el de la cuenta, Telegram apagado; con Continuar guarda y entra al panel", async () => {
+    await enPaso7();
+    expect(correo().checked).toBe(true);
+    expect(campoCorreo().value).toBe("ana@b.mx");
+    expect(telegram().checked).toBe(false);
+    screen.getByText("Sin conectar");
+    screen.getByText("Puedes publicar solo con aviso por correo");
+    expect(api.conectarTelegram).not.toHaveBeenCalled();
+    continuar();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    expect(api.guardarAvisosAlta.mock.calls[0][1]).toEqual({ correo: true, correoDestino: "ana@b.mx", telegram: false });
+    expect(JSON.parse(localStorage.getItem("aelika_session")!).pasoAlta).toBeUndefined();
+  });
+
+  it("correo mal escrito o ningún canal: error claro y no avanza", async () => {
+    await enPaso7();
+    escribir("Correo para avisos", "ana@b");
+    continuar();
+    screen.getByText("Escribe un correo válido, por ejemplo nombre@correo.com.");
+    fireEvent.click(correo());
+    continuar();
+    screen.getByText("Elige al menos un aviso");
+    // Marcar Telegram sin conectarlo no cuenta.
+    fireEvent.click(telegram());
+    await screen.findByLabelText("Enlace de conexión");
+    continuar();
+    screen.getByText("Elige al menos un aviso");
+    expect(api.guardarAvisosAlta).not.toHaveBeenCalled();
+  });
+
+  it("Telegram marcado sin conectar: avisa y deja seguir con el correo", async () => {
+    await enPaso7();
+    fireEvent.click(boton("Conectar Telegram"));
+    await screen.findByLabelText("Enlace de conexión");
+    screen.getByText(/Telegram todavía no está conectado/);
+    expect(screen.getByRole("link", { name: "Abrir Telegram" }).getAttribute("href")).toBe(ENLACE);
+    continuar();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+  });
+
+  it("pasa a «Conectado» solo, sin recargar, y se puede desconectar", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await enPaso7();
+    fireEvent.click(telegram());
+    await screen.findByLabelText("Enlace de conexión");
+    api.fetchAvisosAlta.mockResolvedValue(CONECTADO);
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    await screen.findByText("Conectado");
+    screen.getByText("Listo. Los avisos te llegarán a tu Telegram.");
+    expect(screen.queryByLabelText("Enlace de conexión")).toBeNull();
+    // Conectado, el correo ya se puede apagar.
+    fireEvent.click(correo());
+    api.fetchAvisosAlta.mockResolvedValue(AVISOS);
+    fireEvent.click(boton("Desconectar"));
+    await screen.findByText("Sin conectar");
+    expect(api.deleteNotificacionCanal).toHaveBeenCalledWith("panel", "c1");
+    continuar();
+    screen.getByText("Elige al menos un aviso");
+  });
+
+  it("copiar el enlace avisa; si vence, se genera otro", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await enPaso7();
+    fireEvent.click(telegram());
+    await screen.findByLabelText("Enlace de conexión");
+    fireEvent.click(boton("Copiar enlace"));
+    await screen.findByText("Enlace copiado");
+    expect(writeText).toHaveBeenCalledWith(ENLACE);
+    await act(() => vi.advanceTimersByTimeAsync(901_000));
+    screen.getByText("El enlace de Telegram venció");
+    fireEvent.click(boton("Generar otro enlace"));
+    await screen.findByLabelText("Enlace de conexión");
+    expect(api.conectarTelegram).toHaveBeenCalledTimes(2);
+  });
+
+  it("si no se puede crear el enlace, se reintenta", async () => {
+    api.conectarTelegram.mockRejectedValueOnce(new ApiError("x", 500));
+    await enPaso7();
+    fireEvent.click(telegram());
+    await screen.findByText("No pudimos crear el enlace de Telegram");
+    fireEvent.click(boton("Reintentar"));
+    await screen.findByLabelText("Enlace de conexión");
+  });
+
+  it("sin bot en el entorno: mensaje amable y se sigue con el correo", async () => {
+    await enPaso7({ telegram: { ...AVISOS.telegram, disponible: false } });
+    screen.getByText("Telegram no está disponible por ahora");
+    expect(screen.queryByRole("button", { name: "Conectar Telegram" })).toBeNull();
+    continuar();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+  });
+
+  it("sin red al guardar: Reintentar con lo elegido intacto, también al salir y volver", async () => {
+    api.guardarAvisosAlta.mockRejectedValueOnce(new TypeError("red")).mockResolvedValue({});
+    await enPaso7();
+    escribir("Correo para avisos", "cocina@b.mx");
+    continuar();
+    await screen.findByText("No pudimos guardar tu avance");
+    cleanup();
+    await enPaso7();
+    expect(campoCorreo().value).toBe("cocina@b.mx");
+    continuar();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+  });
+
+  it("al volver con Telegram ya conectado, se ve «Conectado»; «Atrás» va al paso 6", async () => {
+    await enPaso7(CONECTADO);
+    expect(telegram().checked).toBe(true);
+    screen.getByText("Conectado");
+    api.fetchCobro.mockResolvedValue({ ...COBRO, pasoAlta: 7 });
+    fireEvent.click(boton("Atrás"));
+    await paso(6);
   });
 });
