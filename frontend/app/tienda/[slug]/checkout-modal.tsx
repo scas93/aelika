@@ -21,6 +21,7 @@ import { anotarRechazo, reportarError, reportarFalloApi } from "@/lib/monitoreo"
 import { capturar } from "@/lib/analitica";
 import {
   diasDisponibles,
+  MARGEN_MINIMO_MINUTOS,
   duracionesDisponibles,
   etiquetaDia,
   fechaActualMexico,
@@ -67,14 +68,12 @@ export interface ResumenItem extends CartItem {
 // Orden del flujo: confirmar pedido (cart) → tus datos → entrega (pickup / envío a domicilio) → método de pago.
 type Step = "cart" | "datos" | "entrega" | "pago" | "pago-tarjeta" | "confirmation";
 
-const MARGEN_MINIMO_MINUTOS = 15;
-
 const TOGGLE_ACTIVE =
-  "rounded-lg border-2 border-black bg-black/5 px-3 py-1.5 text-xs font-semibold text-black dark:border-white dark:bg-white/10 dark:text-white";
+  "rounded-lg border-2 border-marca bg-marca/5 px-3 py-1.5 text-xs font-semibold text-black dark:bg-marca/10 dark:text-white";
 const TOGGLE_INACTIVE =
   "rounded-lg border-2 border-black/15 px-3 py-1.5 text-xs font-medium text-black/60 hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/20 dark:text-white/60 dark:hover:bg-white/10";
 const BTN_PRIMARY =
-  "rounded-lg bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black";
+  "rounded-lg bg-marca px-4 py-2.5 text-sm font-semibold text-marca-texto transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40";
 const RESUMEN_BOX = "flex flex-col gap-2 rounded-xl bg-black/[0.03] p-3 dark:bg-white/5";
 const RESUMEN_LABEL = "text-xs font-semibold uppercase tracking-wide text-black/40 dark:text-white/40";
 
@@ -253,7 +252,8 @@ export default function CheckoutModal({
     fechasCerradas,
   );
   const fechaSel = dias.find((d) => d.fecha === fechaElegida)?.fecha ?? dias[0]?.fecha ?? hoy;
-  const modoDuracion = metodoEntrega === "RECOGER" && dias.length <= 1 && fechaSel === hoy;
+  // Cerrado ahora no hay «recoger en X minutos»: se elige una hora de reloj dentro del horario.
+  const modoDuracion = abierto && metodoEntrega === "RECOGER" && dias.length <= 1 && fechaSel === hoy;
   const fechaSelCerrada = fechasCerradas.has(fechaSel);
   const duraciones = modoDuracion && !fechaSelCerrada ? duracionesDisponibles(horario, minutosMinimos) : [];
   const horasDelDia =
@@ -432,8 +432,16 @@ export default function CheckoutModal({
     }
   }
 
+  // Cerrado ahora por horario se puede dejar el pedido programado; el aviso de «cerrados» queda para un día cerrado
+  // (festivo) o cuando no hay ningún horario que elegir.
+  const hayHorarioProgramable =
+    diasDisponibles(horario, diasMaxAgendarPickup, Math.max(MARGEN_MINIMO_MINUTOS, anticipacionPickupMinutos), new Date(), fechasCerradas).length > 0 ||
+    (Boolean(puntosEnvio?.length) &&
+      diasDisponibles(horario, diasMaxAgendarDomicilio, Math.max(MARGEN_MINIMO_MINUTOS, anticipacionDomicilioMinutos), new Date(), fechasCerradas).length > 0);
+
   // Un pedido ya creado (pago con tarjeta en curso o confirmación) no se tapa si el negocio cierra mientras tanto.
-  if (!abierto && step !== "pago-tarjeta" && step !== "confirmation") {
+  const cerradaParaPedir = Boolean(diaCerradoHoy) || (!abierto && !hayHorarioProgramable);
+  if (cerradaParaPedir && step !== "pago-tarjeta" && step !== "confirmation") {
     return (
       <HojaInferior>
         <div className="flex flex-col gap-4">
@@ -445,7 +453,7 @@ export default function CheckoutModal({
           </p>
           <button
             onClick={cerrar}
-            className="rounded-lg bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-95 dark:bg-white dark:text-black"
+            className="rounded-lg bg-marca px-4 py-2.5 text-sm font-semibold text-marca-texto transition hover:brightness-95"
           >
             Cerrar
           </button>
@@ -461,6 +469,12 @@ export default function CheckoutModal({
         {step === "cart" && (
           <>
             <EncabezadoPantalla titulo="Confirma tu pedido" onAtras={cerrar} etiqueta="Cerrar" cerrar />
+
+            {!abierto && !diaCerradoHoy && (
+              <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+                Estamos cerrados ahora. Puedes dejar tu pedido programado.
+              </p>
+            )}
 
             <ul className="flex flex-col gap-2">
               {items.map((item) => {
@@ -484,7 +498,7 @@ export default function CheckoutModal({
                       ${(item.precioUnitario + extraPorUnidad).toFixed(2)} c/u
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 rounded-full bg-black px-1.5 py-1 text-white dark:bg-white dark:text-black">
+                  <div className="flex items-center gap-2 rounded-full bg-marca px-1.5 py-1 text-marca-texto">
                     <button
                       onClick={() => cambiarCantidad(item.id, -1)}
                       aria-label="Quitar uno"
@@ -651,7 +665,7 @@ export default function CheckoutModal({
                             onClick={() => elegirFecha(dia.fecha)}
                             className={`flex min-w-16 shrink-0 flex-col items-center rounded-xl border-2 px-3 py-2 leading-tight ${
                               activo
-                                ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
+                                ? "border-marca bg-marca text-marca-texto"
                                 : "border-black/15 text-black/70 hover:bg-black/5 dark:border-white/20 dark:text-white/70 dark:hover:bg-white/10"
                             }`}
                           >
@@ -664,7 +678,7 @@ export default function CheckoutModal({
                   </>
                 )}
                 {modoDuracion ? "Pasar a recoger en" : metodoEntrega === "DOMICILIO" ? "Entregar a las:" : "Hora de recogida"}
-                {dias.length === 1 && fechaSel !== hoy && (
+                {dias.length === 1 && !modoDuracion && (
                   <span className="text-xs font-normal text-black/50 dark:text-white/50">Día: {dias[0].etiqueta}</span>
                 )}
                 {modoDuracion && duraciones.length > 0 && duracionSel != null && (
@@ -843,16 +857,16 @@ export default function CheckoutModal({
                     onClick={() => setMetodoPago("EFECTIVO")}
                     className={
                       metodoPago === "EFECTIVO"
-                        ? "flex items-center gap-2 rounded-lg border-2 border-black bg-black/5 px-3 py-2 text-xs font-semibold text-black dark:border-white dark:bg-white/10 dark:text-white"
+                        ? "flex items-center gap-2 rounded-lg border-2 border-marca bg-marca/5 px-3 py-2 text-xs font-semibold text-black dark:bg-marca/10 dark:text-white"
                         : "flex items-center gap-2 rounded-lg border-2 border-black/15 px-3 py-2 text-xs font-medium text-black/60 dark:border-white/20 dark:text-white/60"
                     }
                   >
                     <span
                       className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 ${
-                        metodoPago === "EFECTIVO" ? "border-black dark:border-white" : "border-black/30 dark:border-white/30"
+                        metodoPago === "EFECTIVO" ? "border-marca" : "border-black/30 dark:border-white/30"
                       }`}
                     >
-                      {metodoPago === "EFECTIVO" && <span className="h-1.5 w-1.5 rounded-full bg-black dark:bg-white" />}
+                      {metodoPago === "EFECTIVO" && <span className="h-1.5 w-1.5 rounded-full bg-marca" />}
                     </span>
                     {metodoEntrega === "RECOGER" ? "Pagar al recoger" : "Pagar al recibir"}
                   </button>
@@ -864,16 +878,16 @@ export default function CheckoutModal({
                       onClick={() => setMetodoPago("TARJETA")}
                       className={
                         metodoPago === "TARJETA"
-                          ? "flex items-center gap-2 rounded-lg border-2 border-black bg-black/5 px-3 py-2 text-xs font-semibold text-black dark:border-white dark:bg-white/10 dark:text-white"
+                          ? "flex items-center gap-2 rounded-lg border-2 border-marca bg-marca/5 px-3 py-2 text-xs font-semibold text-black dark:bg-marca/10 dark:text-white"
                           : "flex items-center gap-2 rounded-lg border-2 border-black/15 px-3 py-2 text-xs font-medium text-black/60 dark:border-white/20 dark:text-white/60"
                       }
                     >
                       <span
                         className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 ${
-                          metodoPago === "TARJETA" ? "border-black dark:border-white" : "border-black/30 dark:border-white/30"
+                          metodoPago === "TARJETA" ? "border-marca" : "border-black/30 dark:border-white/30"
                         }`}
                       >
-                        {metodoPago === "TARJETA" && <span className="h-1.5 w-1.5 rounded-full bg-black dark:bg-white" />}
+                        {metodoPago === "TARJETA" && <span className="h-1.5 w-1.5 rounded-full bg-marca" />}
                       </span>
                       Tarjeta
                       <IconosTarjeta />
@@ -1121,7 +1135,7 @@ export default function CheckoutModal({
 
             <button
               onClick={cerrar}
-              className="rounded-lg bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-95 dark:bg-white dark:text-black"
+              className="rounded-lg bg-marca px-4 py-2.5 text-sm font-semibold text-marca-texto transition hover:brightness-95"
             >
               Cerrar
             </button>
@@ -1441,7 +1455,7 @@ export function TarjetaPagoForm({
           segundos, no cierres esta ventana.
         </p>
         <div className="flex items-center justify-center py-6">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-black/20 border-t-black dark:border-white/20 dark:border-t-white" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-black/20 border-t-marca dark:border-white/20" />
         </div>
       </>
     );

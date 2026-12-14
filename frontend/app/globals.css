@@ -86,6 +86,87 @@
   --color-mayoreo-whatsapp: #0f7b6c;
   --color-mayoreo-whatsapp-dark: #0b6357;
   --font-mayoreo: -apple-system, "Segoe UI", system-ui, sans-serif;
+
+  /* Alta autoservicio (/registrar-negocio) — paleta propia del diseño «Alta Retail», solo en modo claro. Mismo principio
+     de «un token nuevo por superficie»: no la usan ni el panel ni las tiendas. La tipografía (Figtree) la carga
+     app/registrar-negocio/layout.tsx. */
+  --color-alta-page: #f6f6f9;
+  --color-alta-sunken: #f1f1f6;
+  --color-alta-line: #e2e2ea;
+  --color-alta-line-strong: #c9c9d6;
+  --color-alta-ink: #0b0b14;
+  --color-alta-ink-body: #3a3a4a;
+  --color-alta-ink-muted: #4b4b5c;
+  --color-alta-ink-subtle: #6b6b7b;
+  --color-alta-violet: #7b4dff;
+  --color-alta-violet-text: #5a2fd6;
+  --color-alta-violet-tint: #efe8ff;
+  --color-alta-accent-text: #6a3df0;
+  --color-alta-blue-text: #1f4fd6;
+  --color-alta-blue-tint: #e8efff;
+  --color-alta-pink-text: #b0215e;
+  --color-alta-pink-tint: #ffe6f0;
+  --color-alta-success: #15703f;
+  --color-alta-focus: #2f6bff;
+  --font-alta: var(--font-figtree), system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Color de la marca de cada negocio (tienda pública y su vista previa). Los valores salen de [data-marca], abajo.
+     `marca-mas` es el botón «+» de las tarjetas: en Tinta sigue siendo blanco, como siempre. */
+  --color-marca: var(--marca);
+  --color-marca-texto: var(--marca-texto);
+  --color-marca-mas: var(--marca-mas);
+  --color-marca-mas-texto: var(--marca-mas-texto);
+}
+
+/* Marca del negocio. Cada color trae su tono y el texto legible encima, en claro y en oscuro (paleta de Aelika).
+   TINTA es el negro/blanco que la tienda ha tenido siempre. `data-claro` fija el modo claro (vista previa). */
+:root {
+  --marca: #000000;
+  --marca-texto: #ffffff;
+  --marca-mas: #ffffff;
+  --marca-mas-texto: #000000;
+}
+[data-marca="TINTA"] {
+  --marca: #000000;
+  --marca-texto: #ffffff;
+  --marca-mas: #ffffff;
+  --marca-mas-texto: #000000;
+}
+[data-marca="AZUL"],
+[data-marca="VIOLETA"],
+[data-marca="ROSA"] {
+  --marca-mas: var(--marca);
+  --marca-mas-texto: var(--marca-texto);
+}
+[data-marca="AZUL"] {
+  --marca: #2f6bff;
+  --marca-texto: #ffffff;
+}
+[data-marca="VIOLETA"] {
+  --marca: #7b4dff;
+  --marca-texto: #ffffff;
+}
+[data-marca="ROSA"] {
+  --marca: #ff6fae;
+  --marca-texto: #0b0b14;
+}
+@media (prefers-color-scheme: dark) {
+  [data-marca="TINTA"]:not([data-claro]) {
+    --marca: #ffffff;
+    --marca-texto: #000000;
+  }
+  [data-marca="AZUL"]:not([data-claro]) {
+    --marca: #6c95ff;
+    --marca-texto: #0b0b14;
+  }
+  [data-marca="VIOLETA"]:not([data-claro]) {
+    --marca: #a58bff;
+    --marca-texto: #0b0b14;
+  }
+  [data-marca="ROSA"]:not([data-claro]) {
+    --marca: #ff8dbe;
+    --marca-texto: #0b0b14;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

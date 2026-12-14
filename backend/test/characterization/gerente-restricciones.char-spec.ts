@@ -55,7 +55,7 @@ describe.each([['RETAIL_B2C'], ['RETAIL_B2B']] as const)('Rol Gerente · seccion
     for (const rol of ['OPERADOR', 'GERENTE', 'DUENO'] as const) {
       const me = (await apiRol(s.h, s.base, rol).get('/auth/me').expect(200)).body;
       expect(Object.keys(me.tenant).sort()).toStrictEqual(
-        ['modulosDesactivados', 'nombre', 'slug', 'tipoStorefront', 'ubicacion'].sort(),
+        ['cuenta', 'estadoTienda', 'modulosDesactivados', 'nombre', 'publicadaAt', 'slug', 'tipoStorefront', 'ubicacion'].sort(),
       );
     }
     expectError(await request(s.h.app.getHttpServer()).get('/auth/me'), 401, 'Unauthorized');

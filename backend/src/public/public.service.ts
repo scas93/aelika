@@ -15,6 +15,7 @@ import { NotificacionesQueueService } from '../notificaciones/queue/notificacion
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { ClientesService } from '../clientes/clientes.service';
 import { ReglaEventoPedidoService } from '../notificaciones-reglas/regla-evento-pedido.service';
+import { tarjetaDisponible } from '../common/metodos-pago';
 import {
   cargarDiasCerrados,
   diaCerrado,
@@ -59,6 +60,7 @@ import {
 } from '../../generated/prisma/client';
 import { aRespuestaOrder, exigirDetalleB2C } from '../orders/order-respuesta';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
+import { assertTiendaPublicada } from '../common/tienda-estado';
 import type { DescuentoProductoConfigDto } from '../promotions/dto/descuento-producto-config.dto';
 import type { ComboConfigDto } from '../promotions/dto/combo-config.dto';
 
@@ -125,12 +127,15 @@ export class PublicService {
       select: {
         nombre: true,
         logoUrl: true,
+        colorMarca: true,
+        estadoTienda: true,
         horarioAtencion: true,
         ubicacion: true,
         facturacionModo: true,
         aceptaEfectivo: true,
         stripeAccountId: true,
         stripeChargesEnabled: true,
+        aceptaTarjeta: true,
         tipoStorefront: true,
         anticipacionPickupMinutos: true,
         anticipacionDomicilioMinutos: true,
@@ -142,6 +147,8 @@ export class PublicService {
     if (!tenant) {
       throw new NotFoundException('Negocio no encontrado');
     }
+    // Tienda en borrador: el proxy, /tienda/[slug] y /lealtad/[slug] leen esto primero, así que todas muestran «no disponible».
+    assertTiendaPublicada(tenant);
 
     const horario = tenant.horarioAtencion as HorarioSemana | null;
     // Días cerrados: solo menudeo (mayoreo usa la misma lista con otra regla y hotel no la usa).
@@ -153,6 +160,8 @@ export class PublicService {
     return {
       nombre: tenant.nombre,
       logoUrl: tenant.logoUrl,
+      // null = el negocio nunca configuró su marca: la tienda se ve como siempre (Tinta y sin círculo de iniciales).
+      colorMarca: tenant.colorMarca,
       tipoStorefront: tenant.tipoStorefront,
       horarioAtencion: horario,
       ubicacion: tenant.ubicacion,
@@ -166,7 +175,7 @@ export class PublicService {
       // Whether metodoPago = TARJETA can be offered at checkout — mirrors the
       // same re-check createOrder does server-side (see step 3 below), so the
       // storefront never shows an option the server would 409 anyway.
-      aceptaTarjeta: Boolean(tenant.stripeAccountId) && tenant.stripeChargesEnabled,
+      aceptaTarjeta: tarjetaDisponible(tenant),
       // Pago en efectivo («Pagar al recoger/recibir»): el negocio puede apagarlo (solo con tarjeta activa). createOrder lo
       // vuelve a exigir. minimoTarjeta: monto mínimo que Stripe deja cobrar, para avisar antes de confirmar.
       aceptaEfectivo: tenant.aceptaEfectivo,
@@ -304,11 +313,13 @@ export class PublicService {
       select: {
         id: true,
         nombre: true,
+        estadoTienda: true,
         horarioAtencion: true,
         facturacionModo: true,
         aceptaEfectivo: true,
         stripeAccountId: true,
         stripeChargesEnabled: true,
+        aceptaTarjeta: true,
         anticipacionPickupMinutos: true,
         anticipacionDomicilioMinutos: true,
         diasMaxAgendarPickup: true,
@@ -318,6 +329,9 @@ export class PublicService {
     if (!tenant) {
       throw new NotFoundException('Negocio no encontrado');
     }
+    // Defensa en profundidad: TenantB2cPublicGuard ya rechaza el borrador antes de llegar aquí, pero crear un pedido nunca
+    // debe depender solo de que el guard esté puesto en la ruta.
+    assertTiendaPublicada(tenant);
 
     const horario = tenant.horarioAtencion as HorarioSemana | null;
 
@@ -329,12 +343,9 @@ export class PublicService {
       throw rechazoHoyCerrado(cierreHoy);
     }
 
-    // 1. Closed right now? This can't depend on the client's own "abierto"
-    // banner staying in sync — re-check server-side no matter what the
-    // frontend showed.
-    if (!isAbiertoAhora(horario)) {
-      throw new ConflictException('El negocio está cerrado en este momento');
-    }
+    // 1. Cerrado en este momento: se puede pedir, pero solo para un día y hora concretos dentro del horario (nunca «lo
+    // antes posible»). Se revisa aquí sin fiarse de lo que haya mostrado la tienda.
+    const cerradoAhora = !isAbiertoAhora(horario);
 
     // 2. Fecha/hora de entrega (RECOGER y DOMICILIO comparten el mismo selector). Cada método tiene su propia
     // anticipación mínima (Tenant.anticipacionPickupMinutos / anticipacionDomicilioMinutos); con anticipación > 0 la hora
@@ -346,7 +357,7 @@ export class PublicService {
       diasMaxAgendar:
         metodoEntrega === MetodoEntrega.DOMICILIO ? tenant.diasMaxAgendarDomicilio : tenant.diasMaxAgendarPickup,
       margenMinutos: MARGEN_MINIMO_MINUTOS,
-    });
+    }, cerradoAhora);
     const cierreFecha = fechaEntrega
       ? diaCerrado(diasCerrados, fechaEntrega)
       : null;
@@ -363,15 +374,15 @@ export class PublicService {
     }
     // Efectivo apagado por el negocio (Tenant.aceptaEfectivo): se rechaza aquí aunque la tienda lo oculte (el cliente pudo
     // abrir el checkout antes del cambio). El `code` deja al checkout refrescar y cambiar a tarjeta sin perder el carrito.
-    const tarjetaDisponible = Boolean(tenant.stripeAccountId && tenant.stripeChargesEnabled);
+    const conTarjeta = tarjetaDisponible(tenant);
     if (dto.metodoPago === MetodoPago.EFECTIVO && !tenant.aceptaEfectivo) {
       throw new ConflictException(
-        tarjetaDisponible
+        conTarjeta
           ? { statusCode: 409, error: 'Conflict', message: MSG_EFECTIVO_NO_DISPONIBLE, code: CODIGO_EFECTIVO_NO_DISPONIBLE }
           : { statusCode: 409, error: 'Conflict', message: MSG_SIN_METODOS_DE_PAGO, code: CODIGO_SIN_METODOS_DE_PAGO },
       );
     }
-    if (dto.metodoPago === MetodoPago.TARJETA && !tarjetaDisponible) {
+    if (dto.metodoPago === MetodoPago.TARJETA && !conTarjeta) {
       // Efectivo apagado + Stripe inactivo: no hay ningún método (el efectivo NO se reactiva solo).
       throw new ConflictException(
         tenant.aceptaEfectivo
@@ -1285,6 +1296,7 @@ export class PublicService {
     metodoEntrega: MetodoEntrega,
     horario: HorarioSemana | null,
     reglas: ReglasEntrega,
+    cerradoAhora: boolean,
   ): { horaRecogidaTipo: HoraRecogidaTipo; horaRecogida: string | null; fechaEntrega: string | null } {
     const tipo = dto.horaRecogidaTipo;
     if (!tipo && metodoEntrega === MetodoEntrega.RECOGER) {
@@ -1292,6 +1304,9 @@ export class PublicService {
     }
 
     if (!tipo || tipo === HoraRecogidaTipo.LO_ANTES_POSIBLE) {
+      if (cerradoAhora) {
+        throw new ConflictException('El negocio está cerrado en este momento: elige día y hora');
+      }
       if (reglas.anticipacionMinutos > 0) {
         throw new BadRequestException(
           `Este negocio requiere ${formatoDuracion(reglas.anticipacionMinutos)} de anticipación: elige día y hora`,

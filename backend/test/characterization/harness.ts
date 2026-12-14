@@ -1,3 +1,4 @@
+import { R2StorageService } from '../../src/common/r2-storage.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { JwtService } from '@nestjs/jwt';
@@ -45,6 +46,7 @@ export const WEBHOOK_SECRET_V1 = 'whsec_char_v1';
  *    del envío ({ telefono, codigo, plantillaNombre, ... }).
  *  - correoEnviarConAdjuntos / correoEnviar: Resend (CorreoProvider) — nunca se contacta. El resumen semanal llama a
  *    `enviarConAdjuntos({ destinatarios, nombreRemitente, mensaje, adjuntos })`; por defecto resuelve `{ exito: true }`.
+ *  - r2Subir / r2Borrar: Cloudflare R2 (fotos y logos) — nunca se contacta. r2Subir devuelve una URL falsa con la misma llave.
  *  - avisoWebhook: el POST del aviso interno (Cambio C) a Botpress; recibe `{ url, secreto, cuerpo }`. Por defecto resuelve 2xx.
  *    Los avisos corren en segundo plano: `esperarAvisos()` los espera (la suite lo llama antes de cada TRUNCATE).
  */
@@ -65,6 +67,8 @@ export interface Fakes {
   avisoWebhook: jest.Mock;
   correoEnviar: jest.Mock;
   correoEnviarConAdjuntos: jest.Mock;
+  r2Subir: jest.Mock;
+  r2Borrar: jest.Mock;
   reset(): void;
 }
 
@@ -130,6 +134,8 @@ export async function createHarness(
   const avisoWebhook = jest.fn();
   const correoEnviar = jest.fn();
   const correoEnviarConAdjuntos = jest.fn();
+  const r2Subir = jest.fn();
+  const r2Borrar = jest.fn();
 
   const fakes: Fakes = {
     queueAdd,
@@ -147,7 +153,11 @@ export async function createHarness(
     avisoWebhook,
     correoEnviar,
     correoEnviarConAdjuntos,
+    r2Subir,
+    r2Borrar,
     reset() {
+      r2Subir.mockReset().mockImplementation(async (llave: string) => `https://r2.test/${llave}`);
+      r2Borrar.mockReset().mockResolvedValue(undefined);
       avisoWebhook.mockReset().mockResolvedValue({ ok: true, status: 200 });
       correoEnviar.mockReset().mockResolvedValue({ exito: true });
       correoEnviarConAdjuntos.mockReset().mockResolvedValue({ exito: true });
@@ -256,6 +266,8 @@ export async function createHarness(
       enviar: correoEnviar,
       enviarConAdjuntos: correoEnviarConAdjuntos,
     })
+    .overrideProvider(R2StorageService)
+    .useValue({ upload: r2Subir, eliminar: r2Borrar })
     .overrideProvider(CODIGOS_STORE)
     .useValue(codigos)
     .overrideProvider(EnviarCodigoAccesoService)

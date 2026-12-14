@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ApiError,
+  CODIGO_TIENDA_NO_DISPONIBLE,
   fetchPublicCatalog,
   fetchPublicTenant,
   type ComboConfig,
@@ -13,6 +14,9 @@ import {
   type PublicPromotion,
   type PublicTenantInfo,
 } from "@/lib/api";
+import { ligaTienda } from "@/lib/liga";
+import { colorDeMarca } from "@/lib/marca";
+import LogoNegocio from "@/components/marca/logo-negocio";
 import { anotarRechazo, reportarError, reportarFalloApi } from "@/lib/monitoreo";
 import CheckoutModal, { type CartItem, type CartItemModifier, type ResumenItem } from "./checkout-modal";
 import ProductModifiersModal from "./product-modifiers-modal";
@@ -65,6 +69,7 @@ export default function TiendaPage() {
   const [tenant, setTenant] = useState<PublicTenantInfo | null>(null);
   const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [noDisponible, setNoDisponible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -98,7 +103,10 @@ export default function TiendaPage() {
         setTenant(tenantData);
         setCatalog(catalogData);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
+        if (err instanceof ApiError && err.status === 404 && err.code === CODIGO_TIENDA_NO_DISPONIBLE) {
+          // Negocio en borrador: no es un error de la tienda ni un slug equivocado, así que no se reporta.
+          setNoDisponible(true);
+        } else if (err instanceof ApiError && err.status === 404) {
           anotarRechazo("cargar_tienda", "negocio no encontrado");
           setNotFound(true);
         } else {
@@ -218,6 +226,15 @@ export default function TiendaPage() {
     return sum + item.cantidad * (item.precioUnitario + extraPorUnidad);
   }, 0);
 
+  if (noDisponible) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+        <p className="text-lg font-semibold">Esta tienda todavía no está disponible</p>
+        <p className="text-sm text-black/60 dark:text-white/60">Estará lista muy pronto. Vuelve a intentarlo más tarde.</p>
+      </main>
+    );
+  }
+
   if (notFound) {
     return (
       <main className="flex flex-1 items-center justify-center p-8 text-center">
@@ -260,7 +277,11 @@ export default function TiendaPage() {
   });
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-chat-bg font-chat dark:bg-chat-bg-dark">
+    <div
+      // El color se pone en el mismo render que el contenido: no hay parpadeo de otro color al cargar.
+      data-marca={colorDeMarca(tenant.colorMarca)}
+      className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-chat-bg font-chat dark:bg-chat-bg-dark"
+    >
       <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-black/10 bg-white px-4 dark:border-white/10 dark:bg-chat-card-dark">
         <button
           onClick={() => window.history.back()}
@@ -269,13 +290,11 @@ export default function TiendaPage() {
         >
           ←
         </button>
-        {tenant.logoUrl && (
-          // eslint-disable-next-line @next/next/no-img-element -- external, tenant-provided URLs
-          <img src={tenant.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-        )}
+        {/* colorMarca null = el negocio nunca configuró su marca: sin logo no aparece nada, como siempre. */}
+        <LogoNegocio nombre={tenant.nombre} logoUrl={tenant.logoUrl} mostrarIniciales={tenant.colorMarca != null} className="h-9 w-9 text-xs" />
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-semibold">{tenant.nombre}</span>
-          <span className="truncate text-xs text-black/40 dark:text-white/40">pide.aelika.com/{slug}</span>
+          <span className="truncate text-xs text-black/40 dark:text-white/40">{ligaTienda(slug)}</span>
         </div>
       </header>
 
@@ -356,7 +375,7 @@ export default function TiendaPage() {
                   onClick={() => setTabActiva(category.id)}
                   className={
                     category.id === categoriaActiva.id
-                      ? "shrink-0 rounded-full bg-black px-3.5 py-1.5 text-sm font-semibold text-white dark:bg-white dark:text-black"
+                      ? "shrink-0 rounded-full bg-marca px-3.5 py-1.5 text-sm font-semibold text-marca-texto"
                       : "shrink-0 rounded-full border border-black/10 bg-black/5 px-3.5 py-1.5 text-sm font-medium text-black/60 dark:border-white/10 dark:bg-white/10 dark:text-white/60"
                   }
                 >
@@ -410,7 +429,7 @@ export default function TiendaPage() {
             setCartOpen(true);
             void actualizarPago();
           }}
-          className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-fit items-center gap-4 rounded-full bg-black px-6 py-3.5 text-sm font-semibold text-white shadow-lg dark:bg-white dark:text-black"
+          className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-fit items-center gap-4 rounded-full bg-marca px-6 py-3.5 text-sm font-semibold text-marca-texto shadow-lg"
         >
           <span>
             {totalItems} artículo{totalItems === 1 ? "" : "s"}
@@ -477,7 +496,7 @@ function ComboRow({ config, catalog, onAdd }: { config: ComboConfig; catalog: Pu
       </div>
       <button
         onClick={onAdd}
-        className="shrink-0 rounded-lg bg-black px-4 py-2 text-sm font-medium text-white transition hover:brightness-95 dark:bg-white dark:text-black"
+        className="shrink-0 rounded-lg bg-marca px-4 py-2 text-sm font-medium text-marca-texto transition hover:brightness-95"
       >
         Agregar promoción
       </button>
@@ -559,7 +578,7 @@ function PromocionCard({ config, catalog, onAdd }: { config: ComboConfig; catalo
       </div>
       <button
         onClick={onAdd}
-        className="w-full shrink-0 rounded-lg bg-black px-3 py-2 text-sm font-medium text-white transition hover:brightness-95 dark:bg-white dark:text-black"
+        className="w-full shrink-0 rounded-lg bg-marca px-3 py-2 text-sm font-medium text-marca-texto transition hover:brightness-95"
       >
         Agregar
       </button>
@@ -583,14 +602,14 @@ function QtyControl({
       <button
         onClick={onAdd}
         aria-label="Agregar"
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white text-lg font-semibold leading-none text-black shadow-md transition hover:bg-black/5"
+        className="flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-marca-mas text-lg font-semibold leading-none text-marca-mas-texto shadow-md transition hover:brightness-95"
       >
         +
       </button>
     );
   }
   return (
-    <div className="flex items-center gap-1.5 rounded-full bg-black px-1.5 py-1 text-white shadow-sm dark:bg-white dark:text-black">
+    <div className="flex items-center gap-1.5 rounded-full bg-marca px-1.5 py-1 text-marca-texto shadow-sm">
       <button
         onClick={onDecrement}
         aria-label="Quitar uno"

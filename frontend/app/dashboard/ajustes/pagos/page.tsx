@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/lib/session-context";
 import { ApiError, fetchTenantSettings, type ModalidadPagoB2b } from "@/lib/api";
 import StripeSection from "../stripe-section";
+import { estadoStripe, type CuentaStripe } from "@/lib/use-conexion-stripe";
 import ModalidadesCobroSection from "../modalidades-cobro-section";
 import { mensajeSinAcceso } from "../acceso";
 import EfectivoSection from "../efectivo-section";
@@ -27,9 +28,8 @@ export default function AjustesPagosPage() {
 function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }) {
   const [modalidades, setModalidades] = useState<ModalidadPagoB2b[]>([]);
   const [stripeContactEmail, setStripeContactEmail] = useState<string | null>(null);
-  const [stripeAccountId, setStripeAccountId] = useState<string | null>(null);
-  const [stripeChargesEnabled, setStripeChargesEnabled] = useState(false);
-  const [stripePayoutsEnabled, setStripePayoutsEnabled] = useState(false);
+  const [cuenta, setCuenta] = useState<CuentaStripe>({ cuenta: false, chargesEnabled: false, payoutsEnabled: false });
+  const [aceptaTarjeta, setAceptaTarjeta] = useState(true);
   const [aceptaEfectivo, setAceptaEfectivo] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -38,9 +38,12 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
     fetchTenantSettings(token)
       .then((settings) => {
         setStripeContactEmail(settings.stripeContactEmail);
-        setStripeAccountId(settings.stripeAccountId);
-        setStripeChargesEnabled(settings.stripeChargesEnabled);
-        setStripePayoutsEnabled(settings.stripePayoutsEnabled);
+        setCuenta({
+          cuenta: Boolean(settings.stripeAccountId),
+          chargesEnabled: settings.stripeChargesEnabled,
+          payoutsEnabled: settings.stripePayoutsEnabled,
+        });
+        setAceptaTarjeta(settings.aceptaTarjeta ?? true);
         setAceptaEfectivo(settings.aceptaEfectivo ?? true);
         setModalidades(settings.modalidadesCobroB2b ?? []);
       })
@@ -60,7 +63,8 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
     return <ModalidadesCobroSection token={token} activas={modalidades} onUpdated={setModalidades} />;
   }
 
-  const tarjetaActiva = Boolean(stripeAccountId) && stripeChargesEnabled;
+  // El mismo criterio que la tienda: Stripe con cobros habilitados y la tarjeta sin apagar.
+  const tarjetaActiva = aceptaTarjeta && estadoStripe(cuenta) === "conectado";
 
   return (
     <div className="flex flex-col gap-4">
@@ -69,14 +73,11 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
       token={token}
       stripeContactEmail={stripeContactEmail}
       onStripeContactEmailUpdated={setStripeContactEmail}
-      stripeAccountId={stripeAccountId}
-      stripeChargesEnabled={stripeChargesEnabled}
-      stripePayoutsEnabled={stripePayoutsEnabled}
-      onUpdated={(fields) => {
-        setStripeAccountId(fields.stripeAccountId);
-        setStripeChargesEnabled(fields.stripeChargesEnabled);
-        setStripePayoutsEnabled(fields.stripePayoutsEnabled);
-      }}
+      cuenta={cuenta}
+      onCuenta={setCuenta}
+      aceptaTarjeta={aceptaTarjeta}
+      aceptaEfectivo={aceptaEfectivo}
+      onAceptaTarjeta={setAceptaTarjeta}
     />
     </div>
   );

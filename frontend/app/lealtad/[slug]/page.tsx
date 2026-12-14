@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { ApiError, altaClienteLealtadPublico, fetchPublicTenant, type LealtadRespuesta, type PublicTenantInfo } from "@/lib/api";
+import { ApiError, CODIGO_TIENDA_NO_DISPONIBLE, altaClienteLealtadPublico, fetchPublicTenant, type LealtadRespuesta, type PublicTenantInfo } from "@/lib/api";
 import { linkTarjeta } from "@/lib/lealtad-pase";
 
 // Página angosta de un solo formulario — mismo molde de resolución de
@@ -19,6 +19,7 @@ export default function LealtadPublicoPage() {
 
   const [tenant, setTenant] = useState<PublicTenantInfo | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [noDisponible, setNoDisponible] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [nombre, setNombre] = useState("");
@@ -34,7 +35,9 @@ export default function LealtadPublicoPage() {
         const tenantData = await fetchPublicTenant(slug);
         setTenant(tenantData);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
+        if (err instanceof ApiError && err.status === 404 && err.code === CODIGO_TIENDA_NO_DISPONIBLE) {
+          setNoDisponible(true);
+        } else if (err instanceof ApiError && err.status === 404) {
           setNotFound(true);
         } else {
           setError(err instanceof ApiError ? err.message : "No se pudo cargar la información del negocio");
@@ -65,6 +68,15 @@ export default function LealtadPublicoPage() {
     } finally {
       setEnviando(false);
     }
+  }
+
+  if (noDisponible) {
+    return (
+      <div className={`${WRAPPER} items-center justify-center text-center`}>
+        <p className="font-semibold">Esta tienda todavía no está disponible</p>
+        <p className="mt-1 text-sm text-black/60">Vuelve a intentarlo más tarde.</p>
+      </div>
+    );
   }
 
   if (notFound) {

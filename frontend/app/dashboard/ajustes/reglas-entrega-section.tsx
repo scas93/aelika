@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError, fetchTenantSettings, updateTenantSettings } from "@/lib/api";
 import Card from "../_components/Card";
 import Button from "../_components/Button";
+import { ANTICIPACIONES, HORIZONTES, horizontesPermitidos } from "@/lib/reglas-venta";
 
 // Reglas de entrega del menudeo (B2C): anticipación mínima por método y cuántos días hacia adelante puede agendar el
 // cliente. 0 = sin regla / solo hoy. La anticipación se guarda en minutos y se captura con una unidad (minutos u horas). El checkout solo ofrece las opciones que las cumplen y el servidor las re-valida.
@@ -29,6 +30,9 @@ export default function ReglasEntregaSection({ token }: { token: string }) {
   const [domicilio, setDomicilio] = useState<CampoTiempo>({ valor: "0", unidad: "min" });
   const [diasPickup, setDiasPickup] = useState("0");
   const [diasDomicilio, setDiasDomicilio] = useState("0");
+  // Recoger en tienda ofrece las opciones del alta; «Otra» / «Otro número» conserva cualquier valor anterior.
+  const [otraAnticipacion, setOtraAnticipacion] = useState(false);
+  const [otroHorizonte, setOtroHorizonte] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -41,6 +45,9 @@ export default function ReglasEntregaSection({ token }: { token: string }) {
         setDomicilio(deMinutos(s.anticipacionDomicilioMinutos ?? 0));
         setDiasPickup(String(s.diasMaxAgendarPickup ?? 0));
         setDiasDomicilio(String(s.diasMaxAgendarDomicilio ?? 0));
+        const min = s.anticipacionPickupMinutos ?? 0;
+        setOtraAnticipacion(min !== 0 && !ANTICIPACIONES.some((a) => a.minutos === min));
+        setOtroHorizonte(!HORIZONTES.includes(s.diasMaxAgendarPickup ?? 0));
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudieron cargar las reglas de entrega"))
       .finally(() => setLoading(false));
@@ -129,6 +136,27 @@ export default function ReglasEntregaSection({ token }: { token: string }) {
     </label>
   );
 
+  const minutosPickup = aMinutos(pickup);
+  const horizontes = horizontesPermitidos(minutosPickup);
+  // Con una anticipación muy larga, un horizonte guardado puede dejar de estar en la lista: se edita como número.
+  const horizonteLibre = otroHorizonte || !horizontes.includes(Number(diasPickup));
+
+  function elegirAnticipacion(valor: string) {
+    setSaved(false);
+    setOtraAnticipacion(valor === "otra");
+    if (valor === "otra") return;
+    const minutos = Number(valor);
+    setPickup(deMinutos(minutos));
+    const permitidos = horizontesPermitidos(minutos);
+    if (!otroHorizonte && !permitidos.includes(Number(diasPickup))) setDiasPickup(String(permitidos[0]));
+  }
+
+  function elegirHorizonte(valor: string) {
+    setSaved(false);
+    setOtroHorizonte(valor === "otro");
+    if (valor !== "otro") setDiasPickup(valor);
+  }
+
   return (
     <Card>
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
@@ -145,8 +173,33 @@ export default function ReglasEntregaSection({ token }: { token: string }) {
           <>
             <div className="flex flex-col gap-3">
               <h3 className="text-sm font-extrabold text-admin-ink">Pickup</h3>
-              {campoTiempo("Anticipación mínima para pickup", pickup, setPickup)}
-              {campoDias("Días disponibles para agendar pickup", "Cuántos días se ofrecen contando desde el primer día disponible (ej. con 48 h de anticipación, desde pasado mañana). 0 = solo ese día.", diasPickup, setDiasPickup, 30)}
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-admin-ink">
+                Anticipación por pedido
+                <select className="admin-input" value={otraAnticipacion ? "otra" : String(minutosPickup)} onChange={(e) => elegirAnticipacion(e.target.value)}>
+                  <option value="0">Sin anticipación</option>
+                  {ANTICIPACIONES.map((a) => (
+                    <option key={a.minutos} value={a.minutos}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                  <option value="otra">Otra</option>
+                </select>
+              </label>
+              {otraAnticipacion && campoTiempo("Anticipación mínima para pickup", pickup, setPickup)}
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-admin-ink">
+                Hasta cuánto en el futuro pueden pedir
+                <select className="admin-input" value={horizonteLibre ? "otro" : diasPickup} onChange={(e) => elegirHorizonte(e.target.value)}>
+                  {horizontes.map((d) => (
+                    <option key={d} value={d}>
+                      {d} días
+                    </option>
+                  ))}
+                  <option value="otro">Otro número</option>
+                </select>
+              </label>
+              <p className="-mt-2 text-xs text-admin-ink-soft">Se cuenta desde el primer día disponible.</p>
+              {horizonteLibre &&
+                campoDias("Días disponibles para agendar pickup", "Cuántos días se ofrecen contando desde el primer día disponible (ej. con 48 h de anticipación, desde pasado mañana). 0 = solo ese día.", diasPickup, setDiasPickup, 30)}
             </div>
             <div className="flex flex-col gap-3 border-t border-black/10 pt-4">
               <h3 className="text-sm font-extrabold text-admin-ink">Envío a domicilio</h3>

@@ -15,11 +15,11 @@ import type { CartItemModifier } from "./checkout-modal";
 // convention as the category tabs in page.tsx (black/white accent, never
 // red — red is reserved for discounts).
 const PILL_ACTIVE =
-  "rounded-full bg-black px-3.5 py-1.5 text-xs font-semibold text-white transition dark:bg-white dark:text-black";
+  "rounded-full bg-marca px-3.5 py-1.5 text-xs font-semibold text-marca-texto transition";
 const PILL_INACTIVE =
   "rounded-full border border-black/10 bg-black/5 px-3.5 py-1.5 text-xs font-medium text-black/60 transition hover:bg-black/10 dark:border-white/10 dark:bg-white/10 dark:text-white/60 dark:hover:bg-white/20";
 const BTN_PRIMARY =
-  "rounded-lg bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black";
+  "rounded-lg bg-marca px-4 py-2.5 text-sm font-semibold text-marca-texto transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40";
 
 export default function ProductModifiersModal({
   product,
@@ -176,7 +176,7 @@ export default function ProductModifiersModal({
         <div className="flex shrink-0 flex-col gap-3 border-t border-black/10 px-6 pb-6 pt-3 dark:border-white/10">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Cantidad</span>
-            <div className="flex items-center gap-2 rounded-full bg-black px-1.5 py-1 text-white dark:bg-white dark:text-black">
+            <div className="flex items-center gap-2 rounded-full bg-marca px-1.5 py-1 text-marca-texto">
               <button
                 type="button"
                 onClick={() => setCantidad((c) => Math.max(1, c - 1))}

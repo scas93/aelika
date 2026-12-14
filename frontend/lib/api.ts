@@ -1,3 +1,4 @@
+import { MSG_LOGO_INVALIDO, type ColorMarca } from "./marca";
 import { avisarSesionInvalida } from "./session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -31,6 +32,8 @@ export interface Session {
     email: string;
     rol: Role;
   };
+  /** Solo viene con un alta a medias (4 = «Tu marca»). */
+  pasoAlta?: number;
 }
 
 // Lista extensible a propósito (no un booleano B2B/B2C) — se espera agregar
@@ -66,7 +69,9 @@ export type GiroNegocio =
   | "HOTEL"
   | "RENTA_VACACIONAL"
   | "MAYORISTA"
-  | "OTRO";
+  | "OTRO"
+  // Menudeo dado de alta por el registro en línea (no se elige en Ajustes).
+  | "RETAIL";
 
 export const GIROS_NEGOCIO: { value: GiroNegocio; label: string }[] = [
   { value: "RESTAURANTE", label: "Restaurante" },
@@ -78,21 +83,41 @@ export const GIROS_NEGOCIO: { value: GiroNegocio; label: string }[] = [
 ];
 
 export interface RegisterPayload {
-  nombreNegocio: string;
-  slug: string;
   nombreDueno: string;
   email: string;
   password: string;
-  tipoStorefront: TipoStorefront;
-  giroNegocio: GiroNegocio;
-  horarioAtencion?: HorarioSemana;
-  ubicacion?: string;
 }
+
+/** Cuenta con correo verificado que todavía no crea su negocio: continúa en `alta.paso`. No es una sesión de panel. */
+export interface SesionAlta {
+  accessToken: string;
+  alta: { paso: number };
+}
+
+export const esSesionAlta = (s: Session | SesionAlta): s is SesionAlta => "alta" in s;
 
 export interface LoginPayload {
   email: string;
   password: string;
 }
+
+export type EstadoTienda = "BORRADOR" | "PUBLICADA";
+export type EstadoCuenta = "EN_PRUEBA" | "ACTIVA" | "PAUSADA";
+
+/**
+ * Plan y estado de cuenta del negocio frente a Aelika (solo lectura: lo gestiona el operador de la plataforma). En borrador
+ * `pruebaTerminaAt` es null: «si publicas hoy, tu prueba termina el …» se calcula con `pruebaDias` (solo si `pruebaActiva`).
+ */
+export interface CuentaNegocio {
+  plan: { nombre: string; precioMensual: string } | null;
+  estado: EstadoCuenta;
+  pruebaTerminaAt: string | null;
+  pruebaActiva: boolean;
+  pruebaDias: number;
+}
+
+/** Código del 404 que devuelve la API pública de una tienda que todavía no se publica. */
+export const CODIGO_TIENDA_NO_DISPONIBLE = "TIENDA_NO_DISPONIBLE";
 
 export interface CurrentUser {
   id: string;
@@ -102,7 +127,17 @@ export interface CurrentUser {
   tenantId: string;
   // modulosDesactivados: módulos opcionales apagados para el negocio ("LEALTAD", "CODIGOS_DESCUENTO"); vacío = todo encendido.
   // ubicacion: dirección pública del negocio (para la comanda); viene de /auth/me, que sí pueden leer los 3 roles.
-  tenant: { nombre: string; tipoStorefront: TipoStorefront; slug: string; modulosDesactivados: string[]; ubicacion: string | null };
+  // estadoTienda / publicadaAt: borrador o publicada y la fecha de la primera publicación (null en negocios anteriores a este campo).
+  tenant: {
+    nombre: string;
+    tipoStorefront: TipoStorefront;
+    slug: string;
+    modulosDesactivados: string[];
+    ubicacion: string | null;
+    estadoTienda: EstadoTienda;
+    publicadaAt: string | null;
+    cuenta: CuentaNegocio;
+  };
 }
 
 export interface Category {
@@ -283,6 +318,8 @@ export interface PublicTenantInfo {
   nombre: string;
   tipoStorefront: TipoStorefront;
   logoUrl: string | null;
+  // null = el negocio nunca configuró su marca. Un backend anterior no lo manda.
+  colorMarca?: ColorMarca | null;
   horarioAtencion: HorarioSemana | null;
   ubicacion: string | null;
   abierto: boolean;
@@ -565,6 +602,9 @@ export interface VentanaRecepcionB2b {
 
 export interface TenantSettings {
   nombre: string;
+  estadoTienda: EstadoTienda;
+  publicadaAt: string | null;
+  cuenta: CuentaNegocio;
   // null para tenants creados antes de este campo — se actualiza
   // manualmente desde Ajustes.
   giroNegocio: GiroNegocio | null;
@@ -585,6 +625,7 @@ export interface TenantSettings {
   diasMaxAgendarDomicilio: number;
   facturacionModo: FacturacionModo;
   // Menudeo: el negocio acepta pago en efectivo. Solo se apaga con cobros con tarjeta activos.
+  aceptaTarjeta?: boolean;
   aceptaEfectivo?: boolean;
   stripeContactEmail: string | null;
   // Read-only — never sent via UpdateTenantSettingsPayload. Managed through
@@ -611,6 +652,8 @@ export interface TenantStripeStatus {
   stripeAccountId?: string;
   chargesEnabled?: boolean;
   payoutsEnabled?: boolean;
+  /** false = este entorno no tiene Stripe configurado. */
+  configurado?: boolean;
 }
 
 export interface UpdateTenantSettingsPayload {
@@ -619,6 +662,7 @@ export interface UpdateTenantSettingsPayload {
   horarioAtencion?: HorarioSemana;
   ubicacion?: string;
   facturacionModo?: FacturacionModo;
+  aceptaTarjeta?: boolean;
   aceptaEfectivo?: boolean;
   anticipacionPickupMinutos?: number;
   anticipacionDomicilioMinutos?: number;
@@ -776,12 +820,14 @@ class ApiError extends Error {
     // demás, que sigue sin código y se distingue solo por `status`/
     // `message` como siempre. Ver lealtad-errors.ts en el backend.
     public code?: string,
+    // Cuerpo completo del error, para los que traen datos (ej. CORREO_NO_VERIFICADO → registroId).
+    public datos?: Record<string, unknown>,
   ) {
     super(message);
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, { sinAvisoSesion = false } = {}): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
@@ -795,9 +841,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     // 401 con sesión enviada = el token ya no vale (usuario desactivado/borrado o token vencido): al login con aviso.
     // Un 401 sin sesión (ej. credenciales incorrectas en /auth/login) se queda como error normal del formulario.
-    if (res.status === 401 && new Headers(init?.headers).has("Authorization")) avisarSesionInvalida();
+    if (res.status === 401 && !sinAvisoSesion && new Headers(init?.headers).has("Authorization")) avisarSesionInvalida();
     const message = body?.message ?? "Ocurrió un error inesperado";
-    throw new ApiError(Array.isArray(message) ? message[0] : message, res.status, body?.code);
+    throw new ApiError(Array.isArray(message) ? message[0] : message, res.status, body?.code, body ?? undefined);
   }
 
   return body as T;
@@ -808,20 +854,48 @@ function authHeaders(token: string) {
 }
 
 export function checkSlugAvailability(slug: string) {
-  return request<{ slug: string; available: boolean }>(
+  return request<{ slug: string; available: boolean; motivo: "INVALIDO" | "RESERVADO" | "EN_USO" | null }>(
     `/auth/slug-availability?slug=${encodeURIComponent(slug)}`,
   );
 }
 
+/** Registro pendiente: la cuenta se crea al verificar el código que llega por correo. */
+export interface RegistroPendiente {
+  registroId: string;
+  email: string;
+  reenviarEnSegundos: number;
+}
+
 export function register(payload: RegisterPayload) {
-  return request<Session>("/auth/register", {
+  return request<RegistroPendiente>("/auth/register", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
+export function verificarCorreo(payload: { registroId: string; codigo: string }) {
+  return request<SesionAlta>("/auth/verificar-correo", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function reenviarCodigoVerificacion(registroId: string) {
+  return request<{ reenviarEnSegundos: number }>("/auth/reenviar-codigo", { method: "POST", body: JSON.stringify({ registroId }) });
+}
+
+/** Paso 3 del alta. Los 401 aquí no son de la sesión del panel. */
+export function fetchAlta(token: string) {
+  return request<{ paso: number; nombreDueno: string; email: string }>("/auth/alta", { headers: authHeaders(token) }, { sinAvisoSesion: true });
+}
+
+export function crearNegocioAlta(token: string, payload: { nombreNegocio: string; slug: string; giroNegocio: GiroNegocio }) {
+  return request<Session>(
+    "/auth/alta/negocio",
+    { method: "POST", headers: authHeaders(token), body: JSON.stringify(payload) },
+    { sinAvisoSesion: true },
+  );
+}
+
 export function login(payload: LoginPayload) {
-  return request<Session>("/auth/login", {
+  return request<Session | SesionAlta>("/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -1006,6 +1080,14 @@ export function assignModifierGroupToProduct(token: string, modifierGroupId: str
 export function unassignModifierGroupFromProduct(token: string, modifierGroupId: string, productId: string) {
   return request<void>(`/modifier-groups/${modifierGroupId}/products/${productId}`, {
     method: "DELETE",
+    headers: authHeaders(token),
+  });
+}
+
+/** POST /tenant/me/publicar (solo Admin): idempotente, sin requisitos previos. */
+export function publicarTienda(token: string) {
+  return request<{ estadoTienda: EstadoTienda; publicadaAt: string | null; estadoCuenta: EstadoCuenta; pruebaTerminaAt: string | null }>("/tenant/me/publicar", {
+    method: "POST",
     headers: authHeaders(token),
   });
 }
@@ -1219,10 +1301,12 @@ export function regenerateBotApiKey(token: string) {
   });
 }
 
-export function createTenantStripeAccount(token: string) {
+/** `destino` decide a qué pantalla regresa Stripe: el paso 6 del alta o Ajustes → Pagos. */
+export function createTenantStripeAccount(token: string, destino: "alta" | "ajustes" = "ajustes") {
   return request<{ url: string }>("/tenant/me/stripe-account", {
     method: "POST",
     headers: authHeaders(token),
+    body: JSON.stringify({ destino }),
   });
 }
 
@@ -2680,4 +2764,92 @@ export function fetchAdopcionClientes(token: string, semana?: string) {
 
 export function fetchAdopcionInterno(token: string) {
   return request<AdopcionInterno>("/adopcion/interno", { headers: authHeaders(token) });
+}
+
+// ---------------------------------------------------------------------------
+// Marca del negocio (logo y color). La ve todo el equipo; solo el Admin la cambia.
+// ---------------------------------------------------------------------------
+
+export interface MarcaNegocio {
+  nombre: string;
+  slug: string;
+  tipoStorefront: TipoStorefront;
+  logoUrl: string | null;
+  colorMarca: ColorMarca | null;
+  pasoAlta: number | null;
+}
+
+export function fetchMarca(token: string) {
+  return request<MarcaNegocio>("/tenant/marca", { headers: authHeaders(token) });
+}
+
+export function actualizarMarca(token: string, payload: { colorMarca: ColorMarca; terminarPasoAlta?: boolean }) {
+  return request<MarcaNegocio>("/tenant/marca", { method: "PATCH", headers: authHeaders(token), body: JSON.stringify(payload) });
+}
+
+export function quitarLogo(token: string) {
+  return request<MarcaNegocio>("/tenant/marca/logo", { method: "DELETE", headers: authHeaders(token) });
+}
+
+// Multipart: sin Content-Type manual (el navegador pone el boundary).
+export async function subirLogo(token: string, file: File): Promise<MarcaNegocio> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_URL}/tenant/marca/logo`, { method: "POST", headers: authHeaders(token), body: form });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401) avisarSesionInvalida();
+    const message = res.status === 413 ? MSG_LOGO_INVALIDO : (body?.message ?? "No se pudo subir la imagen");
+    throw new ApiError(Array.isArray(message) ? message[0] : message, res.status, body?.code);
+  }
+  return body as MarcaNegocio;
+}
+
+// ---------------------------------------------------------------------------
+// Paso 5 del alta: «Cómo vendes» (recoger en tienda). Solo el Admin.
+// ---------------------------------------------------------------------------
+
+export interface ReglasVenta {
+  horarioAtencion: HorarioSemana;
+  anticipacionPickupMinutos: number;
+  diasMaxAgendarPickup: number;
+}
+
+export interface VentaAlta extends Omit<ReglasVenta, "horarioAtencion"> {
+  horarioAtencion: HorarioSemana | null;
+  /** false = todavía no hay nada elegido. */
+  configurado: boolean;
+  /** Paso pendiente del alta; null = ya no está en el alta. */
+  pasoAlta: number | null;
+}
+
+export function fetchVenta(token: string) {
+  return request<VentaAlta>("/tenant/alta/venta", { headers: authHeaders(token) });
+}
+
+export function guardarVenta(token: string, payload: ReglasVenta) {
+  return request<VentaAlta>("/tenant/alta/venta", { method: "PUT", headers: authHeaders(token), body: JSON.stringify(payload) });
+}
+
+// ---------------------------------------------------------------------------
+// Paso 6 del alta: «Cómo cobras». Solo el Admin.
+// ---------------------------------------------------------------------------
+
+export interface CobroAlta {
+  aceptaEfectivo: boolean;
+  aceptaTarjeta: boolean;
+  stripeCuenta: boolean;
+  chargesEnabled: boolean;
+  payoutsEnabled: boolean;
+  stripeDisponible: boolean;
+  /** Paso pendiente del alta; null = ya no está en el alta. */
+  pasoAlta: number | null;
+}
+
+export function fetchCobro(token: string) {
+  return request<CobroAlta>("/tenant/alta/cobro", { headers: authHeaders(token) });
+}
+
+export function guardarCobro(token: string, payload: { aceptaEfectivo: boolean; aceptaTarjeta: boolean }) {
+  return request<CobroAlta>("/tenant/alta/cobro", { method: "PUT", headers: authHeaders(token), body: JSON.stringify(payload) });
 }

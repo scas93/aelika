@@ -26,14 +26,14 @@ docker-compose.yml  Postgres + Redis locales
 - **Archivos:** Cloudflare R2 (compatible S3) vía `common/r2-storage.service.ts` (fotos de producto, logos).
 - **Hosting:** backend en Railway, frontend en Vercel. `main` → producción, `staging` → staging (ver `CLAUDE.md`). `start:prod` corre `prisma migrate deploy` antes de arrancar.
 - **Servicios externos:** Stripe (Connect), Botpress (bot compartido y envíos de WhatsApp por webhook), Meta (plantillas), Telegram, Resend (correo), WalletWallet (pases de lealtad), Apify (Aelika Scan), PostHog (analítica del portal y de la tienda, solo frontend).
-- **Variables de entorno del backend** (nombres, ver `backend/.env.example`): `DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `STOREFRONT_BASE_URL`, `CORS_ORIGINS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET_V2`, `API_BASE_URL`, `REDIS_URL`, `PORTAL_OTP_SECRET`, `PORTAL_CODIGO_EN_LOG`, `PORTAL_TOPE_DIARIO_NEGOCIO`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `WALLETWALLET_API_KEY`, `WALLETWALLET_SHARE_BASE_URL` (opcional), `R2_*`. Otras que lee el código y documentan sus áreas: `SENTRY_DSN` y `SENTRY_ENVIRONMENT` (ver monitoreo.md), `CONFIRMADO_AT_DESDE` (ver diseno-operacion.md), `RAILWAY_PROJECT_NAME`. Frontend: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`.
+- **Variables de entorno del backend** (nombres, ver `backend/.env.example`): `DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `STOREFRONT_BASE_URL`, `CORS_ORIGINS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET_V2`, `API_BASE_URL`, `REDIS_URL`, `PORTAL_OTP_SECRET`, `PORTAL_CODIGO_EN_LOG`, `PORTAL_TOPE_DIARIO_NEGOCIO`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `PLATFORM_ADMIN_KEY` (llave del operador de la plataforma para `/platform/*`; ver plataforma-cuentas.md), `WALLETWALLET_API_KEY`, `WALLETWALLET_SHARE_BASE_URL` (opcional), `R2_*`. Otras que lee el código y documentan sus áreas: `SENTRY_DSN` y `SENTRY_ENVIRONMENT` (ver monitoreo.md), `CONFIRMADO_AT_DESDE` (ver diseno-operacion.md), `RAILWAY_PROJECT_NAME`. Frontend: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`.
 
 ## Módulos del backend (`backend/src/`)
 
 | Módulo | Qué hace | Documento |
 |---|---|---|
 | `auth/` | Registro, login, JWT, `/auth/me`, cambio de contraseña, guards globales | este documento |
-| `tenant/` | Configuración del negocio (`/tenant/me` solo Admin, `/tenant/negocio` Admin y Gerente), llave del bot, Stripe, modalidades | pedidos-b2c.md, stripe-pagos.md |
+| `tenant/` | Configuración del negocio (`/tenant/me` solo Admin, `/tenant/negocio` Admin y Gerente), llave del bot, Stripe, modalidades, marca (`/tenant/marca`), pasos 5 y 6 del alta (`/tenant/alta/venta`, `/tenant/alta/cobro`) | pedidos-b2c.md, stripe-pagos.md |
 | `users/` | Equipo del negocio (Admin y Gerente) | este documento |
 | `categories/`, `products/`, `promotions/`, `modifier-groups/`, `puntos-envio/` | Catálogo y entrega | pedidos-b2c.md |
 | `dias-sin-entrega/` | Festivos de mayoreo y menudeo (lista por negocio; Gerente/Dueño escriben) | diseno-operacion.md |
@@ -65,7 +65,7 @@ docker-compose.yml  Postgres + Redis locales
 - **Guards globales** (`APP_GUARD`): `JwtAuthGuard` + `RolesGuard`. Todo endpoint exige sesión salvo `@Public()`; los de escritura llevan `@Roles(...)`. Roles y permisos: ver `CLAUDE.md`.
 - **Endpoints públicos** (`public/`, `portal/` y los de auth): `@Public()` y nunca usan `TenantPrismaService`; resuelven el tenant por `slug` con `PrismaService` crudo y filtran todo por ese `tenantId`.
 - **Servidor-a-servidor:** `auth/guards/bot-auth.guard.ts` (`BotAuthGuard`): header `X-Api-Key` contra `Tenant.botApiKey`, adjunta `request.tenant`. Se usa en `/internal/bot-config`, `/internal/reservas/amenitiz` y los callbacks de Botpress. El webhook de Telegram tiene su propio guard (`telegram-webhook-secret.guard.ts`).
-- **Guards por tipo de negocio** (`pedidos-b2b/tenant-b2b.guard.ts`): `TenantB2bPanelGuard` (panel B2B: solo `RETAIL_B2B`, 403), `TenantB2bPublicGuard` (público B2B, 404), `TenantB2cPublicGuard` (público B2C: rechaza también `HOTEL`, 404).
+- **Guards por tipo de negocio** (`pedidos-b2b/tenant-b2b.guard.ts`): `TenantB2bPanelGuard` (panel B2B: solo `RETAIL_B2B`, 403), `TenantB2bPublicGuard` (público B2B, 404), `TenantB2cPublicGuard` (público B2C: rechaza también `HOTEL`, 404, y una tienda en `BORRADOR` con 404 `TIENDA_NO_DISPONIBLE`; ver pedidos-b2c.md).
 - **`TenantPrismaService`** (`prisma/tenant-prisma.service.ts`, request-scoped): extensión `tenantScopedQuery` que inyecta `tenantId` en lecturas y en la operación raíz de cada escritura. Todo modelo con `tenantId` debe registrarse ahí. No cubre: FKs recibidas en el body (hay que validar que pertenecen al tenant y devolver 404, no 403) ni escrituras anidadas (crear padre y luego hijos como operaciones raíz separadas — ver `ModifierGroupsService.create`).
 - **Módulos apagables** (`common/modulos.ts`): `Tenant.modulosDesactivados` (arreglo; vacío = todo encendido) con `MODULOS = ['LEALTAD', 'CODIGOS_DESCUENTO']`. `@RequiereModulo('X')` + `ModuloActivoGuard`: con el módulo apagado, 404 en rutas públicas (mismo mensaje que un negocio inexistente) y 403 en rutas del panel. Un pedido con código de descuento se rechaza (400) si `CODIGOS_DESCUENTO` está apagado.
 - **Tipo de negocio:** `Tenant.tipoStorefront` (`RETAIL_B2C` | `RETAIL_B2B` | `HOTEL`) decide qué módulos y pantallas existen; `giroNegocio` es solo segmentación interna.
@@ -82,7 +82,7 @@ Next.js 16.3.1, React 19, Tailwind 4 (tokens en `app/globals.css`), Vitest + Tes
 
 | Ruta | Qué es |
 |---|---|
-| `app/login`, `app/registrar-negocio` (ruta no enlazada: alta manual de negocios) | Autenticación y alta de negocio (acepta `RETAIL_B2C`, `RETAIL_B2B`, `HOTEL`) |
+| `app/login`, `app/registrar-negocio` (ruta no enlazada) | Autenticación y alta por pasos de menudeo B2C (pasos 1–6 de 9; ver cuentas-acceso.md) |
 | `app/dashboard/*` | Panel administrativo: `pedidos`, `pedidos-b2b` (+ `dia`, `historico`), `catalogo`, `clientes`, `pagos`, `adopcion`, `lealtad`, `notificaciones` (`seguimiento`, `recontacto`), `ajustes` (`negocio`, `equipo`, `envios`, `facturacion`, `pagos`, `notificaciones`, `conexion-whatsapp`, `codigos-descuento`, `pedidos-b2b`), `cambiar-password` |
 | `app/tienda/[slug]` | Storefront público B2C (`pide.aelika.com/{slug}` es un detalle de despliegue) |
 | `app/mayoreo/[slug]` | Portal del cliente B2B (+ `portal/modificar`, `portal/pedidos`, `portal/pedidos/[folio]`, `…/modificar`) |
@@ -90,9 +90,9 @@ Next.js 16.3.1, React 19, Tailwind 4 (tokens en `app/globals.css`), Vitest + Tes
 | `app/zz-preview/` | Carpeta de previsualización local sin seguimiento en git; no es una ruta de producto |
 
 - `lib/api.ts`: cliente del panel y tipos compartidos del contrato (`METODO_PAGO_LABEL`, etc.). `lib/portal-api.ts`: cliente del portal. `lib/session*.ts`, `lib/roles.ts` (`ROLE_LABEL`), `lib/thermal-printer.ts`, `lib/horario.ts`, `lib/portal-*-modelo.ts` / `*-formato.ts` (lógica pura del portal), `lib/analitica.ts` (PostHog), `lib/stripe.ts`.
-- `frontend/proxy.ts`: middleware; deja pasar `/api-portal`. `next.config.ts` reenvía `/api-portal/*` a la API (cookie de primera parte para el portal, sin DNS ni CORS).
+- `frontend/proxy.ts`: middleware; deja pasar `/api-portal`; en el host del catálogo marca con `X-Robots-Tag: noindex` las tiendas en borrador. `next.config.ts` reenvía `/api-portal/*` a la API (cookie de primera parte para el portal, sin DNS ni CORS).
 - `app/dashboard/_components/`: componentes compartidos del panel (convenciones en [panel-admin-estilo.md](panel-admin-estilo.md)).
-- `components/`: `cantidad-input.tsx`, `horario-editor.tsx` (reutilizable en registro y Configuración), `analitica-portal.tsx`, `analitica-tienda.tsx`.
+- `components/`: `cantidad-input.tsx`, `horario-editor.tsx` (reutilizable en registro y Configuración), `analitica-portal.tsx`, `analitica-tienda.tsx`, `alta/` (pantallas del alta por pasos).
 - Imágenes de producto: `<img>` planas (no `next/image`); cada negocio trae URLs externas y `next.config.ts` no declara `remotePatterns`.
 
 ### Login con `?next=`

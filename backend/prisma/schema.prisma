@@ -49,6 +49,29 @@ enum TipoStorefront {
   HOTEL
 }
 
+// Color principal de la marca del negocio en su tienda (paleta de Aelika; sin verde ni color libre).
+enum ColorMarca {
+  AZUL
+  VIOLETA
+  ROSA
+  TINTA
+}
+
+// Estado de la tienda pública. Un negocio nuevo de menudeo B2C (alta autoservicio) nace en BORRADOR: su tienda y sus endpoints
+// públicos responden «no disponible» hasta que el Admin publica (POST /tenant/me/publicar). No hay despublicar por ahora.
+enum EstadoTienda {
+  BORRADOR
+  PUBLICADA
+}
+
+// Estado de cuenta del negocio frente a Aelika. En la fase 1 solo se guarda: no hay cobro, aviso ni bloqueo automáticos (la
+// facturación es manual y el operador de la plataforma cambia plan y estado por /platform/*). Los negocios existentes son ACTIVA.
+enum EstadoCuenta {
+  EN_PRUEBA
+  ACTIVA
+  PAUSADA
+}
+
 // Vertical/giro del negocio — dato de segmentación interna de Aelika, no del
 // canal de venta (ver TipoStorefront, concepto independiente). Pensado para
 // que Aelika Scan (Módulo 5, en definición) ajuste pesos/umbrales de
@@ -61,6 +84,7 @@ enum GiroNegocio {
   RENTA_VACACIONAL
   MAYORISTA
   OTRO
+  RETAIL
 }
 
 model Tenant {
@@ -81,7 +105,25 @@ model Tenant {
   // nuevos; nullable en DB para no romper tenants ya existentes (Entredós,
   // Banetto), que se actualizarán manualmente desde Ajustes. Ver GiroNegocio.
   giroNegocio                  GiroNegocio?
+  // @default(PUBLICADA) es solo para los negocios que ya existían y los alta manuales (seeds, scripts): ninguno queda inaccesible.
+  // Solo AuthService.register pone BORRADOR (únicamente en menudeo B2C). Ver EstadoTienda.
+  estadoTienda                 EstadoTienda       @default(PUBLICADA)
+  // Primera vez que se publicó la tienda. null en los negocios anteriores a este campo (fecha desconocida) y en borrador.
+  publicadaAt                  DateTime?
+  // Plan de Aelika asignado (null = sin plan: p. ej. un alta anterior al catálogo o sin plan por defecto configurado). El plan
+  // solo informa (nombre y precio): nada se cobra desde el sistema.
+  planId                       String?
+  // @default(ACTIVA) es para los negocios existentes y las altas manuales (seeds, scripts). Solo AuthService.register crea
+  // menudeo B2C en EN_PRUEBA, con pruebaTerminaAt null hasta que publica (TenantService.publicar inicia la prueba).
+  estadoCuenta                 EstadoCuenta       @default(ACTIVA)
+  // Fin de la prueba gratis. null = sin prueba en curso (activa, pausada, o prueba aún sin iniciar). No dispara ninguna acción.
+  pruebaTerminaAt              DateTime?
   logoUrl                      String?
+  // Color principal de la tienda. null = el negocio nunca configuró su marca: se ve como TINTA y, sin logo, no muestra el
+  // círculo de iniciales (así ningún negocio anterior a este campo cambia de aspecto). Ver common/marca.ts.
+  colorMarca                   ColorMarca?
+  // Paso del alta autoservicio que falta por hacer (4 = «Tu marca»). null = no hay alta a medias.
+  pasoAlta                     Int?
   // { lunes: { abierto, apertura: "HH:mm"|null, cierre: "HH:mm"|null }, ..., domingo: {...} }
   // apertura/cierre are null when abierto is false. See backend/src/common/horario.ts.
   horarioAtencion              Json?
@@ -148,6 +190,9 @@ model Tenant {
   // para negocios existentes). Solo se puede apagar con cobros con tarjeta activos (TenantService.updateMine); si luego Stripe se
   // desactiva NO se reactiva solo: el checkout queda sin método y avisa. Ver PublicService.createOrder.
   aceptaEfectivo               Boolean            @default(true)
+  // Menudeo: si el negocio quiere ofrecer tarjeta. La tienda la ofrece solo si además Stripe tiene los cobros habilitados
+  // (common/metodos-pago.ts). Encendido por default: antes no existía forma de apagarla.
+  aceptaTarjeta                Boolean            @default(true)
   // Stripe Connect connected account for this tenant (platform = Aelika).
   // Null until POST /tenant/me/stripe-account is called — see
   // TenantService.createOrContinueStripeAccount. chargesEnabled/payoutsEnabled
@@ -188,6 +233,7 @@ model Tenant {
   createdAt                    DateTime           @default(now())
   updatedAt                    DateTime           @updatedAt
 
+  plan                      PlanAelika? @relation(fields: [planId], references: [id], onDelete: Restrict)
   users                     User[]
   categories                Category[]
   products                  Product[]
@@ -1866,4 +1912,67 @@ model EntregaConfirmadaEnvio {
 
   @@index([tenantId, createdAt])
   @@map("entrega_confirmada_envios")
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Plataforma (operador de Aelika). Sin tenantId: es información de Aelika, no de un negocio; solo la toca el módulo `plataforma/`
+// con PrismaService crudo (nunca TenantPrismaService).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+// Catálogo de planes de Aelika. Nombre y precio los edita el operador (PATCH /platform/planes/:id), sin desplegar. Siempre hay
+// exactamente un plan porDefecto (índice único parcial en la migración + reglas de PlataformaService); los planes no se borran.
+model PlanAelika {
+  id            String   @id @default(uuid())
+  nombre        String
+  precioMensual Decimal  @db.Decimal(10, 2)
+  activo        Boolean  @default(true)
+  porDefecto    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenants Tenant[]
+
+  @@map("planes_aelika")
+}
+
+// Configuración global de la plataforma: una sola fila (id "global"), creada por la migración y, si falta, por PlataformaService.
+model PlataformaConfig {
+  id           String   @id @default("global")
+  pruebaActiva Boolean  @default(true)
+  pruebaDias   Int      @default(15)
+  updatedAt    DateTime @updatedAt
+
+  @@map("plataforma_config")
+}
+
+// Bitácora de cambios de cuenta: una fila por campo cambiado, con valor anterior y nuevo. `entidad`: NEGOCIO | PLAN | CONFIG.
+// `actor`: PLATAFORMA (el operador, por /platform/*) o SISTEMA (p. ej. inicio de la prueba al publicar). Sin FK a propósito:
+// la bitácora sobrevive a lo que registra.
+model CuentaCambio {
+  id        String   @id @default(uuid())
+  entidad   String
+  entidadId String?
+  negocioId String?
+  campo     String
+  anterior  String?
+  nuevo     String?
+  actor     String
+  createdAt DateTime @default(now())
+
+  @@index([negocioId, createdAt])
+  @@index([entidad, entidadId, createdAt])
+  @@map("cuenta_cambios")
+}
+
+/// Cuenta con correo verificado que aún no crea su negocio (alta por pasos). No es un usuario ni un tenant: no tiene tenantId,
+/// no entra al panel y no aparta slug. Se borra al crear el negocio (el User nace con el mismo id).
+model CuentaSinNegocio {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  nombre       String
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  @@map("cuentas_sin_negocio")
 }

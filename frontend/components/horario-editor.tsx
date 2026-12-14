@@ -1,6 +1,7 @@
 "use client";
 
 import type { DiaSemana, HorarioDia, HorarioSemana } from "@/lib/api";
+import { errorDeDia } from "@/lib/reglas-venta";
 
 const DIAS: { key: DiaSemana; label: string }[] = [
   { key: "lunes", label: "Lunes" },
@@ -68,6 +69,11 @@ export default function HorarioEditor({
                 onChange={(e) => updateDia(key, { cierre: e.target.value })}
                 className="input py-1 text-sm disabled:cursor-not-allowed disabled:opacity-40"
               />
+              {errorDeDia(dia) && (
+                <p role="alert" className="order-last w-full text-xs font-semibold text-red-600">
+                  {errorDeDia(dia)}
+                </p>
+              )}
               {index === 0 && (
                 <button
                   type="button"

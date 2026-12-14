@@ -16,9 +16,9 @@ describe('Ajustes · Información del negocio', () => {
     const dueno_ = dueno();
     for (const api of [ger_, dueno_]) {
       const r = (await api.get('/tenant/negocio').expect(200)).body;
-      expect(Object.keys(r).sort()).toStrictEqual(
-        api === dueno_ ? ['giroNegocio', 'horarioAtencion', 'mensajeBienvenida', 'ubicacion'] : ['horarioAtencion', 'mensajeBienvenida', 'ubicacion'],
-      );
+      // Además de los campos editables, datos de solo lectura: estado de la tienda, primera publicación y plan/cuenta.
+      const comunes = ['cuenta', 'estadoTienda', 'horarioAtencion', 'mensajeBienvenida', 'publicadaAt', 'ubicacion'];
+      expect(Object.keys(r).sort()).toStrictEqual((api === dueno_ ? [...comunes, 'giroNegocio'] : comunes).sort());
     }
     const editado = (await gerente().patch('/tenant/negocio').send({ mensajeBienvenida: 'Hola desde Gerente', ubicacion: 'Calle 9' }).expect(200)).body;
     expect(editado.mensajeBienvenida).toBe('Hola desde Gerente');

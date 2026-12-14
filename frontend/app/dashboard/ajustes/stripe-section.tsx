@@ -1,48 +1,69 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, createTenantStripeAccount, fetchTenantStripeStatus, updateTenantSettings } from "@/lib/api";
+import { ApiError, updateTenantSettings } from "@/lib/api";
+import { estadoStripe, useConexionStripe, type CuentaStripe, type EstadoStripe } from "@/lib/use-conexion-stripe";
 import Card from "../_components/Card";
 import Button from "../_components/Button";
 import Badge from "../_components/Badge";
+import ToggleSwitch from "../_components/ToggleSwitch";
 
 // Basic shape check only ("algo@algo.algo") — the backend (@IsEmail, class-validator)
 // is the real source of truth, this is just to catch obvious typos before a
 // round trip to the server.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const BADGE: Record<EstadoStripe, { texto: string; variante: "neutro" | "advertencia" | "exito" }> = {
+  sin_conectar: { texto: "Sin conectar", variante: "neutro" },
+  pendiente: { texto: "Pendiente", variante: "advertencia" },
+  conectado: { texto: "Conectado", variante: "exito" },
+};
+
 export default function StripeSection({
   token,
   stripeContactEmail,
   onStripeContactEmailUpdated,
-  stripeAccountId,
-  stripeChargesEnabled,
-  stripePayoutsEnabled,
-  onUpdated,
+  cuenta,
+  onCuenta,
+  aceptaTarjeta,
+  aceptaEfectivo,
+  onAceptaTarjeta,
 }: {
   token: string;
   stripeContactEmail: string | null;
   onStripeContactEmailUpdated: (correo: string | null) => void;
-  stripeAccountId: string | null;
-  stripeChargesEnabled: boolean;
-  stripePayoutsEnabled: boolean;
-  onUpdated: (fields: {
-    stripeAccountId: string | null;
-    stripeChargesEnabled: boolean;
-    stripePayoutsEnabled: boolean;
-  }) => void;
+  cuenta: CuentaStripe;
+  onCuenta: (cuenta: CuentaStripe) => void;
+  aceptaTarjeta: boolean;
+  aceptaEfectivo: boolean;
+  onAceptaTarjeta: (valor: boolean) => void;
 }) {
   const [correo, setCorreo] = useState(stripeContactEmail ?? "");
   const [savingCorreo, setSavingCorreo] = useState(false);
   const [correoSaved, setCorreoSaved] = useState(false);
   const [correoError, setCorreoError] = useState<string | null>(null);
+  const [guardandoTarjeta, setGuardandoTarjeta] = useState(false);
+  const [errorTarjeta, setErrorTarjeta] = useState<string | null>(null);
 
-  const [connecting, setConnecting] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const stripe = useConexionStripe(token, "ajustes", cuenta, onCuenta);
+  const actual = stripe.cuenta ?? cuenta;
+  const estado = estadoStripe(actual);
+  const sinDepositos = estado === "conectado" && !actual.payoutsEnabled;
+  // La tarjeta es el único método: no se puede apagar.
+  const tarjetaUnica = aceptaTarjeta && !aceptaEfectivo;
 
-  const conectado = Boolean(stripeAccountId) && stripeChargesEnabled && stripePayoutsEnabled;
-  const verificacionPendiente = Boolean(stripeAccountId) && !conectado;
+  async function alternarTarjeta() {
+    setGuardandoTarjeta(true);
+    setErrorTarjeta(null);
+    try {
+      const settings = await updateTenantSettings(token, { aceptaTarjeta: !aceptaTarjeta });
+      onAceptaTarjeta(settings.aceptaTarjeta ?? !aceptaTarjeta);
+    } catch (err) {
+      setErrorTarjeta(err instanceof ApiError ? err.message : "No se pudo guardar el cambio");
+    } finally {
+      setGuardandoTarjeta(false);
+    }
+  }
 
   async function handleGuardarCorreo(e: React.FormEvent) {
     e.preventDefault();
@@ -67,42 +88,10 @@ export default function StripeSection({
     }
   }
 
-  // Handles both "conectar por primera vez" y "continuar verificación" — el
-  // backend ya sabe distinguir ambos casos (crea cuenta si no existe, o
-  // genera un link nuevo para la que ya existe), así que aquí es el mismo
-  // request y el mismo botón en espíritu, solo cambia la etiqueta.
-  async function handleConectar() {
-    setConnecting(true);
-    setError(null);
-    try {
-      const { url } = await createTenantStripeAccount(token);
-      window.open(url, "_blank");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo iniciar la conexión con Stripe");
-    } finally {
-      setConnecting(false);
-    }
-  }
-
-  async function handleActualizarEstado() {
-    setRefreshing(true);
-    setError(null);
-    try {
-      const status = await fetchTenantStripeStatus(token);
-      if (status.estado === "sin_cuenta") {
-        onUpdated({ stripeAccountId: null, stripeChargesEnabled: false, stripePayoutsEnabled: false });
-      } else {
-        onUpdated({
-          stripeAccountId: status.stripeAccountId ?? null,
-          stripeChargesEnabled: Boolean(status.chargesEnabled),
-          stripePayoutsEnabled: Boolean(status.payoutsEnabled),
-        });
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo consultar el estado de Stripe");
-    } finally {
-      setRefreshing(false);
-    }
+  // Conectar por primera vez y continuar una verificación son la misma petición; al volver, la tarjeta queda encendida.
+  function conectar() {
+    onAceptaTarjeta(true);
+    void stripe.conectar();
   }
 
   return (
@@ -141,34 +130,58 @@ export default function StripeSection({
         </Button>
       </form>
 
-      {conectado && <Badge variant="exito">Conectado</Badge>}
+      <div className="self-start">
+        <Badge variant={BADGE[estado].variante}>{stripe.consultando ? "Consultando" : BADGE[estado].texto}</Badge>
+      </div>
 
-      {verificacionPendiente && (
+      {estado === "pendiente" && (
         <p className="text-sm font-medium text-admin-ink-soft">
-          Verificación pendiente — termina de completar los datos que Stripe te pidió para poder empezar a cobrar.
+          Stripe todavía necesita datos tuyos o los está revisando. Tu tienda mostrará la tarjeta cuando habilite los cobros.
         </p>
       )}
+      {sinDepositos && (
+        <p className="text-sm font-medium text-admin-ink-soft">
+          Ya puedes cobrar, pero Stripe aún no habilita los depósitos a tu banco. Completa tus datos para recibir tu dinero.
+        </p>
+      )}
+
+      {estado === "conectado" && (
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm font-semibold text-admin-ink">
+            {aceptaTarjeta ? "Tu tienda ofrece pago con tarjeta." : "La tarjeta está apagada: tu tienda no la ofrece."}
+          </p>
+          <ToggleSwitch checked={aceptaTarjeta} onChange={() => void alternarTarjeta()} label="Aceptar pago con tarjeta" disabled={guardandoTarjeta || tarjetaUnica} />
+        </div>
+      )}
+      {estado === "conectado" && tarjetaUnica && (
+        <p className="text-sm text-admin-ink-soft">Para apagar la tarjeta primero enciende el pago al recoger o al recibir.</p>
+      )}
+      {errorTarjeta && <p className="text-sm text-red-600">{errorTarjeta}</p>}
 
       {!stripeContactEmail && (
         <p className="text-sm text-admin-ink-soft">Guarda tu correo de contacto para poder conectar con Stripe.</p>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {stripe.noDisponible && <p className="text-sm text-admin-ink-soft">El pago en línea no está disponible por ahora.</p>}
+      {stripe.regreso === "expirado" && estado !== "conectado" && !stripe.fallo && (
+        <p role="alert" className="text-sm text-red-600">El enlace de Stripe venció. No perdiste nada: vuelve a intentarlo.</p>
+      )}
+      {stripe.fallo && (
+        <p role="alert" className="text-sm text-red-600">
+          {stripe.fallo.donde === "abrir" ? "No pudimos abrir Stripe. " : "No pudimos confirmar tu conexión con Stripe. "}
+          {stripe.fallo.mensaje}
+        </p>
+      )}
 
-      {!conectado && (
-        <Button
-          type="button"
-          onClick={handleConectar}
-          disabled={connecting || !stripeContactEmail}
-          className="self-start"
-        >
-          {connecting ? "Redirigiendo..." : verificacionPendiente ? "Continuar verificación" : "Conectar con Stripe"}
+      {(estado !== "conectado" || sinDepositos) && !stripe.noDisponible && (
+        <Button type="button" onClick={conectar} disabled={stripe.abriendo || !stripeContactEmail} className="self-start">
+          {stripe.abriendo ? "Abriendo Stripe..." : estado === "sin_conectar" ? "Conectar con Stripe" : "Continuar en Stripe"}
         </Button>
       )}
 
-      {(conectado || verificacionPendiente) && (
-        <Button type="button" variant="secondary" onClick={handleActualizarEstado} disabled={refreshing} className="self-start">
-          {refreshing ? "Consultando..." : "Actualizar estado"}
+      {estado !== "sin_conectar" && (
+        <Button type="button" variant="secondary" onClick={() => void stripe.consultar()} disabled={stripe.consultando} className="self-start">
+          {stripe.consultando ? "Consultando..." : "Actualizar estado"}
         </Button>
       )}
     </Card>

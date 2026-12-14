@@ -11,9 +11,16 @@ import Stripe from 'stripe';
 @Injectable()
 export class StripeService {
   readonly client: Stripe;
+  /** false = no hay una llave utilizable (típico en local). Conectar Stripe responde con un aviso en vez de fallar. */
+  readonly configurado: boolean;
 
   constructor(private readonly configService: ConfigService) {
-    const secretKey = this.configService.getOrThrow<string>('STRIPE_SECRET_KEY');
-    this.client = new Stripe(secretKey);
+    // En producción la llave sigue siendo obligatoria para arrancar.
+    const secretKey =
+      process.env.NODE_ENV === 'production'
+        ? this.configService.getOrThrow<string>('STRIPE_SECRET_KEY')
+        : (this.configService.get<string>('STRIPE_SECRET_KEY') ?? '');
+    this.configurado = /^(sk|rk)_(test|live)_[A-Za-z0-9_]{8,}$/.test(secretKey);
+    this.client = new Stripe(secretKey || 'sk_sin_configurar');
   }
 }

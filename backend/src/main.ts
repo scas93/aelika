@@ -3,17 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { iniciarMonitoreo } from './monitoreo/monitoreo';
 import { MonitoreoExceptionFilter } from './monitoreo/monitoreo.filter';
-
-const DEFAULT_DEV_ORIGINS = ['http://localhost:3000', 'http://pide.localhost:3000'];
-
-function corsOrigins(): string[] {
-  const raw = process.env.CORS_ORIGINS;
-  if (!raw) return DEFAULT_DEV_ORIGINS;
-  return raw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-}
+import { corsOrigins } from './common/cors';
 
 async function bootstrap() {
   // rawBody: true preserves the unparsed request body as req.rawBody on

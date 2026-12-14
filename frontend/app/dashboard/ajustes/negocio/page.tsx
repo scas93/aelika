@@ -2,6 +2,7 @@
 
 import { useSession } from "@/lib/session-context";
 import NegocioSection from "../negocio-section";
+import MarcaSection from "../marca-section";
 import { mensajeSinAcceso, puedeVerSubmodulo } from "../acceso";
 import VolverAjustesLink from "../volver-link";
 
@@ -14,7 +15,10 @@ export default function AjustesNegocioPage() {
       {!puedeVerSubmodulo(user.rol, "/dashboard/ajustes/negocio") ? (
         <p className="text-sm text-admin-ink-soft">{mensajeSinAcceso(user.rol)}</p>
       ) : (
-        <NegocioSection token={token} puedeEditarGiro={user.rol === "DUENO"} />
+        <>
+          <MarcaSection token={token} puedeEditar={user.rol === "DUENO"} />
+          <NegocioSection token={token} puedeEditarGiro={user.rol === "DUENO"} />
+        </>
       )}
     </div>
   );

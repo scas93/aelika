@@ -31,14 +31,21 @@ const TIMEOUT_MS = 2000;
  * red, timeout, respuesta inesperada) — nunca lanza, el caller decide el
  * fallback.
  */
-async function resolverTipoStorefront(slug: string): Promise<string | null> {
+async function resolverTipoStorefront(slug: string): Promise<{ tipo: string | null; borrador: boolean }> {
   try {
     const res = await fetch(`${API_URL}/public/tenants/${encodeURIComponent(slug)}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) {
-      if (res.status !== 404) console.warn(`proxy: la API respondió ${res.status} al consultar el tipo de storefront`);
-      return null;
+      // Tienda en borrador: 404 con código estable. Se marca para no indexarla; el tipo queda sin determinar (cae a /tienda).
+      if (res.status === 404) {
+        const body: unknown = await res.json().catch(() => null);
+        const borrador =
+          typeof body === "object" && body !== null && (body as { code?: unknown }).code === "TIENDA_NO_DISPONIBLE";
+        return { tipo: null, borrador };
+      }
+      console.warn(`proxy: la API respondió ${res.status} al consultar el tipo de storefront`);
+      return { tipo: null, borrador: false };
     }
     const data: unknown = await res.json();
     if (
@@ -47,14 +54,14 @@ async function resolverTipoStorefront(slug: string): Promise<string | null> {
       "tipoStorefront" in data &&
       typeof (data as { tipoStorefront: unknown }).tipoStorefront === "string"
     ) {
-      return (data as { tipoStorefront: string }).tipoStorefront;
+      return { tipo: (data as { tipoStorefront: string }).tipoStorefront, borrador: false };
     }
-    return null;
+    return { tipo: null, borrador: false };
   } catch (error) {
     console.warn(`proxy: no se pudo consultar el tipo de storefront (${error instanceof Error ? error.name : "error"})`);
     // Red caída, timeout (AbortSignal.timeout lanza), JSON inválido, etc. —
     // todos tratados igual: no se pudo determinar, ver fallback en proxy().
-    return null;
+    return { tipo: null, borrador: false };
   }
 }
 
@@ -70,7 +77,7 @@ export async function proxy(request: NextRequest) {
   // Sin slug (ej. host visitado en "/") no hay nada que consultar — mismo
   // fallback que un tenant no encontrado: /tienda, el comportamiento de
   // siempre antes de este cambio.
-  const tipoStorefront = slug ? await resolverTipoStorefront(slug) : null;
+  const { tipo: tipoStorefront, borrador } = slug ? await resolverTipoStorefront(slug) : { tipo: null, borrador: false };
 
   // Fallback deliberado a /tienda ante cualquier fallo de la consulta
   // (tenant inexistente, red caída, timeout) — no queremos que un error
@@ -80,7 +87,10 @@ export async function proxy(request: NextRequest) {
   const prefijo = tipoStorefront === "RETAIL_B2B" ? "/mayoreo" : "/tienda";
 
   url.pathname = `${prefijo}${url.pathname}`;
-  return NextResponse.rewrite(url);
+  const respuesta = NextResponse.rewrite(url);
+  // Tienda en borrador: que los buscadores no la indexen mientras no se publique (las publicadas no llevan esta cabecera).
+  if (borrador) respuesta.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return respuesta;
 }
 
 // /api-portal/* (rewrite de next.config.ts hacia la API del portal) pasa sin reescribirse y sin consultar el tipo de

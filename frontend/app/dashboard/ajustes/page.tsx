@@ -9,7 +9,7 @@ import { mensajeSinAcceso, puedeVerAjustes, puedeVerSubmodulo } from "./acceso";
 // Una línea por tarjeta — los labels ya vienen de ALL_NAV_ITEMS (mismo
 // título que el <h2> de cada sección), esto solo agrega el subtítulo.
 const DESCRIPCIONES: Record<string, string> = {
-  "/dashboard/ajustes/negocio": "Mensaje de bienvenida, horario y ubicación",
+  "/dashboard/ajustes/negocio": "Logo, color, mensaje de bienvenida, horario y ubicación",
   "/dashboard/ajustes/equipo": "Administra los usuarios que trabajan en tu negocio",
   "/dashboard/ajustes/facturacion": "Define si tus clientes pueden pedir factura",
   "/dashboard/ajustes/pagos": "Conecta Stripe para cobrar con tarjeta",

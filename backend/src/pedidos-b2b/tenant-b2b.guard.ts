@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, NotFound
 import type { Request } from 'express';
 import { TipoStorefront } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertTiendaPublicada } from '../common/tienda-estado';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
 
 /**
@@ -59,10 +60,12 @@ export class TenantB2cPublicGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const slug = context.switchToHttp().getRequest<Request>().params?.slug;
     if (typeof slug !== 'string') return true;
-    const tenant = await this.prisma.tenant.findUnique({ where: { slug }, select: { tipoStorefront: true } });
+    const tenant = await this.prisma.tenant.findUnique({ where: { slug }, select: { tipoStorefront: true, estadoTienda: true } });
     if (tenant?.tipoStorefront === TipoStorefront.RETAIL_B2B || tenant?.tipoStorefront === TipoStorefront.HOTEL) {
       throw new NotFoundException('Negocio no encontrado');
     }
+    // Tienda en borrador: catálogo, puntos de envío, pedidos y estado de pago responden «no disponible» (404 con código).
+    if (tenant) assertTiendaPublicada(tenant);
     return true;
   }
 }

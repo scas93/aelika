@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
@@ -7,15 +8,23 @@ import { JwtService } from '@nestjs/jwt';
 import { MODALIDADES_POR_DEFECTO } from '../common/modalidades-cobro';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
-import { Role } from '../../generated/prisma/enums';
-import { RegisterDto } from './dto/register.dto';
+import { ColorMarca, Role, TipoStorefront } from '../../generated/prisma/enums';
+import { CrearNegocioDto } from './dto/register.dto';
+import { buscarUsuarioPorCorreo, normalizarCorreo } from './correo-usuario';
+import { slugPermitido, SLUGS_RESERVADOS } from './slugs';
+import type { Prisma } from '../../generated/prisma/client';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from '../common/types/jwt-payload.type';
 import { horarioSemanaVacio, normalizarHorarioSemana } from '../common/horario';
 import { generateApiKey } from '../common/api-key';
+import { estadoInicialTienda } from '../common/tienda-estado';
+import { estadoCuentaInicial } from '../plataforma/cuenta';
+import { pasoAltaPendiente } from '../common/alta-pasos';
 
-const SALT_ROUNDS = 10;
-const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const SALT_ROUNDS = 10;
+export type DatosNegocio = Omit<CrearNegocioDto, 'password'>;
+// Para que un correo inexistente tarde lo mismo que una contraseña equivocada.
+const HASH_SENUELO = bcrypt.hashSync('sin-usuario', SALT_ROUNDS);
 
 @Injectable()
 export class AuthService {
@@ -24,38 +33,65 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async isSlugAvailable(slug: string): Promise<boolean> {
-    if (!SLUG_PATTERN.test(slug) || slug.length < 3) {
-      return false;
-    }
-    const existing = await this.prisma.tenant.findUnique({ where: { slug } });
-    return !existing;
+  /** Para la disponibilidad en vivo: null si se puede usar; si no, por qué. */
+  async revisarSlug(slug: string): Promise<'INVALIDO' | 'RESERVADO' | 'EN_USO' | null> {
+    if (SLUGS_RESERVADOS.has(slug)) return 'RESERVADO';
+    if (!slugPermitido(slug)) return 'INVALIDO';
+    return (await this.prisma.tenant.findUnique({ where: { slug } })) ? 'EN_USO' : null;
   }
 
-  async register(dto: RegisterDto) {
-    const [slugTaken, emailTaken] = await Promise.all([
-      this.prisma.tenant.findUnique({ where: { slug: dto.slug } }),
-      this.prisma.user.findUnique({ where: { email: dto.email } }),
-    ]);
-
-    if (slugTaken) {
+  /** El slug es público (es la dirección de la tienda): sí se puede decir que está ocupado. */
+  async assertSlugDisponible(slug: string): Promise<void> {
+    if (!slugPermitido(slug)) {
+      throw new BadRequestException('Esa dirección no está disponible. Elige otra.');
+    }
+    if (await this.prisma.tenant.findUnique({ where: { slug } })) {
       throw new ConflictException('Ese slug ya está en uso');
     }
-    if (emailTaken) {
+  }
+
+  /** Alta por el operador de la plataforma (cualquier tipo): sin verificación de correo. */
+  async crearNegocioDirecto({ password, ...datos }: CrearNegocioDto) {
+    await this.assertSlugDisponible(datos.slug);
+    const email = normalizarCorreo(datos.email);
+    if (await buscarUsuarioPorCorreo(this.prisma, email)) {
       throw new ConflictException('Ese correo ya está registrado');
     }
+    const { user } = await this.crearCuenta({ ...datos, email }, await bcrypt.hash(password, SALT_ROUNDS));
+    return { id: user.tenantId, slug: datos.slug, adminEmail: email };
+  }
 
-    const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
+  /** Crea el negocio y su Admin. Quien llama ya validó slug y correo. */
+  async crearCuenta(
+    dto: DatosNegocio,
+    passwordHash: string,
+    {
+      db = this.prisma,
+      userId,
+      pasoAlta,
+    }: { db?: PrismaService | Prisma.TransactionClient; userId?: string; pasoAlta?: number } = {},
+  ) {
+    // Plan por defecto del catálogo (placeholder editable por el operador). Sin plan por defecto el alta no falla: queda sin plan.
+    const planPorDefecto = await db.planAelika.findFirst({ where: { porDefecto: true, activo: true }, select: { id: true } });
+
     const horarioAtencion = dto.horarioAtencion
       ? normalizarHorarioSemana(dto.horarioAtencion)
       : horarioSemanaVacio();
 
-    const tenant = await this.prisma.tenant.create({
+    const tenant = await db.tenant.create({
       data: {
         slug: dto.slug,
         nombre: dto.nombreNegocio,
         tipoStorefront: dto.tipoStorefront,
         giroNegocio: dto.giroNegocio,
+        // Solo menudeo B2C nace en borrador (la tienda no es pública hasta que el Admin publica); B2B y hotel, publicados.
+        estadoTienda: estadoInicialTienda(dto.tipoStorefront),
+        // Menudeo B2C nace «en prueba» SIN fecha (la prueba arranca al publicar); B2B y hotel, activos y sin prueba.
+        estadoCuenta: estadoCuentaInicial(dto.tipoStorefront),
+        planId: planPorDefecto?.id,
+        // Un menudeo nuevo nace con la marca configurada (Tinta): sin logo muestra sus iniciales.
+        colorMarca: dto.tipoStorefront === TipoStorefront.RETAIL_B2C ? ColorMarca.TINTA : undefined,
+        pasoAlta,
         horarioAtencion: horarioAtencion as any,
         ubicacion: dto.ubicacion,
         botApiKey: generateApiKey(),
@@ -63,6 +99,7 @@ export class AuthService {
         modalidadesCobroB2b: [...MODALIDADES_POR_DEFECTO],
         users: {
           create: {
+            id: userId,
             nombre: dto.nombreDueno,
             email: dto.email,
             passwordHash,
@@ -74,14 +111,13 @@ export class AuthService {
     });
 
     const user = tenant.users[0];
-    return this.buildSession(user.id, tenant.id, user.email, user.rol);
+    return this.buildSession(user.id, tenant.id, user.email, user.rol, pasoAlta);
   }
 
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
+    const user = await buscarUsuarioPorCorreo(this.prisma, dto.email);
     if (!user) {
+      await bcrypt.compare(dto.password, HASH_SENUELO);
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
@@ -97,7 +133,14 @@ export class AuthService {
       throw new UnauthorizedException('Este usuario está desactivado');
     }
 
-    return this.buildSession(user.id, user.tenantId, user.email, user.rol);
+    return this.buildSession(user.id, user.tenantId, user.email, user.rol, await this.pasoPendiente(user));
+  }
+
+  /** Paso del alta que el Admin dejó a medias (para que el login lo regrese ahí); undefined si no hay. */
+  async pasoPendiente(user: { tenantId: string; rol: Role }) {
+    if (user.rol !== Role.DUENO) return undefined;
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { pasoAlta: true } });
+    return pasoAltaPendiente(tenant?.pasoAlta);
   }
 
   async changePassword(
@@ -124,16 +167,19 @@ export class AuthService {
     });
   }
 
-  private buildSession(
+  buildSession(
     userId: string,
     tenantId: string,
     email: string,
     rol: Role,
+    pasoAlta?: number,
   ) {
     const payload: JwtPayload = { sub: userId, tenantId, email, rol };
     return {
       accessToken: this.jwtService.sign(payload),
       user: { id: userId, tenantId, email, rol },
+      // Solo aparece con un alta a medias: las sesiones de siempre no cambian.
+      ...(pasoAlta ? { pasoAlta } : {}),
     };
   }
 }

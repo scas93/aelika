@@ -2,10 +2,14 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from '../stripe/stripe.service';
+import { corsOrigins } from '../common/cors';
+import { MSG_SIN_METODO_ACTIVO, tarjetaDisponible } from '../common/metodos-pago';
 import { normalizarHorarioSemana } from '../common/horario';
 import { generateApiKey } from '../common/api-key';
 import { normalizarNumeroAtencion } from '../common/telefono';
@@ -20,7 +24,9 @@ import {
   validarModalidadesActivas,
 } from '../common/modalidades-cobro';
 import { MSG_APAGAR_EFECTIVO_SIN_TARJETA } from '../common/pago-efectivo';
-import { ClienteCanal, Role } from '../../generated/prisma/enums';
+import { ClienteCanal, EstadoTienda, Role } from '../../generated/prisma/enums';
+import { iniciarCuentaAlPublicar, leerConfigPlataforma, presentarCuenta, SELECT_CUENTA, type CuentaTenant } from '../plataforma/cuenta';
+import { reportarAviso } from '../monitoreo/monitoreo';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { UpdateNegocioDto } from './dto/update-negocio.dto';
 import type {
@@ -45,6 +51,7 @@ const SETTINGS_SELECT = {
   diasMaxAgendarDomicilio: true,
   facturacionModo: true,
   aceptaEfectivo: true,
+  aceptaTarjeta: true,
   stripeContactEmail: true,
   // Read-only here — never accepted by UpdateTenantDto. stripeAccountId is
   // set by createOrContinueStripeAccount; charges/payoutsEnabled are only
@@ -64,6 +71,9 @@ const SETTINGS_SELECT = {
   portalHorasModificar: true,
   portalHorizonteSemanas: true,
   numeroAtencion: true,
+  estadoTienda: true,
+  publicadaAt: true,
+  ...SELECT_CUENTA,
 } as const;
 
 // Subconjunto que ve y edita el Gerente (Ajustes → Información del negocio): nada de llaves, Stripe, facturación, mayoreo ni giro.
@@ -71,12 +81,17 @@ const NEGOCIO_SELECT = {
   mensajeBienvenida: true,
   horarioAtencion: true,
   ubicacion: true,
+  estadoTienda: true,
+  publicadaAt: true,
+  ...SELECT_CUENTA,
 } as const;
 
 const API_BASE_URL_DEFAULT = 'http://localhost:3001';
 
 @Injectable()
 export class TenantService {
+  private readonly logger = new Logger(TenantService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripeService: StripeService,
@@ -120,12 +135,14 @@ export class TenantService {
     return this.presentNegocio(tenant, rol);
   }
 
-  private presentNegocio(
-    tenant: {
+  private async presentNegocio(
+    tenant: CuentaTenant & {
       giroNegocio?: GiroNegocio | null;
       mensajeBienvenida: string | null;
       horarioAtencion: unknown;
       ubicacion: string | null;
+      estadoTienda: EstadoTienda;
+      publicadaAt: Date | null;
     },
     rol: Role,
   ) {
@@ -136,7 +153,32 @@ export class TenantService {
       mensajeBienvenida: resolverMensajeBienvenida(tenant.mensajeBienvenida),
       horarioAtencion: tenant.horarioAtencion,
       ubicacion: tenant.ubicacion,
+      estadoTienda: tenant.estadoTienda,
+      publicadaAt: tenant.publicadaAt,
+      cuenta: presentarCuenta(tenant, await leerConfigPlataforma(this.prisma)),
     };
+  }
+
+  /**
+   * POST /tenant/me/publicar (solo Admin). Idempotente y sin requisitos (puede publicarse vacía): la transición es un
+   * updateMany condicionado a BORRADOR, así que una tienda ya publicada no cambia (ni `publicadaAt`) ni siquiera con dos
+   * peticiones simultáneas. Solo la petición que de verdad publica (count = 1) arranca la prueba gratis del negocio
+   * (iniciarCuentaAlPublicar): publicar de nuevo nunca la reinicia ni la extiende. No existe la acción contraria por ahora.
+   */
+  async publicar(tenantId: string) {
+    const { sinPlanPorDefecto } = await this.prisma.$transaction(async (tx) => {
+      const ahora = new Date();
+      const r = await tx.tenant.updateMany({
+        where: { id: tenantId, estadoTienda: EstadoTienda.BORRADOR },
+        data: { estadoTienda: EstadoTienda.PUBLICADA, publicadaAt: ahora },
+      });
+      return r.count === 1 ? iniciarCuentaAlPublicar(tx, tenantId, ahora) : { sinPlanPorDefecto: false };
+    });
+    if (sinPlanPorDefecto) reportarAviso('publicó una tienda sin plan por defecto configurado', { negocio: tenantId });
+    return this.prisma.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { estadoTienda: true, publicadaAt: true, estadoCuenta: true, pruebaTerminaAt: true },
+    });
   }
 
   async updateMine(tenantId: string, dto: UpdateTenantDto) {
@@ -153,8 +195,8 @@ export class TenantService {
             dto.modalidadesCobroB2b,
           )
         : undefined;
-    if (dto.aceptaEfectivo === false) {
-      await this.validarApagarEfectivo(tenantId);
+    if (dto.aceptaEfectivo === false || dto.aceptaTarjeta === false) {
+      await this.validarMetodosDePago(tenantId, dto);
     }
     const tenant = await this.prisma.tenant.update({
       where: { id: tenantId },
@@ -172,6 +214,7 @@ export class TenantService {
         giroNegocio: dto.giroNegocio,
         facturacionModo: dto.facturacionModo,
         aceptaEfectivo: dto.aceptaEfectivo,
+        aceptaTarjeta: dto.aceptaTarjeta,
         stripeContactEmail: dto.stripeContactEmail,
         modalidadesCobroB2b,
         pedidoB2bMinimoPiezas: dto.pedidoB2bMinimoPiezas,
@@ -201,20 +244,29 @@ export class TenantService {
   }
 
   /**
-   * Apagar el efectivo solo con cobros con tarjeta activos (cuenta de Stripe con card_payments activo): si no, el checkout
-   * quedaría sin ningún método. Solo menudeo. Encenderlo siempre se permite.
+   * Siempre queda al menos un método: apagar efectivo exige tarjeta disponible (Stripe con cobros y sin apagar), y apagar
+   * la tarjeta exige efectivo encendido. Solo menudeo.
    */
-  private async validarApagarEfectivo(tenantId: string) {
+  private async validarMetodosDePago(tenantId: string, dto: UpdateTenantDto) {
     const t = await this.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
-      select: { tipoStorefront: true, stripeAccountId: true, stripeChargesEnabled: true },
+      select: {
+        tipoStorefront: true,
+        aceptaEfectivo: true,
+        aceptaTarjeta: true,
+        stripeAccountId: true,
+        stripeChargesEnabled: true,
+      },
     });
     if (t.tipoStorefront !== 'RETAIL_B2C') {
-      throw new BadRequestException('El pago en efectivo solo se configura en negocios de menudeo');
+      throw new BadRequestException('Los métodos de pago solo se configuran en negocios de menudeo');
     }
-    if (!(t.stripeAccountId && t.stripeChargesEnabled)) {
-      throw new ConflictException(MSG_APAGAR_EFECTIVO_SIN_TARJETA);
-    }
+    const efectivo = dto.aceptaEfectivo ?? t.aceptaEfectivo;
+    const tarjeta = tarjetaDisponible({ ...t, aceptaTarjeta: dto.aceptaTarjeta ?? t.aceptaTarjeta });
+    if (efectivo || tarjeta) return;
+    throw new ConflictException(
+      dto.aceptaEfectivo === false ? MSG_APAGAR_EFECTIVO_SIN_TARJETA : MSG_SIN_METODO_ACTIVO,
+    );
   }
 
   /**
@@ -271,7 +323,11 @@ export class TenantService {
    * enabled yet, this generates a fresh account link for that *same* account
    * instead of erroring — no separate "resume onboarding" endpoint needed.
    */
-  async createOrContinueStripeAccount(tenantId: string) {
+  async createOrContinueStripeAccount(
+    tenantId: string,
+    opciones: { destino?: 'alta' | 'ajustes'; origen?: string; correoRespaldo?: string } = {},
+  ) {
+    this.exigirStripe();
     const tenant = await this.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
     });
@@ -287,6 +343,9 @@ export class TenantService {
     }
 
     let accountId = tenant.stripeAccountId;
+    // En el alta no se pide el correo de Stripe: se usa el del Admin (se puede cambiar en Ajustes → Pagos).
+    const correo =
+      tenant.stripeContactEmail ?? (opciones.destino === 'alta' ? opciones.correoRespaldo : undefined);
 
     if (!accountId) {
       // configuration.recipient requires a contact email on the account —
@@ -294,7 +353,7 @@ export class TenantService {
       // default/backfill exists on purpose, so this 400 is what forces
       // stripeContactEmail to be filled in (via PATCH /tenant/me) before
       // onboarding can start.
-      if (!tenant.stripeContactEmail) {
+      if (!correo) {
         throw new BadRequestException(
           'Configura primero el correo de contacto para Stripe, requerido para crear la cuenta',
         );
@@ -305,9 +364,9 @@ export class TenantService {
       // (stripe_balance.stripe_transfers — receiving that money into the
       // account's own Stripe balance, a prerequisite for payouts). See
       // CLAUDE.md for why stripe_balance lives under recipient, not merchant.
-      const account = await this.stripeService.client.v2.core.accounts.create({
+      const account = await this.conStripe(() => this.stripeService.client.v2.core.accounts.create({
         dashboard: 'express',
-        contact_email: tenant.stripeContactEmail,
+        contact_email: correo,
         identity: { country: 'mx' },
         // v2's equivalent of v1's controller.fees.payer/controller.losses.payments
         // ("application" = the platform pays Stripe's fees / absorbs losses,
@@ -330,29 +389,40 @@ export class TenantService {
             },
           },
         },
-      });
+      }));
 
       await this.prisma.tenant.update({
         where: { id: tenant.id },
-        data: { stripeAccountId: account.id },
+        data: { stripeAccountId: account.id, stripeContactEmail: correo },
       });
       accountId = account.id;
     }
 
     const apiBaseUrl =
       this.configService.get<string>('API_BASE_URL') ?? API_BASE_URL_DEFAULT;
-    const accountLink =
-      await this.stripeService.client.v2.core.accountLinks.create({
-        account: accountId,
+    // Stripe regresa al panel desde el que se pidió (solo orígenes de CORS_ORIGINS y rutas fijas: la URL no lleva datos
+    // del negocio, que siempre sale de la sesión). Sin origen reconocido quedan las páginas simples de la API.
+    const panel = opciones.origen && corsOrigins().includes(opciones.origen) ? opciones.origen : null;
+    const pantalla = panel
+      ? `${panel}${opciones.destino === 'alta' ? '/registrar-negocio' : '/dashboard/ajustes/pagos'}`
+      : null;
+    const cuenta = accountId;
+    const accountLink = await this.conStripe(() =>
+      this.stripeService.client.v2.core.accountLinks.create({
+        account: cuenta,
         use_case: {
           type: 'account_onboarding',
           account_onboarding: {
             configurations: ['merchant', 'recipient'],
-            return_url: `${apiBaseUrl}/internal/stripe/onboarding-complete`,
-            refresh_url: `${apiBaseUrl}/internal/stripe/onboarding-refresh`,
+            return_url: pantalla ? `${pantalla}?stripe=volvio` : `${apiBaseUrl}/internal/stripe/onboarding-complete`,
+            refresh_url: pantalla ? `${pantalla}?stripe=expirado` : `${apiBaseUrl}/internal/stripe/onboarding-refresh`,
           },
         },
-      });
+      }),
+    );
+
+    // Conectar es pedir la tarjeta: si estaba apagada, se enciende (la tienda la ofrece cuando Stripe habilite cobros).
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { aceptaTarjeta: true } });
 
     return { url: accountLink.url };
   }
@@ -369,14 +439,15 @@ export class TenantService {
       select: { id: true, stripeAccountId: true },
     });
     if (!tenant.stripeAccountId) {
-      return { estado: 'sin_cuenta' as const };
+      return { estado: 'sin_cuenta' as const, configurado: this.stripeService.configurado !== false };
     }
 
-    const account = await this.stripeService.client.v2.core.accounts.retrieve(
-      tenant.stripeAccountId,
-      {
+    this.exigirStripe();
+    const cuenta = tenant.stripeAccountId;
+    const account = await this.conStripe(() =>
+      this.stripeService.client.v2.core.accounts.retrieve(cuenta, {
         include: ['configuration.merchant', 'configuration.recipient'],
-      },
+      }),
     );
 
     const chargesEnabled =
@@ -399,10 +470,37 @@ export class TenantService {
       stripeAccountId: tenant.stripeAccountId,
       chargesEnabled,
       payoutsEnabled,
+      configurado: true,
     };
   }
 
-  private present(tenant: {
+  private exigirStripe() {
+    if (this.stripeService.configurado === false) {
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        code: 'STRIPE_NO_CONFIGURADO',
+        message: 'El pago en línea no está disponible por ahora.',
+      });
+    }
+  }
+
+  /** Un fallo de Stripe se registra y llega como un aviso entendible, no como error interno. */
+  private async conStripe<T>(llamada: () => Promise<T>): Promise<T> {
+    try {
+      return await llamada();
+    } catch (err) {
+      this.logger.error(`Stripe: ${err instanceof Error ? err.message : String(err)}`);
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        error: 'Service Unavailable',
+        code: 'STRIPE_NO_DISPONIBLE',
+        message: 'No pudimos comunicarnos con Stripe. Intenta de nuevo en un momento.',
+      });
+    }
+  }
+
+  private async present(tenant: CuentaTenant & {
     nombre: string;
     giroNegocio: GiroNegocio | null;
     mensajeBienvenida: string | null;
@@ -418,6 +516,7 @@ export class TenantService {
     diasMaxAgendarDomicilio: number;
     facturacionModo: FacturacionModo;
     aceptaEfectivo: boolean;
+    aceptaTarjeta: boolean;
     stripeContactEmail: string | null;
     stripeAccountId: string | null;
     stripeChargesEnabled: boolean;
@@ -433,6 +532,8 @@ export class TenantService {
     portalHorasModificar: number;
     portalHorizonteSemanas: number;
     numeroAtencion: string | null;
+    estadoTienda: EstadoTienda;
+    publicadaAt: Date | null;
   }) {
     return {
       nombre: tenant.nombre,
@@ -451,6 +552,7 @@ export class TenantService {
       diasMaxAgendarDomicilio: tenant.diasMaxAgendarDomicilio,
       facturacionModo: tenant.facturacionModo,
       aceptaEfectivo: tenant.aceptaEfectivo,
+      aceptaTarjeta: tenant.aceptaTarjeta,
       stripeAccountId: tenant.stripeAccountId,
       stripeChargesEnabled: tenant.stripeChargesEnabled,
       stripePayoutsEnabled: tenant.stripePayoutsEnabled,
@@ -462,6 +564,9 @@ export class TenantService {
       portalHorasModificar: tenant.portalHorasModificar,
       portalHorizonteSemanas: tenant.portalHorizonteSemanas,
       numeroAtencion: tenant.numeroAtencion,
+      estadoTienda: tenant.estadoTienda,
+      publicadaAt: tenant.publicadaAt,
+      cuenta: presentarCuenta(tenant, await leerConfigPlataforma(this.prisma)),
     };
   }
 }

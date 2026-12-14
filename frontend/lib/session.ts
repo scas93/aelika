@@ -48,3 +48,29 @@ export function consumirAvisoLogin(): string | null {
     return null;
   }
 }
+
+// Alta a medias: token propio del alta (no es sesión de panel) y el registro que espera su código.
+const ALTA_KEY = "aelika_alta";
+const PENDIENTE_KEY = "aelika_alta_pendiente";
+
+export const saveAlta = (accessToken: string) => localStorage.setItem(ALTA_KEY, accessToken);
+export const loadAlta = () => localStorage.getItem(ALTA_KEY);
+export const clearAlta = () => localStorage.removeItem(ALTA_KEY);
+
+export interface RegistroPorVerificar {
+  registroId: string;
+  email: string;
+}
+
+export function savePendiente(p: RegistroPorVerificar | null) {
+  if (p) sessionStorage.setItem(PENDIENTE_KEY, JSON.stringify({ registroId: p.registroId, email: p.email }));
+  else sessionStorage.removeItem(PENDIENTE_KEY);
+}
+
+export function loadPendiente(): RegistroPorVerificar | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(PENDIENTE_KEY) ?? "null") as RegistroPorVerificar | null;
+  } catch {
+    return null;
+  }
+}

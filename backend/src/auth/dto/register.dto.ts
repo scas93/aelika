@@ -8,22 +8,24 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { HorarioSemanaDto } from '../../common/dto/horario-semana.dto';
 import { TipoStorefront, GiroNegocio } from '../../../generated/prisma/enums';
+import { SLUG_MAX, SLUG_MIN, SLUG_PATTERN } from '../slugs';
 
-export class RegisterDto {
+/** Datos para crear un negocio de cualquier tipo: lo usa el operador de la plataforma. */
+export class CrearNegocioDto {
   @IsString()
   @MinLength(2)
   @MaxLength(120)
   nombreNegocio: string;
 
   @IsString()
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+  @Matches(SLUG_PATTERN, {
     message: 'El slug solo puede contener minúsculas, números y guiones',
   })
-  @MinLength(3)
-  @MaxLength(60)
+  @MinLength(SLUG_MIN)
+  @MaxLength(SLUG_MAX)
   slug: string;
 
   @IsString()
@@ -44,6 +46,7 @@ export class RegisterDto {
   @IsEnum(GiroNegocio)
   giroNegocio: GiroNegocio;
 
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsEmail()
   email: string;
 
@@ -61,4 +64,21 @@ export class RegisterDto {
   @IsString()
   @MaxLength(500)
   ubicacion?: string;
+}
+
+/** Paso 1 del alta pública: solo la cuenta. El negocio se pide en el paso 3 (alta-negocio.dto.ts). */
+export class RegisterDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  nombreDueno: string;
+
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  password: string;
 }

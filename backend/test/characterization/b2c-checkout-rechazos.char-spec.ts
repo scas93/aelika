@@ -31,12 +31,12 @@ describe('B2C · checkout, rechazos', () => {
     expectError(res, 404, 'Negocio no encontrado');
   });
 
-  it('negocio cerrado en este momento: 409', async () => {
+  it('negocio cerrado en este momento: «lo antes posible» da 409', async () => {
     await s.h.prisma.tenant.update({
       where: { id: s.base.tenant.id },
       data: { horarioAtencion: horarioAbierto('23:00', '23:30') as any }, // ahora son las 10:00
     });
-    await rechaza(bodyCheckout(s.base), 409, 'El negocio está cerrado en este momento');
+    await rechaza(bodyCheckout(s.base), 409, 'El negocio está cerrado en este momento: elige día y hora');
   });
 
   describe('hora de recogida', () => {

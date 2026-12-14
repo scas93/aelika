@@ -9,12 +9,15 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 | Módulo | Estado | Documento |
 |---|---|---|
 | Menudeo B2C: catálogo, promociones, modificadores, storefront `/tienda`, checkout, pedidos, Kanban, histórico | Operativo | docs/pedidos-b2c.md |
+| Marca del negocio: logo y color de la tienda (paso 4 del alta y Ajustes → Negocio) | Operativo | docs/pedidos-b2c.md |
 | Pagos con tarjeta (Stripe Connect), reembolsos, panel Pagos | Operativo | docs/stripe-pagos.md |
 | Mayoreo B2B: pedidos con entregas, clientes, Entregas del día, Excel, Adopción | Operativo | docs/diseno-operacion.md |
 | Portal del cliente B2B `/mayoreo` (acceso por WhatsApp, crear/ver/modificar pedido) | Operativo | docs/diseno-operacion.md |
 | Hotel: reservas desde Amenitiz y reglas automáticas | Operativo | docs/hoteles-reservas.md |
 | Notificaciones: canales, motor de reglas, avisos internos, bot-config, resumen semanal por correo (mayoreo: al negocio y a cada cliente B2B) | Operativo | docs/notificaciones.md |
 | Lealtad (tarjeta de sellos + pase de wallet) | Operativo | docs/lealtad.md |
+| Alta autoservicio por pasos (solo menudeo B2C; construidos 1–6 de 9): verificación de correo, sin enumeración de cuentas y límites de intentos | Operativo | docs/cuentas-acceso.md |
+| Plataforma: plan, estado de cuenta y prueba gratis de cada negocio (solo se guardan, sin cobro ni pausa automáticos; el operador los gestiona por `/platform/*`) | Operativo (fase 1) | docs/plataforma-cuentas.md |
 | Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Operativo | docs/monitoreo.md |
 | Aelika Scan Lite | Existe; producto sin definir | docs/architecture.md |
 | **No construido:** configurador de bot y OAuth de canales (Meta), resolución de tenant por canal (`CHANNEL_CONNECTION`), cobro de la suscripción a los negocios, impresión automática en red, Dashboard "mejorado" | — | docs/historial.md, docs/aelika-roadmap-maestro.md |
@@ -26,13 +29,13 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 
 - **Backend:** Node 24+, TypeScript, NestJS 11, Prisma 7 (PostgreSQL, driver `@prisma/adapter-pg`, cliente en `backend/generated/prisma`), BullMQ + Redis (cola de notificaciones, códigos y límites del portal, token de Telegram), ExcelJS (exportes `.xlsx`), `ioredis`.
 - **Frontend:** Next.js 16 (App Router), React 19, Tailwind 4, Vitest + Testing Library, PostHog (portal de mayoreo y tienda de menudeo), Stripe Elements.
-- **Servicios:** Stripe (Connect, Accounts API v2), Botpress + Meta (WhatsApp por webhook), Telegram, Resend (correo), WalletWallet (pases de lealtad), Cloudflare R2 (fotos), Apify (Aelika Scan).
+- **Servicios:** Stripe (Connect, Accounts API v2), Botpress + Meta (WhatsApp por webhook), Telegram, Resend (correo), WalletWallet (pases de lealtad), Cloudflare R2 (fotos y logos), Apify (Aelika Scan).
 - **Hosting:** backend + Postgres + Redis en Railway; frontend en Vercel. Docker Compose local (Postgres + Redis).
 - **Next 16 tiene cambios incompatibles** con lo que conoces: lee `node_modules/next/dist/docs/` antes de escribir código de frontend (regla autogenerada en `frontend/AGENTS.md`; no editar `frontend/CLAUDE.md` ni `frontend/AGENTS.md`).
 
 ## Roles
 
-Enum `Role`: `OPERADOR`, `GERENTE`, `DUENO`. **"Admin" es solo la etiqueta visible de `DUENO`** (`frontend/lib/roles.ts`, `ROLE_LABEL`); el valor interno (enum, JWT, base de datos, `@Roles`) sigue siendo `DUENO`. Operador: ver/recibir pedidos y avanzar estatus; Gerente: lo del Operador + catálogo y gestión; Dueño/Admin: todo lo anterior + configuración del negocio. Ajustes: el Gerente ve solo Información del negocio, Equipo y Días sin entrega/cerrados (mayoreo y menudeo) (`/tenant/negocio`, `/users`, `/dias-sin-entrega`); `/tenant/me` es solo Admin. Un Gerente no puede crear/ascender a Admin ni editar a un Admin (403). En B2B, **confirmar y cancelar pedidos es solo de Gerente/Admin**; el Operador captura, edita y cierra entregas. `GET`/`PATCH /orders` están abiertos a los 3 roles a propósito. El detalle por endpoint está en el documento de cada área.
+Enum `Role`: `OPERADOR`, `GERENTE`, `DUENO`. **"Admin" es solo la etiqueta visible de `DUENO`** (`frontend/lib/roles.ts`, `ROLE_LABEL`); el valor interno (enum, JWT, base de datos, `@Roles`) sigue siendo `DUENO`. Operador: ver/recibir pedidos y avanzar estatus; Gerente: lo del Operador + catálogo y gestión; Dueño/Admin: todo lo anterior + configuración del negocio. Ajustes: el Gerente ve solo Información del negocio, Equipo y Días sin entrega/cerrados (mayoreo y menudeo) (`/tenant/negocio`, `/users`, `/dias-sin-entrega`); `/tenant/me` es solo Admin. La marca (logo y color, `/tenant/marca`) la cambia el Admin y el Gerente solo la consulta; el Operador no entra a Ajustes. Un Gerente no puede crear/ascender a Admin ni editar a un Admin (403). En B2B, **confirmar y cancelar pedidos es solo de Gerente/Admin**; el Operador captura, edita y cierra entregas. `GET`/`PATCH /orders` están abiertos a los 3 roles a propósito. El detalle por endpoint está en el documento de cada área.
 
 ## Multi-tenancy y convenciones núcleo
 
@@ -101,6 +104,8 @@ Lee el documento que corresponda al área que vas a tocar (no hace falta leerlos
 | Hotel, reservas, Amenitiz, teléfonos internacionales | docs/hoteles-reservas.md |
 | Reglas de notificación, avisos internos, bot, Botpress, plantillas de WhatsApp | docs/notificaciones.md |
 | Programa de lealtad | docs/lealtad.md |
+| Planes de Aelika, estado de cuenta, prueba gratis, `/platform/*` | docs/plataforma-cuentas.md |
+| Registro, login, verificación de correo, límites de intentos, slugs reservados, correos de cuenta | docs/cuentas-acceso.md |
 | Impresión de comandas, WebUSB, impresora térmica | docs/impresion-hardware.md |
 | Estilo del panel `/dashboard` (badges, controles, tablas, teléfono) | docs/panel-admin-estilo.md |
 | Seeds, datos de demo, scripts de corrección de datos, Railway | docs/seeds-y-datos-demo.md |

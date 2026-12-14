@@ -1,0 +1,72 @@
+# Cuentas: alta autoservicio, verificación de correo y límites de intentos
+
+Código: `backend/src/auth/`, `backend/src/correos/`, `frontend/app/registrar-negocio`, `frontend/components/alta/`, `frontend/app/login`.
+
+## Alta autoservicio por pasos (solo menudeo B2C)
+
+Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLIC_REGISTRO_ABIERTO=true`). **Construidos: 1 a 6.** Al terminar el 6 se entra al panel; 7–9 (cómo te enteras, plan, publicar/revisión) no existen aún.
+
+| Paso | Pide | Qué queda guardado |
+|---|---|---|
+| 1. Crear cuenta | nombre, correo, contraseña (`POST /auth/register`) | Registro pendiente en Redis (24 h). Nada en la base |
+| 2. Verificar correo | código (`POST /auth/verificar-correo`; `POST /auth/reenviar-codigo`) | `CuentaSinNegocio` y token del alta |
+| 3. Tu negocio | nombre, liga, giro (`POST /auth/alta/negocio`) | Tenant B2C en borrador (plan por defecto, `EN_PRUEBA` sin fecha, color Tinta, `pasoAlta = 4`) + su Admin; la cuenta sin negocio se borra |
+| 4. Tu marca | logo (opcional) y color (`/tenant/marca`, ya con sesión de panel) | El logo, al elegirlo; el color y `pasoAlta = 5`, al continuar |
+| 5. Cómo vendes | horario, anticipación y horizonte para recoger en tienda (`PUT /tenant/alta/venta`) | `horarioAtencion`, `anticipacionPickupMinutos`, `diasMaxAgendarPickup` y `pasoAlta = 6`, todo al continuar |
+| 6. Cómo cobras | efectivo y tarjeta; conectar Stripe es opcional (`PUT /tenant/alta/cobro`) | `aceptaEfectivo`, `aceptaTarjeta` y `pasoAlta = 7`, al continuar |
+
+- **Cuenta sin negocio** (`CuentaSinNegocio`, tabla `cuentas_sin_negocio`): no es `User` ni `Tenant`. Así no existe nada que aparezca en listados, aparte un slug o pase por los filtros de multi-tenancy; `User.tenantId` sigue obligatorio. Al crear el negocio, el `User` hereda su id.
+- **Token del alta:** JWT firmado con un secreto distinto (`JWT_SECRET` + `:alta`): no sirve como sesión de panel ni al revés. Solo abre `GET /auth/alta` y `POST /auth/alta/negocio` (`AltaGuard`).
+- **Regresar:** `POST /auth/login` de una cuenta sin negocio devuelve `{ accessToken, alta: { paso: 3 } }`; de un registro sin verificar, 403 `CORREO_NO_VERIFICADO` + `registroId`. Las cuentas con negocio reciben su sesión de siempre.
+- **Idempotencia y carrera:** repetir el paso 3 tras un éxito devuelve la sesión del negocio ya creado. Si dos toman la misma liga, la transacción del segundo se revierte (409 `SLUG_OCUPADO`) y conserva su cuenta.
+- **Liga:** se revisa en vivo (`GET /auth/slug-availability` → `{ available, motivo: INVALIDO | RESERVADO | EN_USO | null }`), se crea en el paso 3 y no hay forma de cambiarla. El dominio que se muestra sale de `frontend/lib/liga.ts` (`STOREFRONT_HOST`, o `pide.aelika.com`); las ligas que arma la API usan `STOREFRONT_BASE_URL` (deben apuntar al mismo sitio).
+- **Giro:** el alta solo acepta `RETAIL` (`auth/dto/alta-negocio.dto.ts`). Gimnasios, salones y B2B/mayoreo se muestran como «Próximamente». Ajustes muestra «Retail» solo a quien ya lo tiene.
+- **Paso 4:** «Continuar» funciona sin subir ni elegir nada (queda Tinta y sin logo). No hay «Atrás» (volver al paso 3 no tiene sentido: el negocio ya existe): hay **«Salir»**, que cierra la sesión. Mientras `Tenant.pasoAlta` sea 4, 5 o 6, la sesión del Admin trae ese `pasoAlta` y `/login` lo regresa a ese paso. El logo y el color se comportan como en Ajustes (ver [pedidos-b2c.md](pedidos-b2c.md), «Marca del negocio»). **Del paso 5 en adelante, «Atrás» regresa al paso anterior** (desde el 5 se ve el 4, y al volver se conserva lo elegido sin guardar).
+- **Paso 5:** recoger en tienda va incluido (sin interruptor); **no ofrece entrega a domicilio** ni toca sus reglas (se enciende en Ajustes → Envíos al crear zonas). Valores iniciales: lunes a sábado 09:00–18:00, domingo cerrado, anticipación 1 día, horizonte 7 días. Horas en punto de 05:00 a 23:00; anticipación 2 h, 4 h, 1 día, 2 días o apagada (0; sigue el margen de 15 min del servidor); horizonte 7, 15 o 30. Reglas (servidor y pantalla): cierre posterior a la apertura y al menos un día abierto. Botón siempre encendido; los errores salen al presionarlo. Antes de terminar el paso el negocio conserva su horario vacío (cerrado).
+- **`/tenant/alta/venta`** (solo Admin): `GET` devuelve lo guardado y `configurado` (lo usará la revisión del paso 9); `PUT` exige `pasoAlta >= 5` (409 en un negocio que no viene del alta o que sigue en el paso 4).
+- **Paso 6:** «Pago al recoger» encendido y «Pago en línea con Stripe» apagado. Debe quedar un método activo (la tarjeta cuenta solo con Stripe conectado); se puede seguir sin conectar. «Conectar Stripe» sale en la misma pestaña y regresa a este paso; lo marcado sin guardar se conserva en el navegador (`aelika_alta_cobro:<correo>`). Estados y criterio en [stripe-pagos.md](stripe-pagos.md). `GET`/`PUT /tenant/alta/cobro` (solo Admin; `PUT` exige `pasoAlta >= 6`).
+- El alta no pide horario ni ubicación: el negocio nace con el horario vacío (se llena en Ajustes).
+- **Aspecto:** sigue el diseño «Alta Retail», con paleta propia `alta-*` (`app/globals.css`, solo modo claro) y Figtree (`app/registrar-negocio/layout.tsx`); no usa los colores del panel. La cabecera usa el logo oficial (`frontend/public/marca/aelika-logo-color-claro.svg`, versión a color para fondo claro; lugar para los recursos de marca). No se muestra la línea de aceptación de términos: **no existen aún las páginas de Términos ni de Aviso de privacidad**; hay que publicarlas y enlazarlas antes de abrir el registro en producción.
+- **Errores:** el botón principal siempre está encendido; al presionarlo, lo inválido se marca bajo su campo (`components/alta/ui.tsx`). Sin red o con 5xx sale un aviso arriba del panel con «Reintentar» y lo escrito se conserva; los demás rechazos (p. ej. límite de intentos) muestran el mensaje del servidor sin reintento.
+- **Agregar un paso:** pantalla nueva en `app/registrar-negocio/page.tsx` (los títulos y el total viven en `components/alta/pasos.ts`). Desde el paso 4 el avance vive en `Tenant.pasoAlta` (paso pendiente; `null` = negocio sin alta por pasos; los números están en `backend/src/common/alta-pasos.ts`). Se retoman del 4 al 6: al construir el 7 hay que sumarlo a `pasoAltaPendiente` y a la reanudación del recorrido.
+
+Errores del código: `CODIGO_INCORRECTO`, `CODIGO_VENCIDO`, `CODIGO_AGOTADO` (400) y `REGISTRO_VENCIDO` (410).
+
+- **Código:** 6 dígitos, 10 minutos, 5 intentos, un solo uso; se guarda solo su HMAC. Ligado al `registroId` (no al correo): el registro de un tercero con el mismo correo no sirve para verificar el tuyo.
+- **B2B y hotel** (y cualquier alta hecha por Aelika): `POST /platform/tenants` con `X-Platform-Key` (ver [plataforma-cuentas.md](plataforma-cuentas.md)): datos del dueño y del negocio, cualquier tipo, sin verificación. Los usuarios creados en Ajustes → Equipo, seeds y scripts tampoco verifican nada.
+
+## Sin enumeración de correos
+
+Registrar un correo que **ya tiene cuenta** (con o sin negocio) responde igual que uno nuevo: se guarda un pendiente marcado `existente`, con un código que nunca se envía, y al dueño del correo le llega «Ya tienes una cuenta». No se crea ni se cambia nada. Verificar, reenviar, los límites y el login con la contraseña usada en ese intento se comportan igual en ambos casos. El envío del correo no se espera, para no delatar por tiempo. La disponibilidad del slug sí es visible. Fuera de alcance: `POST /users` (Admin/Gerente con sesión) sigue respondiendo «Ese correo ya está registrado».
+
+Los correos se comparan sin distinguir mayúsculas (`auth/correo-usuario.ts`); las altas públicas se guardan en minúsculas. No hay recuperación de contraseña.
+
+## Slugs y correos desechables
+
+- Regla única (`auth/slugs.ts`): 3–60, minúsculas/números/guiones, y fuera de `SLUGS_RESERVADOS`. La usan la disponibilidad, el paso 3 y el alta del operador. Los negocios existentes no se tocan. **Al agregar una ruta de primer nivel, súmala a la lista.**
+- Dominios desechables: `auth/dominios-desechables.ts` (solo datos; incluye subdominios). Error `CORREO_DESECHABLE`.
+
+## Límites de intentos (`auth/limites.service.ts`)
+
+Ventanas fijas en Redis (valen entre instancias). Respuesta 429: `{ message, code: 'DEMASIADOS_INTENTOS', reintentarEnSegundos }`.
+
+| Qué | Límite |
+|---|---|
+| Registro | 10 por hora por IP |
+| Verificar | 30 cada 15 min por IP, y 5 intentos por código |
+| Reenviar | 20 por hora por IP |
+| Correos con código (registro + reenvío), por dirección | 1 cada 60 s, 5 por hora, 10 por día |
+| Disponibilidad de slug | 60 por minuto por IP |
+| Login | 10 cada 15 min por correo+IP, 50 cada 15 min por IP, 50 por hora por correo |
+
+No hay límite global: la tienda pública, el portal, el bot y los webhooks no cambian. **Redis caído:** registro, verificación y reenvío fallan cerrados (503); login y disponibilidad de slug dejan pasar.
+
+**IP:** la última de `X-Forwarded-For` (la que agrega el proxy de Railway). Que Railway no agregue otro salto interno detrás está **por confirmar** en staging.
+
+## Correos de cuenta
+
+`correos/plantilla-correo.ts` (`armarCorreoCuenta`: asunto, HTML y texto con la marca de Aelika) + `CorreoCuentaService.enviar`, sobre `CorreoProvider` (Resend) con remitente «Aelika». Los siguientes correos (bienvenida, prueba por terminar) se construyen igual. Variables: `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `REDIS_URL`; en local sin Resend, `CORREO_LOG_LOCAL=true` escribe el correo (con el código) en el log.
+
+## Pruebas
+
+`auth/registro.service.spec.ts` y `frontend/app/registrar-negocio/page.test.tsx` (unitarias), y `test/characterization/verificacion-correo.char-spec.ts`; las suites que dan de alta negocios usan `test/characterization/registro-helpers.ts`.

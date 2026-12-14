@@ -1,3 +1,4 @@
+import { altaPorOperador } from './registro-helpers';
 import request from 'supertest';
 import { configurarB2b } from './db';
 import { usarSuite } from './helpers';
@@ -112,10 +113,8 @@ describe('Modalidades de cobro B2B · Ajustes → Pagos (backend)', () => {
     expect(r.status).toBe(400);
   });
 
-  it('un negocio de mayoreo nuevo (/auth/register) arranca solo con «A crédito» activa', async () => {
-    const r = await request(s.h.app.getHttpServer())
-      .post('/auth/register')
-      .send({
+  it('un negocio de mayoreo nuevo (alta del operador) arranca solo con «A crédito» activa', async () => {
+    const r = await altaPorOperador(s.h, {
         nombreNegocio: 'Mayoreo Nuevo',
         slug: 'mayoreo-nuevo',
         nombreDueno: 'Dueña',

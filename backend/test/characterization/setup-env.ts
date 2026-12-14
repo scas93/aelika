@@ -10,6 +10,8 @@ process.env.DATABASE_URL = resolveTestDatabaseUrl();
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'char-test-jwt-secret';
 process.env.JWT_EXPIRES_IN = '7d';
+// Llave del operador de la plataforma (/platform/*), solo para estas pruebas.
+process.env.PLATFORM_ADMIN_KEY = 'llave-de-plataforma-de-pruebas-0123456789';
 process.env.STOREFRONT_BASE_URL = 'https://pide.test/tienda';
 process.env.API_BASE_URL = 'https://api.test';
 process.env.STRIPE_SECRET_KEY = 'sk_test_characterization';

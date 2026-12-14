@@ -32,6 +32,7 @@ import { EntregaConfirmadaModule } from './entrega-confirmada/entrega-confirmada
 import { ResumenSemanalModule } from './resumen-semanal/resumen-semanal.module';
 import { MonitoreoModule } from './monitoreo/monitoreo.module';
 
+import { PlataformaModule } from './plataforma/plataforma.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -44,6 +45,7 @@ import { MonitoreoModule } from './monitoreo/monitoreo.module';
     PublicModule,
     OrdersModule,
     TenantModule,
+    PlataformaModule,
     InternalModule,
     PuntosEnvioModule,
     DiasSinEntregaModule,

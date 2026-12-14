@@ -11,6 +11,7 @@ import {
   type HorarioSemana,
 } from "@/lib/api";
 import HorarioEditor from "@/components/horario-editor";
+import { horarioValido } from "@/lib/reglas-venta";
 import Card from "../_components/Card";
 import Button from "../_components/Button";
 
@@ -51,6 +52,11 @@ export default function NegocioSection({ token, puedeEditarGiro }: { token: stri
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!horarioValido(horario)) {
+      setSaved(false);
+      setError("Revisa el horario marcado antes de guardar.");
+      return;
+    }
     setSaving(true);
     setError(null);
     setSaved(false);
@@ -110,6 +116,7 @@ export default function NegocioSection({ token, puedeEditarGiro }: { token: stri
             className="admin-input"
           >
             <option value="">Sin especificar</option>
+            {giroNegocio === "RETAIL" && <option value="RETAIL">Retail</option>}
             {GIROS_NEGOCIO.map((opcion) => (
               <option key={opcion.value} value={opcion.value}>
                 {opcion.label}

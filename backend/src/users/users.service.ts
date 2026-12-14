@@ -7,6 +7,8 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { generateTemporaryPassword } from './generate-temporary-password';
 
+import { buscarUsuarioPorCorreo } from '../auth/correo-usuario';
+
 const SALT_ROUNDS = 10;
 const MSG_SOLO_DUENO = 'Solo un Admin puede crear, ascender o modificar a otro Admin';
 const SAFE_SELECT = { id: true, nombre: true, email: true, rol: true, activo: true, createdAt: true } as const;
@@ -31,7 +33,7 @@ export class UsersService {
     }
     // Email is unique across all tenants (see AuthService.register), so this
     // check has to run against the raw, un-scoped client.
-    const emailTaken = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const emailTaken = await buscarUsuarioPorCorreo(this.prisma, dto.email);
     if (emailTaken) {
       throw new ConflictException('Ese correo ya está registrado');
     }

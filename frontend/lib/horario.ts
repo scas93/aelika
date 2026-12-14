@@ -77,6 +77,9 @@ export function generarOpcionesHora(desde: string, hasta: string, pasoMinutos = 
 // backend/src/common/horario.ts (validarEntregaProgramada): aquí solo se calculan las opciones a mostrar.
 // ---------------------------------------------------------------------------
 
+/** Margen que siempre se deja entre «ahora» y la entrega (igual que MARGEN_MINIMO_MINUTOS del servidor). */
+export const MARGEN_MINIMO_MINUTOS = 15;
+
 /** "YYYY-MM-DD" de hoy en America/Mexico_City. */
 export function fechaActualMexico(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(now);

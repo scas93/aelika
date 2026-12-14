@@ -60,6 +60,10 @@ export class UpdateTenantDto {
   @IsBoolean()
   aceptaEfectivo?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  aceptaTarjeta?: boolean;
+
   // Modalidades de cobro B2B activas (Ajustes → Pagos). Reemplaza al antiguo pedidoB2bModoCobro, que ya no se edita por la
   // API (el ValidationPipe whitelist lo descarta). Al menos una, sin repetidas; solo negocios de mayoreo (lo valida el servicio).
   @IsOptional()

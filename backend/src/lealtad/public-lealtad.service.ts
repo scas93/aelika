@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ClientesService } from '../clientes/clientes.service';
 import { WalletPassService, DatosPaseInput, WalletPassEntregable } from './wallet-pass.service';
 import { generateApiKey } from '../common/api-key';
+import { assertTiendaPublicada } from '../common/tienda-estado';
 import { Cliente, LoyaltyCard } from '../../generated/prisma/client';
 
 /**
@@ -32,11 +33,13 @@ export class PublicLealtadService {
   async altaCliente(slug: string, nombre: string, telefono: string) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { slug },
-      select: { id: true, nombre: true },
+      select: { id: true, nombre: true, estadoTienda: true },
     });
     if (!tenant) {
       throw new NotFoundException('Negocio no encontrado');
     }
+    // Sin alta de clientes ni tarjetas desde la página pública de un negocio en borrador (aunque se llame al API directo).
+    assertTiendaPublicada(tenant);
 
     const cliente = await this.clientesService.buscarOCrearParaLealtadPublico(this.prisma, tenant.id, nombre, telefono);
 
