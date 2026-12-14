@@ -113,13 +113,21 @@ export default function TiendaPage() {
     return () => clearTimeout(cargaLenta);
   }, [slug, router]);
 
-  // Refresca solo los métodos de pago del negocio (el checkout abierto conserva el carrito).
+  // Refresca métodos de pago y días cerrados del negocio (el checkout abierto conserva el carrito).
   async function actualizarPago() {
     try {
       const fresco = await fetchPublicTenant(slug);
       setTenant((prev) =>
         prev
-          ? { ...prev, aceptaTarjeta: fresco.aceptaTarjeta, aceptaEfectivo: fresco.aceptaEfectivo, minimoTarjeta: fresco.minimoTarjeta }
+          ? {
+              ...prev,
+              aceptaTarjeta: fresco.aceptaTarjeta,
+              aceptaEfectivo: fresco.aceptaEfectivo,
+              minimoTarjeta: fresco.minimoTarjeta,
+              abierto: fresco.abierto,
+              diaCerradoHoy: fresco.diaCerradoHoy,
+              diasCerrados: fresco.diasCerrados,
+            }
           : prev,
       );
     } catch (err) {
@@ -272,6 +280,15 @@ export default function TiendaPage() {
       </header>
 
       <main className="flex flex-1 flex-col gap-4 px-4 pb-24 pt-4">
+        {tenant.diaCerradoHoy && (
+          <div role="status" className="rounded-xl bg-black px-4 py-3 text-white dark:bg-white dark:text-black">
+            <p className="text-sm font-semibold">
+              Hoy estamos cerrados{tenant.diaCerradoHoy.nota ? ` · ${tenant.diaCerradoHoy.nota}` : ""}
+            </p>
+            <p className="text-xs opacity-80">No estamos recibiendo pedidos.</p>
+          </div>
+        )}
+
         <h1 className="text-xl font-bold">Hola, ¿qué necesitas hoy?</h1>
 
         <input
@@ -419,6 +436,8 @@ export default function TiendaPage() {
           anticipacionDomicilioMinutos={tenant.anticipacionDomicilioMinutos ?? 0}
           diasMaxAgendarPickup={tenant.diasMaxAgendarPickup ?? 0}
           diasMaxAgendarDomicilio={tenant.diasMaxAgendarDomicilio ?? 0}
+          diaCerradoHoy={tenant.diaCerradoHoy}
+          diasCerrados={tenant.diasCerrados}
           onChangeQty={changeQty}
           onClose={() => setCartOpen(false)}
           onSuccess={() => setCart([])}

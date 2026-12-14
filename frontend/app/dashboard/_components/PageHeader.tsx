@@ -1,14 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { ALL_NAV_ITEMS, buscarPorHref } from "../nav-items";
+import { useSession } from "@/lib/session-context";
+import { ALL_NAV_ITEMS, buscarPorHref, etiquetaNav } from "../nav-items";
 
 // Encabezado de página DENTRO del área de contenido: solo el título. Todos los controles de la página (selector de periodo,
 // buscador, Filtros, exportar, crear…) van en UNA fila debajo, la barra de controles (BarraBusqueda).
 export function PageHeader() {
   const pathname = usePathname();
+  const { user } = useSession();
   const current = buscarPorHref(ALL_NAV_ITEMS, pathname ?? "");
-  const title = current?.label ?? "Aelika";
+  const title = current ? etiquetaNav(current, user.tenant.tipoStorefront) : "Aelika";
 
   return (
     <div className="mb-3 flex items-center">

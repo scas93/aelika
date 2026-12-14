@@ -23,6 +23,33 @@ export function fechaLarga(iso: string): string {
   });
 }
 
+const TEXTOS = {
+  mayoreo: {
+    titulo: "Días sin entrega",
+    explicacion:
+      "Fechas en las que no entregas (por ejemplo, festivos). Tus clientes no pueden elegirlas en su portal y el equipo tampoco puede crear ni mover una entrega a esas fechas. Si quieres entregar un día así, quítalo de la lista. Las entregas que ya estaban programadas no se modifican.",
+    boton: "Marcar sin entrega",
+    marcado: "como día sin entrega",
+    vacio: "Aún no hay días sin entrega.",
+    sinAfectadas: "No hay entregas programadas ese día.",
+    afectadas: (n: number) =>
+      `Hay ${n} ${n === 1 ? "entrega programada" : "entregas programadas"} ese día. No se modificaron ni se cancelaron: resuélvelas con tu equipo y tus clientes.`,
+    pagado: " (pagado)",
+  },
+  menudeo: {
+    titulo: "Días cerrados",
+    explicacion:
+      "Fechas en las que tu tienda no abre (por ejemplo, festivos), sin cambiar tu horario semanal. Ese día no se reciben pedidos, y nadie puede agendar para esa fecha, ni para recoger ni a domicilio. Los pedidos que ya estaban agendados no se modifican.",
+    boton: "Marcar cerrado",
+    marcado: "como día cerrado",
+    vacio: "Aún no hay días cerrados.",
+    sinAfectadas: "No hay pedidos agendados ese día.",
+    afectadas: (n: number) =>
+      `Hay ${n} ${n === 1 ? "pedido agendado" : "pedidos agendados"} ese día. No se modificaron ni se cancelaron: contacta a tus clientes.`,
+    pagado: " (pagado con tarjeta)",
+  },
+};
+
 /** Hoy en Ciudad de México (YYYY-MM-DD): el mínimo del selector, para no ofrecer fechas pasadas. */
 function hoyMexico(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -34,11 +61,13 @@ function hoyMexico(): string {
 }
 
 /**
- * Días sin entrega (festivos) del negocio de mayoreo: Admin y Gerente. Esas fechas no se pueden elegir en el portal del cliente
+ * Días sin entrega (mayoreo) o días cerrados (menudeo, `menudeo`), Admin y Gerente. En menudeo la tienda no abre esas fechas.
+ * En mayoreo esas fechas no se pueden elegir en el portal del cliente
  * ni al crear o mover una entrega en el panel; no hay excepción desde el panel (para entregar ese día se quita de la lista).
  * Marcar una fecha no toca las entregas ya programadas: solo avisa cuáles y de qué clientes son.
  */
-export default function DiasSinEntregaSection({ token }: { token: string }) {
+export default function DiasSinEntregaSection({ token, menudeo = false }: { token: string; menudeo?: boolean }) {
+  const t = menudeo ? TEXTOS.menudeo : TEXTOS.mayoreo;
   const [dias, setDias] = useState<DiaSinEntrega[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fecha, setFecha] = useState("");
@@ -89,12 +118,8 @@ export default function DiasSinEntregaSection({ token }: { token: string }) {
       <Card>
         <form onSubmit={marcar} className="flex flex-col gap-4">
           <div>
-            <h2 className="text-sm font-extrabold text-admin-ink">Días sin entrega</h2>
-            <p className="text-sm text-admin-ink-soft">
-              Fechas en las que no entregas (por ejemplo, festivos). Tus clientes no pueden elegirlas en su portal y el equipo
-              tampoco puede crear ni mover una entrega a esas fechas. Si quieres entregar un día así, quítalo de la lista. Las
-              entregas que ya estaban programadas no se modifican.
-            </p>
+            <h2 className="text-sm font-extrabold text-admin-ink">{t.titulo}</h2>
+            <p className="text-sm text-admin-ink-soft">{t.explicacion}</p>
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1.5 text-sm font-semibold text-admin-ink">
@@ -119,7 +144,7 @@ export default function DiasSinEntregaSection({ token }: { token: string }) {
               />
             </label>
             <Button type="submit" disabled={!fecha || guardando}>
-              {guardando ? "Marcando..." : "Marcar sin entrega"}
+              {guardando ? "Marcando..." : t.boton}
             </Button>
           </div>
           {error && (
@@ -133,20 +158,17 @@ export default function DiasSinEntregaSection({ token }: { token: string }) {
       {aviso && (
         <Card>
           <div role="status" className="flex flex-col gap-2 text-sm">
-            <p className="font-semibold text-admin-ink">Marcaste el {fechaLarga(aviso.dia.fecha)} como día sin entrega.</p>
+            <p className="font-semibold text-admin-ink">Marcaste el {fechaLarga(aviso.dia.fecha)} {t.marcado}.</p>
             {aviso.afectadas.total === 0 ? (
-              <p className="text-admin-ink-soft">No hay entregas programadas ese día.</p>
+              <p className="text-admin-ink-soft">{t.sinAfectadas}</p>
             ) : (
               <>
-                <p className="text-admin-ink">
-                  Hay {aviso.afectadas.total} {aviso.afectadas.total === 1 ? "entrega programada" : "entregas programadas"} ese
-                  día. No se modificaron ni se cancelaron: resuélvelas con tu equipo y tus clientes.
-                </p>
+                <p className="text-admin-ink">{t.afectadas(aviso.afectadas.total)}</p>
                 <ul className="flex flex-col gap-0.5 text-admin-ink-soft">
                   {aviso.afectadas.entregas.map((en, i) => (
                     <li key={`${en.folio}-${i}`}>
                       {en.cliente} · pedido {en.folio}
-                      {en.pagado ? " (pagado)" : ""}
+                      {en.pagado ? t.pagado : ""}
                     </li>
                   ))}
                 </ul>
@@ -160,7 +182,7 @@ export default function DiasSinEntregaSection({ token }: { token: string }) {
         {dias === null ? (
           <p className="text-sm text-admin-ink-soft">{error ? "" : "Cargando..."}</p>
         ) : dias.length === 0 ? (
-          <p className="text-sm text-admin-ink-soft">Aún no hay días sin entrega.</p>
+          <p className="text-sm text-admin-ink-soft">{t.vacio}</p>
         ) : (
           <ul className="flex flex-col divide-y divide-admin-border">
             {dias.map((d) => (

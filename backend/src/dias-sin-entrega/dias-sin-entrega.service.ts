@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantPrismaService } from '../prisma/tenant-prisma.service';
+import { rangoAmplioDeFecha } from '../common/dias-cerrados';
+import { fechaEnMexico } from '../common/horario';
 import { estadoB2bVisible } from '../pedidos-b2b/pedidos-b2b-estados';
 import { CreateDiaSinEntregaDto } from './dto/create-dia-sin-entrega.dto';
 
@@ -14,7 +16,7 @@ function fechaDeCalendario(texto: string): Date | null {
 }
 
 /**
- * Días sin entrega (festivos) de un negocio B2B. Lectura: los 3 roles (el panel necesita la lista para bloquear fechas).
+ * Días sin entrega (mayoreo) o días cerrados (menudeo) de un negocio. Lectura: los 3 roles (el panel necesita la lista para bloquear fechas).
  * Escritura: Gerente/Dueño (ver el controlador). Todo va por TenantPrismaService, así que nunca ve ni toca otro negocio.
  */
 @Injectable()
@@ -27,8 +29,8 @@ export class DiasSinEntregaService {
   }
 
   /**
-   * Marca una fecha. No toca ninguna entrega: devuelve cuántas entregas vigentes (no canceladas) y de qué clientes hay ya
-   * programadas ese día, para que el equipo las resuelva con ellos.
+   * Marca una fecha. No toca nada: devuelve cuántas entregas de mayoreo o pedidos de menudeo vigentes hay ya programados ese
+   * día, y de qué clientes, para que el equipo lo resuelva con ellos.
    */
   async create(dto: CreateDiaSinEntregaDto) {
     const fecha = fechaDeCalendario(dto.fecha);
@@ -62,18 +64,67 @@ export class DiasSinEntregaService {
       },
       orderBy: { createdAt: 'asc' },
     });
+    const afectadas: {
+      folio: string;
+      cliente: string;
+      estadoPedido: string;
+      pagado: boolean;
+    }[] = [
+      ...entregas.map(({ order: o }) => ({
+        folio: o.folio,
+        cliente: o.detalleB2b?.negocioNombre || o.clienteNombre,
+        estadoPedido: estadoB2bVisible(o.estadoPedido),
+        pagado: o.estadoPago === 'PAGADO',
+      })),
+      ...(await this.pedidosMenudeoDe(dto.fecha)),
+    ];
     return {
       dia: { id: dia.id, fecha: aISO(dia.fecha), nota: dia.nota },
-      afectadas: {
-        total: entregas.length,
-        entregas: entregas.map(({ order: o }) => ({
-          folio: o.folio,
-          cliente: o.detalleB2b?.negocioNombre || o.clienteNombre,
-          estadoPedido: estadoB2bVisible(o.estadoPedido),
-          pagado: o.estadoPago === 'PAGADO',
-        })),
-      },
+      afectadas: { total: afectadas.length, entregas: afectadas },
     };
+  }
+
+  /**
+   * Pedidos de menudeo agendados para `fecha` que siguen por entregar. Solo PAGADO: el efectivo nace pagado y un intento con
+   * tarjeta sin completar (o reembolsado) no cuenta. Sin `fechaEntrega` (lo antes posible y pedidos antiguos) vale el día en
+   * que se creó, en hora de México. `pagado` = ya cobrado con tarjeta (el efectivo se cobra al entregar).
+   */
+  private async pedidosMenudeoDe(fecha: string) {
+    const pedidos = await this.tenantPrisma.client.order.findMany({
+      where: {
+        tipo: 'B2C',
+        cancelado: false,
+        estadoPago: 'PAGADO',
+        estadoPedido: { not: 'DESPACHADO' },
+        OR: [
+          { detalleB2c: { is: { fechaEntrega: fecha } } },
+          {
+            detalleB2c: { is: { fechaEntrega: null } },
+            createdAt: rangoAmplioDeFecha(fecha),
+          },
+        ],
+      },
+      select: {
+        folio: true,
+        clienteNombre: true,
+        estadoPedido: true,
+        metodoPago: true,
+        createdAt: true,
+        detalleB2c: { select: { fechaEntrega: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return pedidos
+      .filter(
+        (p) =>
+          (p.detalleB2c?.fechaEntrega ?? fechaEnMexico(p.createdAt)) === fecha,
+      )
+      .map((p) => ({
+        folio: p.folio,
+        cliente: p.clienteNombre,
+        estadoPedido: p.estadoPedido,
+        pagado: p.metodoPago === 'TARJETA',
+      }));
   }
 
   async remove(id: string) {

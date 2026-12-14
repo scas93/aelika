@@ -299,6 +299,14 @@ export interface PublicTenantInfo {
   anticipacionDomicilioMinutos: number;
   diasMaxAgendarPickup: number;
   diasMaxAgendarDomicilio: number;
+  // Días cerrados (solo menudeo). Hoy cerrado → `abierto` es false. Un backend anterior no los manda.
+  diaCerradoHoy?: DiaCerrado | null;
+  diasCerrados?: DiaCerrado[];
+}
+
+export interface DiaCerrado {
+  fecha: string; // YYYY-MM-DD (America/Mexico_City)
+  nota: string | null;
 }
 
 export interface PublicModifierOption {

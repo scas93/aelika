@@ -157,20 +157,21 @@ export function etiquetaDia(fecha: string, hoy: string): string {
 
 /**
  * Días elegibles: la ventana de `diasMax` días cuenta desde el primer día en que ya se puede entregar
- * (hoy + anticipación), no desde hoy. Los días cerrados o sin horas se omiten.
+ * (hoy + anticipación), no desde hoy. Los días cerrados (por horario semanal o por fecha) y los sin horas se omiten.
  */
 export function diasDisponibles(
   horario: HorarioSemana | null,
   diasMax: number,
   minutosMinimos: number,
   now = new Date(),
+  fechasCerradas: ReadonlySet<string> = new Set(),
 ): { fecha: string; etiqueta: string }[] {
   const hoy = fechaActualMexico(now);
   const primero = entregaMasTemprana(minutosMinimos, now).fecha;
   const dias: { fecha: string; etiqueta: string }[] = [];
   for (let i = 0; i <= diasMax; i++) {
     const fecha = sumarDiasFecha(primero, i);
-    if (horasDisponiblesParaFecha(horario, fecha, minutosMinimos, now).length > 0) {
+    if (!fechasCerradas.has(fecha) && horasDisponiblesParaFecha(horario, fecha, minutosMinimos, now).length > 0) {
       dias.push({ fecha, etiqueta: etiquetaDia(fecha, hoy) });
     }
   }

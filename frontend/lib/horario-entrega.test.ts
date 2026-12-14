@@ -51,6 +51,13 @@ describe("reglas de entrega", () => {
   });
 });
 
+describe("días cerrados por fecha", () => {
+  it("no se ofrecen al agendar, igual que un descanso semanal", () => {
+    const dias = diasDisponibles(HORARIO, 3, 15, AHORA, new Set(["2026-11-11"])).map((d) => d.fecha);
+    expect(dias).toEqual(["2026-11-10", "2026-11-12", "2026-11-13"]);
+  });
+});
+
 describe("formatoDuracion", () => {
   it("muestra minutos, horas o ambos", () => {
     expect(formatoDuracion(15)).toBe("15 min");

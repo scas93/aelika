@@ -42,11 +42,30 @@ describe("Ajustes → Días sin entrega · permisos", () => {
     expect(fetchDiasSinEntrega).not.toHaveBeenCalled();
   });
 
-  it("un negocio de menudeo ve que no aplica", () => {
-    sesion = sesionDe("DUENO", "RETAIL_B2C");
+  it("un hotel ve que no aplica", () => {
+    sesion = sesionDe("DUENO", "HOTEL");
     render(<Pagina />);
-    expect(screen.getByText(/solo aplica a negocios de mayoreo/)).toBeTruthy();
+    expect(screen.getByText(/no aplica a tu negocio/)).toBeTruthy();
     expect(fetchDiasSinEntrega).not.toHaveBeenCalled();
+  });
+
+  it("menudeo usa la misma pantalla como «Días cerrados» y avisa de los pedidos agendados", async () => {
+    sesion = sesionDe("GERENTE", "RETAIL_B2C");
+    fetchDiasSinEntrega.mockResolvedValue([]);
+    marcarDiaSinEntrega.mockResolvedValue({
+      dia: { id: "d3", fecha: "2026-12-25", nota: null },
+      afectadas: {
+        total: 1,
+        entregas: [{ folio: "12", cliente: "Ana", estadoPedido: "PENDIENTE_CONFIRMACION", pagado: true }],
+      },
+    });
+    render(<Pagina />);
+    expect(await screen.findByText("Aún no hay días cerrados.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Días cerrados" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Fecha"), { target: { value: "2026-12-25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Marcar cerrado" }));
+    expect(await screen.findByText(/Hay 1 pedido agendado ese día/)).toBeTruthy();
+    expect(screen.getByText(/Ana · pedido 12 \(pagado con tarjeta\)/)).toBeTruthy();
   });
 });
 
