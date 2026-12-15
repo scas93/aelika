@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantPrismaService } from '../prisma/tenant-prisma.service';
 import { NotificacionAudiencia, NotificacionEvento } from '../../generated/prisma/enums';
 import { EVENTOS_MAYOREO, esMayoreo, exigirEventoPermitido } from './notificacion-reglas-negocio';
+import { exigirTipoSoportado } from '../common/tipo-negocio';
 
 const PRISMA_NOT_FOUND = 'P2025';
 const PRISMA_UNIQUE_CONSTRAINT = 'P2002';
@@ -34,6 +35,10 @@ export class NotificacionEventoConfigService {
 
   private async tipoDeNegocio(tenantId: string) {
     const t = await this.prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { tipoStorefront: true } });
+    // Un tipo desconocido no ve ni cambia eventos (ni los de menudeo ni los de mayoreo): 403.
+    exigirTipoSoportado(t.tipoStorefront, 'eventos de notificación', {
+      negocio: tenantId,
+    });
     return t.tipoStorefront;
   }
 

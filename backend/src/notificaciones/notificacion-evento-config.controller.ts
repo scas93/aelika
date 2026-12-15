@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { NotificacionEventoConfigService } from './notificacion-evento-config.service';
 import { CreateNotificacionEventoConfigDto } from './dto/create-notificacion-evento-config.dto';
 import { UpdateNotificacionEventoConfigDto } from './dto/update-notificacion-evento-config.dto';
@@ -8,6 +18,7 @@ import type { JwtPayload } from '../common/types/jwt-payload.type';
 import { Role } from '../../generated/prisma/enums';
 
 @Roles(Role.DUENO)
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('notificaciones/eventos')
 export class NotificacionEventoConfigController {
   constructor(private readonly service: NotificacionEventoConfigService) {}

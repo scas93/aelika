@@ -24,6 +24,10 @@ Secuencial, un solo sentido, sin retroceso ni cancelación: `Pendiente de confir
 - **Promociones** (tab dentro de `/dashboard/catalogo`): `Promotion.config` según `tipo` (`DESCUENTO_PRODUCTO` o `COMBO`), validado con DTOs por tipo.
 - **Modificadores** (`modifier-groups/`): CRUD de `ModifierGroup` + `ModifierOption` (Gerente/Dueño escritura, `GET` a los 3 roles) y `POST`/`DELETE /modifier-groups/:id/products/:productId` para asignar/desasignar con `orden`. Al crear un grupo con `opciones` anidadas no se usa nested create (la extensión de tenant no inyecta `tenantId` en anidados): cada opción se crea con `modifierOption.createMany` después. UI del panel: `frontend/app/dashboard/catalogo/modifiers-section.tsx` y `catalogo/productos/[id]/page.tsx` (asignar grupos a un producto); el modal de producto del storefront es `frontend/app/tienda/[slug]/product-modifiers-modal.tsx`. (El `CLAUDE.md` anterior listaba esta UI como pendiente; ya existe en el código.)
 
+## Solo menudeo
+
+Catálogo, puntos de envío, creación de pedidos y estado de pago públicos (`TenantB2cPublicGuard`) son **solo de `RETAIL_B2C`**: mayoreo, hotel y un tipo desconocido reciben 404 (el desconocido, además, se reporta). `GET /public/tenants/:slug` sigue sin guard porque el proxy y `/tienda/[slug]` lo usan para conocer el tipo. Los endpoints del panel de pedidos, pagos, promociones, puntos de envío, productos, categorías y modificadores rechazan a un negocio de tipo desconocido con 403 (`TipoNegocioPanelGuard`).
+
 ## Storefront público (`/tienda/[slug]`)
 
 - `PublicController` (`@Public()`) resuelve el tenant por slug con `PrismaService` crudo. `GET /public/tenants/:slug` (info, `abierto`, `facturacionModo`, `aceptaTarjeta`), `GET /public/tenants/:slug/catalog`, `GET /public/tenants/:slug/puntos-envio` (solo `activo: true`), `POST /public/tenants/:slug/orders`.

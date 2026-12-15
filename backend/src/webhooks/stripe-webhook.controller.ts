@@ -12,6 +12,12 @@ import { PublicService } from '../public/public.service';
 import { EstadoPago, NotificacionEvento } from '../../generated/prisma/client';
 import { mensajeSeguro } from '../monitoreo/limpiar';
 import { marcarReportado, reportar } from '../monitoreo/monitoreo';
+import {
+  SOLO_SOPORTADOS,
+  esTipoSoportado,
+  reportarTipoNoSoportado,
+  TIPOS_ORDEN_SOPORTADOS,
+} from '../common/tipo-negocio';
 
 // Capability-status events for both configurations we request on account
 // creation (see TenantService.createOrContinueStripeAccount) — card_payments
@@ -135,9 +141,14 @@ export class StripeWebhookController {
       // orden, no debe regresarlo a un estado intermedio. Nunca dispara
       // ninguna notificación por sí solo (ver criterios de aceptación).
       await this.prisma.order.updateMany({
-        where: { stripePaymentIntentId: paymentIntent.id, estadoPago: EstadoPago.PENDIENTE },
+        where: {
+          stripePaymentIntentId: paymentIntent.id,
+          estadoPago: EstadoPago.PENDIENTE,
+          ...SOLO_SOPORTADOS,
+        },
         data: { estadoPago: EstadoPago.PROCESANDO },
       });
+      await this.avisarSiNoSoportado(paymentIntent);
       return;
     }
 
@@ -153,7 +164,11 @@ export class StripeWebhookController {
     // pertenece a ningún pedido (ej. uno ajeno en la cuenta de la
     // plataforma) — mismo "ignora, responde 200" de siempre.
     const { count } = await this.prisma.order.updateMany({
-      where: { stripePaymentIntentId: paymentIntent.id, estadoPago: { not: EstadoPago.PAGADO } },
+      where: {
+        stripePaymentIntentId: paymentIntent.id,
+        estadoPago: { not: EstadoPago.PAGADO },
+        ...SOLO_SOPORTADOS,
+      },
       data: { estadoPago },
     });
 
@@ -166,6 +181,8 @@ export class StripeWebhookController {
     }
 
     if (count === 0) {
+      // Un cobro de un pedido o negocio de tipo no soportado no se procesa: se registra y se alerta, sin actuar.
+      if (await this.avisarSiNoSoportado(paymentIntent)) return;
       if (estadoPago === EstadoPago.PAGADO) await this.avisarSiNoHayPedido(paymentIntent);
       return;
     }
@@ -191,6 +208,45 @@ export class StripeWebhookController {
     if (estadoPago === EstadoPago.PAGADO) {
       await this.encolarPagoConfirmado(paymentIntent);
       await this.encolarPedidoRecibido(paymentIntent);
+    }
+  }
+
+  /**
+   * Solo se llama cuando ningún pedido soportado coincidió con el cobro. Si el pedido existe pero es de un tipo de orden o de
+   * negocio no soportado, queda en el log y en el monitoreo (una vez por negocio cada pocas horas) y devuelve true: el webhook no
+   * toca ese pedido, no crea Payment, no recalcula el cliente ni encola avisos. Best-effort: nunca lanza ni tumba el 200 de Stripe.
+   */
+  private async avisarSiNoSoportado(
+    paymentIntent: Stripe.PaymentIntent,
+  ): Promise<boolean> {
+    try {
+      const pedido = await this.prisma.order.findFirst({
+        where: { stripePaymentIntentId: paymentIntent.id },
+        select: {
+          id: true,
+          tipo: true,
+          tenant: { select: { slug: true, tipoStorefront: true } },
+        },
+      });
+      if (!pedido) return false;
+      const soportado =
+        (TIPOS_ORDEN_SOPORTADOS as readonly string[]).includes(pedido.tipo) &&
+        esTipoSoportado(pedido.tenant.tipoStorefront);
+      if (soportado) return false;
+      this.logger.error(
+        `Cobro de un pedido de tipo no soportado: PaymentIntent ${paymentIntent.id} (pedido=${pedido.id}) no procesado`,
+      );
+      reportarTipoNoSoportado(
+        'webhook de Stripe',
+        pedido.tenant.slug,
+        `${pedido.tenant.tipoStorefront}/${pedido.tipo}`,
+      );
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `No se pudo verificar el tipo del pedido del PaymentIntent ${paymentIntent.id}: ${mensajeSeguro(error)}`,
+      );
+      return false;
     }
   }
 

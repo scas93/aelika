@@ -28,6 +28,7 @@ import { ClienteCanal, EstadoTienda, Role, TipoStorefront } from '../../generate
 import { CODIGO_FALTAN_PASOS, faltantesParaPublicar, SELECT_REQUISITOS } from './publicacion';
 import { iniciarCuentaAlPublicar, leerConfigPlataforma, presentarCuenta, SELECT_CUENTA, type CuentaTenant } from '../plataforma/cuenta';
 import { reportarAviso } from '../monitoreo/monitoreo';
+import { exigirTipoSoportado } from '../common/tipo-negocio';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { UpdateNegocioDto } from './dto/update-negocio.dto';
 import type {
@@ -172,7 +173,14 @@ export class TenantService {
       where: { id: tenantId },
       select: SELECT_REQUISITOS,
     });
-    if (antes.estadoTienda === EstadoTienda.BORRADOR && antes.tipoStorefront === TipoStorefront.RETAIL_B2C) {
+    // Un tipo desconocido no publica nada (ni arranca prueba ni plan): se rechaza (403).
+    exigirTipoSoportado(antes.tipoStorefront, 'publicar la tienda', {
+      negocio: tenantId,
+    });
+    if (
+      antes.estadoTienda === EstadoTienda.BORRADOR &&
+      antes.tipoStorefront === TipoStorefront.RETAIL_B2C
+    ) {
       const faltan = faltantesParaPublicar(antes);
       if (faltan.length > 0)
         throw new ConflictException({

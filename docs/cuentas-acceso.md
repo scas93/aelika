@@ -42,6 +42,10 @@ Errores del código: `CODIGO_INCORRECTO`, `CODIGO_VENCIDO`, `CODIGO_AGOTADO` (40
 - **Código:** 6 dígitos, 10 minutos, 5 intentos, un solo uso; se guarda solo su HMAC. Ligado al `registroId` (no al correo): el registro de un tercero con el mismo correo no sirve para verificar el tuyo.
 - **B2B y hotel** (y cualquier alta hecha por Aelika): `POST /platform/tenants` con `X-Platform-Key` (ver [plataforma-cuentas.md](plataforma-cuentas.md)): datos del dueño y del negocio, cualquier tipo, sin verificación. Los usuarios creados en Ajustes → Equipo, seeds y scripts tampoco verifican nada.
 
+## Tipo de negocio sin soporte
+
+El alta autoservicio sigue siendo solo menudeo (`alta.service.ts` fija `RETAIL_B2C`). `estadoInicialTienda` y `estadoCuentaInicial` (`common/tienda-estado.ts`, `plataforma/cuenta.ts`) ya no tienen un valor por default para un tipo desconocido: lo rechazan con 400 `TIPO_NEGOCIO_NO_SOPORTADO`, igual que `POST /platform/tenants` (`crearNegocioDirecto`) y `crearCuenta`. Tampoco se le aplica la marca ni el plan de menudeo.
+
 ## Correo de bienvenida
 
 Se manda al Admin que publica, solo desde la petición que de verdad publicó (`updateMany` condicionado a `BORRADOR`), así que sale una vez y nunca a negocios ya publicados. Lleva su nombre, la liga, el fin de la prueba (si la hay) y «Entrar a mi panel» (el origen de la petición, si está en `CORS_ORIGINS`). No se espera: un fallo no detiene la publicación y queda en Sentry; no se reintenta. Diseño propio en `correos/correo-bienvenida.ts`.

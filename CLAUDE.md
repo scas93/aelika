@@ -48,6 +48,7 @@ Enum `Role`: `OPERADOR`, `GERENTE`, `DUENO`. **"Admin" es solo la etiqueta visib
 - **Borrado con FK entrante:** capturar `P2003` y devolver 409 con mensaje claro, no 500.
 - **Orden base + detalle por tipo:** `Order` (`tipo` B2C/B2B/RESERVA) con tablas 1:1 por tipo. **Toda consulta B2C a `Order` filtra `tipo = B2C`**, y toda salida de pedido B2C pasa por `aRespuestaOrder` (nunca una fila cruda). Ver docs/modelo-datos.md.
 - **Zona horaria** fija `America/Mexico_City` (vía `Intl`, nunca aritmética de offset). `Tenant.horarioAtencion` es `Json` estructurado.
+- **Tipo de negocio desconocido:** cualquier `tipoStorefront` que no sea menudeo, mayoreo u hotel **nunca cae por defecto en menudeo**: se rechaza (403/400, `code: TIPO_NEGOCIO_NO_SOPORTADO`) o se omite en procesos automáticos, con reporte a Sentry (`tipo_no_soportado`). Helper en `backend/src/common/tipo-negocio.ts`; al agregar un tipo hay que sumarlo ahí y a cada función que lo admita. El frontend lo trata igual con `frontend/lib/tipos-negocio.ts` (panel: aviso «no habilitado»; tienda: «no disponible»). Ver docs/architecture.md.
 - **Módulos apagables por negocio:** `Tenant.modulosDesactivados` (`LEALTAD`, `CODIGOS_DESCUENTO`); `@RequiereModulo`.
 
 ## Avisos internos por WhatsApp (mayoreo)

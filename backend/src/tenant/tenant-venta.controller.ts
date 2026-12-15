@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { Role } from '../../generated/prisma/enums';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -8,6 +9,7 @@ import { TenantVentaService } from './tenant-venta.service';
 
 // Paso 5 del alta. Solo el Admin; Ajustes usa sus propios endpoints (/tenant/negocio y /tenant/me).
 @Roles(Role.DUENO)
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('tenant/alta/venta')
 export class TenantVentaController {
   constructor(private readonly venta: TenantVentaService) {}

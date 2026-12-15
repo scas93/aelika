@@ -6,7 +6,9 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../../generated/prisma/enums';
 import { OrdersService } from './orders.service';
@@ -18,6 +20,7 @@ import { ExportOrdersHistoricoQueryDto } from './dto/export-orders-historico-que
 // No @Roles() en este controller salvo reembolsar — unlike Catálogo (escritura solo
 // gerente/dueno), Operador SÍ puede ver y avanzar pedidos (CLAUDE.md 1.4).
 // Any authenticated role is allowed by default when no roles are declared.
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}

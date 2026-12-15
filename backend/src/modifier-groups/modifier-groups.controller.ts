@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { ModifierGroupsService } from './modifier-groups.service';
 import { CreateModifierGroupDto } from './dto/create-modifier-group.dto';
 import { UpdateModifierGroupDto } from './dto/update-modifier-group.dto';
@@ -8,6 +18,7 @@ import { AssignModifierGroupDto } from './dto/assign-modifier-group.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../../generated/prisma/enums';
 
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('modifier-groups')
 export class ModifierGroupsController {
   constructor(private readonly modifierGroupsService: ModifierGroupsService) {}

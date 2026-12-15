@@ -51,7 +51,7 @@ export class ClientesService {
       where: { id: tenantId },
       select: { tipoStorefront: true },
     });
-    return canalDeNegocio(tenant.tipoStorefront);
+    return canalDeNegocio(tenant.tipoStorefront, tenantId);
   }
 
   /**

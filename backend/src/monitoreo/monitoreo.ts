@@ -12,6 +12,7 @@ export type Paso =
   | 'iniciar_pago'
   | 'webhook_stripe'
   | 'cobro_sin_pedido'
+  | 'tipo_no_soportado'
   | 'aviso';
 
 export interface ContextoError {

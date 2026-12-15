@@ -1,10 +1,12 @@
-import { Controller, Get, Header, Query } from '@nestjs/common';
+import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { PaymentsService } from './payments.service';
 import { ListPaymentsQueryDto } from './dto/list-payments-query.dto';
 import { ExportPaymentsQueryDto } from './dto/export-payments-query.dto';
 
 // No @Roles() — same default-open-to-any-authenticated-role convention as
 // OrdersController, this is read-only over data the webhook already writes.
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('payments')
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}

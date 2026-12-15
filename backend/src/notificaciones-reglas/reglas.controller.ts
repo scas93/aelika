@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { ReglasService } from './reglas.service';
 import { ReglaBarridoService } from './regla-barrido.service';
 import { CreateReglaDto } from './dto/create-regla.dto';
@@ -11,6 +20,7 @@ import type { JwtPayload } from '../common/types/jwt-payload.type';
 // Solo Dueño, en cualquier tipo de tenant (Gerente y Operador 403, ni siquiera el GET). Los canales y eventos de
 // notificación (Ajustes) también son solo Dueño.
 @Roles(Role.DUENO)
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('reglas')
 export class ReglasController {
   constructor(

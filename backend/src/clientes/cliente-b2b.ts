@@ -7,6 +7,7 @@ import {
   TipoStorefront,
 } from '../../generated/prisma/client';
 import { normalizarTelefono } from '../common/telefono';
+import { exigirTipoSoportado } from '../common/tipo-negocio';
 import { validarModalidadCliente } from '../common/modalidades-cobro';
 
 /**
@@ -271,8 +272,13 @@ export const OMITIR_CAMPOS_B2B = {
 /**
  * Canal de los clientes de un negocio: un negocio de mayoreo solo trabaja con clientes B2B y uno de menudeo solo con B2C.
  * Se usa donde un conteo o filtro de clientes no debe mezclar canales (clientes activos, Top clientes, filtros de reglas).
+ * Hotel usa el canal de menudeo (B2C), como siempre. Un tipo desconocido no recibe canal: se rechaza (403) en vez de caer en B2C.
  */
-export function canalDeNegocio(tipoStorefront: TipoStorefront): ClienteCanal {
+export function canalDeNegocio(
+  tipoStorefront: TipoStorefront,
+  negocio?: string,
+): ClienteCanal {
+  exigirTipoSoportado(tipoStorefront, 'canal de clientes', { negocio });
   return tipoStorefront === TipoStorefront.RETAIL_B2B
     ? ClienteCanal.B2B
     : ClienteCanal.B2C;

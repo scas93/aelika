@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { NotificacionCanalConfigService } from './notificacion-canal-config.service';
 import { CreateNotificacionCanalConfigDto } from './dto/create-notificacion-canal-config.dto';
 import { UpdateNotificacionCanalConfigDto } from './dto/update-notificacion-canal-config.dto';
@@ -12,6 +22,7 @@ import { Role } from '../../generated/prisma/enums';
 // AjustesPage), y el resto de endpoints de Ajustes (tenant/me, puntos-envio
 // de escritura) siguen ese mismo patrón.
 @Roles(Role.DUENO)
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('notificaciones/canales')
 export class NotificacionCanalConfigController {
   constructor(private readonly service: NotificacionCanalConfigService) {}

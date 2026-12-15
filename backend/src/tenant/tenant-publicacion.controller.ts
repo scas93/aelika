@@ -6,7 +6,9 @@ import {
   Patch,
   Post,
   Put,
+  UseGuards,
 } from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { Role } from '../../generated/prisma/enums';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -16,6 +18,7 @@ import { TenantPublicacionService } from './tenant-publicacion.service';
 
 // Pasos 8 a 10 del alta y «Mi liga y QR». El negocio siempre sale de la sesión.
 @Roles(Role.DUENO)
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('tenant')
 export class TenantPublicacionController {
   constructor(private readonly publicacion: TenantPublicacionService) {}

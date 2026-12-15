@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { TipoStorefront } from '../../generated/prisma/enums';
+import { exigirTipoSoportado } from './tipo-negocio';
 
 // Base del catálogo web público de menudeo (pide.aelika.com/{slug} en
 // producción) — mismo default que ya usaba InternalService.getBotConfig
@@ -15,9 +16,19 @@ const STOREFRONT_BASE_URL_DEFAULT = 'http://localhost:3000/tienda';
  *  - Mayoreo (B2B): `{origen}/{slug}` — solo el ORIGEN de STOREFRONT_BASE_URL, sin /tienda ni /mayoreo en la ruta; el proxy
  *    del frontend (y la redirección de /tienda/[slug]) llevan al storefront de mayoreo. Funciona igual si la variable
  *    termina en /tienda, en "/" o no tiene ruta.
+ *  - Tipo desconocido (un valor que no sea menudeo, mayoreo ni hotel): no tiene URL de catálogo, se rechaza (403). Sin `tipoStorefront`
+ *    (sin dato) se conserva el link de menudeo de siempre.
  */
-export function buildStorefrontUrl(configService: ConfigService, slug: string, tipoStorefront?: TipoStorefront): string {
-  const base = configService.get<string>('STOREFRONT_BASE_URL') ?? STOREFRONT_BASE_URL_DEFAULT;
+export function buildStorefrontUrl(
+  configService: ConfigService,
+  slug: string,
+  tipoStorefront?: TipoStorefront,
+): string {
+  if (tipoStorefront !== undefined)
+    exigirTipoSoportado(tipoStorefront, 'URL de la tienda', { negocio: slug });
+  const base =
+    configService.get<string>('STOREFRONT_BASE_URL') ??
+    STOREFRONT_BASE_URL_DEFAULT;
   if (tipoStorefront === TipoStorefront.RETAIL_B2B) {
     return `${origenDe(base)}/${slug}`;
   }

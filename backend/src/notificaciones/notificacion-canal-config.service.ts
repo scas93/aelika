@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantPrismaService } from '../prisma/tenant-prisma.service';
 import { NotificacionCanalTipo } from '../../generated/prisma/enums';
 import { validarConfigWhatsapp } from './notificacion-whatsapp';
+import { exigirTipoSoportado } from '../common/tipo-negocio';
 import {
   CANALES_MAYOREO,
   esMayoreo,
@@ -54,10 +55,15 @@ export class NotificacionCanalConfigService {
   ) {}
 
   private async negocio(tenantId: string) {
-    return this.prisma.tenant.findUniqueOrThrow({
+    const negocio = await this.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { tipoStorefront: true, botWebhookUrl: true },
     });
+    // Un tipo desconocido no ve ni cambia canales (ni los de menudeo ni los de mayoreo): 403.
+    exigirTipoSoportado(negocio.tipoStorefront, 'canales de notificación', {
+      negocio: tenantId,
+    });
+    return negocio;
   }
 
   /** Mayoreo solo ve los canales de WhatsApp y Correo: si le quedaron filas viejas de otros canales no se borran, solo no se muestran. */

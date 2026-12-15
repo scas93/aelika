@@ -3,6 +3,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from '../stripe/stripe.service';
 import { EstadoPago, TipoOrden } from '../../generated/prisma/client';
 import { reportar } from './monitoreo';
+import {
+  esTipoSoportado,
+  reportarTipoNoSoportado,
+} from '../common/tipo-negocio';
 
 /** Cuánto hacia atrás se revisa (por fecha de creación del PaymentIntent). */
 export const VENTANA_REVISION_MS = 72 * 60 * 60 * 1000;
@@ -14,6 +18,11 @@ const RECORDATORIO_MS = 55 * 60 * 1000;
 /**
  * Compara contra Stripe: cobros exitosos de la tienda cuyo pedido no quedó PAGADO (el webhook no llegó o falló).
  * SOLO LECTURA: reporta, nunca corrige datos. Ver docs/monitoreo.md.
+ *
+ * Recorre los cobros de Stripe, no los negocios. Para cada cobro intenta resolver su negocio con la metadata (`tenantId` o, si no,
+ * `slug`): si se resuelve y es de un tipo desconocido, el cobro se omite (no cuenta como revisado ni como discrepancia; solo queda
+ * un reporte de tipo no soportado). Si el negocio no se puede resolver (sin metadata, inexistente o la base no responde), el cobro
+ * sigue exactamente como antes.
  */
 @Injectable()
 export class RevisionCobrosService {
@@ -27,6 +36,11 @@ export class RevisionCobrosService {
   async revisar(ahora: Date = new Date()): Promise<{ revisados: number; sinConfirmar: number }> {
     let revisados = 0;
     let sinConfirmar = 0;
+    // Un negocio se consulta una sola vez por corrida.
+    const negocios = new Map<
+      string,
+      Promise<{ slug: string; tipoStorefront: unknown } | null>
+    >();
     const cobros = this.stripeService.client.paymentIntents.list({
       created: { gte: Math.floor((ahora.getTime() - VENTANA_REVISION_MS) / 1000) },
       expand: ['data.latest_charge'],
@@ -37,6 +51,15 @@ export class RevisionCobrosService {
       const { orderId, slug } = pi.metadata ?? {};
       // Sin orderId no es un cobro de la tienda.
       if (pi.status !== 'succeeded' || !orderId) continue;
+      const negocio = await this.resolverNegocio(pi.metadata, negocios);
+      if (negocio && !esTipoSoportado(negocio.tipoStorefront)) {
+        reportarTipoNoSoportado(
+          'revisión de cobros',
+          negocio.slug,
+          negocio.tipoStorefront,
+        );
+        continue;
+      }
       const cargo = typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
       const cobradoMs = (cargo?.created ?? pi.created) * 1000;
       if (ahora.getTime() - cobradoMs < GRACIA_WEBHOOK_MS) continue;
@@ -61,5 +84,40 @@ export class RevisionCobrosService {
     }
 
     return { revisados, sinConfirmar };
+  }
+  /** El negocio dueño del cobro, o null si no se puede resolver (nunca lanza: sin negocio, el cobro se revisa como siempre). */
+  private resolverNegocio(
+    metadata: Record<string, string> | null | undefined,
+    cache: Map<
+      string,
+      Promise<{ slug: string; tipoStorefront: unknown } | null>
+    >,
+  ): Promise<{ slug: string; tipoStorefront: unknown } | null> {
+    const { tenantId, slug } = metadata ?? {};
+    const llave = tenantId ? `id:${tenantId}` : slug ? `slug:${slug}` : null;
+    if (!llave) return Promise.resolve(null);
+    let busqueda = cache.get(llave);
+    if (!busqueda) {
+      busqueda = this.buscarNegocio(tenantId, slug);
+      cache.set(llave, busqueda);
+    }
+    return busqueda;
+  }
+
+  private async buscarNegocio(
+    tenantId?: string,
+    slug?: string,
+  ): Promise<{ slug: string; tipoStorefront: unknown } | null> {
+    try {
+      return await this.prisma.tenant.findUnique({
+        where: tenantId ? { id: tenantId } : { slug: slug! },
+        select: { slug: true, tipoStorefront: true },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Revisión de cobros: no se pudo resolver el negocio de un cobro (${error instanceof Error ? error.name : 'error'})`,
+      );
+      return null;
+    }
   }
 }

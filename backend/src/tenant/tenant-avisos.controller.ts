@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
+import { TipoNegocioPanelGuard } from '../common/tipo-negocio.guard';
 import { Role } from '../../generated/prisma/enums';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -8,6 +9,7 @@ import { TenantAvisosService } from './tenant-avisos.service';
 
 // Paso 7 del alta. Solo el Admin; la conexión con Telegram usa /notificaciones/telegram/conectar.
 @Roles(Role.DUENO)
+@UseGuards(TipoNegocioPanelGuard)
 @Controller('tenant/alta/avisos')
 export class TenantAvisosController {
   constructor(private readonly avisos: TenantAvisosService) {}

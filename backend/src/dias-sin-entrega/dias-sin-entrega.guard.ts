@@ -8,10 +8,14 @@ import type { Request } from 'express';
 import { TipoStorefront } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
+import {
+  esTipoSoportado,
+  reportarTipoNoSoportado,
+} from '../common/tipo-negocio';
 
 /**
  * La lista de fechas la usan mayoreo («Días sin entrega») y menudeo («Días cerrados»). Hotel no: sus reservas vienen del PMS
- * y bloquear aquí no impediría reservar allá.
+ * y bloquear aquí no impediría reservar allá. Un negocio de tipo desconocido tampoco (se reporta al monitoreo).
  */
 @Injectable()
 export class DiasSinEntregaGuard implements CanActivate {
@@ -23,8 +27,18 @@ export class DiasSinEntregaGuard implements CanActivate {
     if (!user?.tenantId) return true; // sin sesión ya lo resolvió el guard de JWT
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: user.tenantId },
-      select: { tipoStorefront: true },
+      select: { slug: true, tipoStorefront: true },
     });
+    if (tenant && !esTipoSoportado(tenant.tipoStorefront)) {
+      reportarTipoNoSoportado(
+        'días cerrados / sin entrega',
+        tenant.slug,
+        tenant.tipoStorefront,
+      );
+      throw new ForbiddenException(
+        'Los días cerrados no están disponibles para este negocio',
+      );
+    }
     if (tenant?.tipoStorefront === TipoStorefront.HOTEL) {
       throw new ForbiddenException(
         'Los días cerrados no están disponibles para este negocio',

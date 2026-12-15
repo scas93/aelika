@@ -20,13 +20,17 @@ Cada evento lleva ambiente, versión (commit) y las etiquetas `paso`, `negocio` 
 
 No se envían petición, cuerpo, cabeceras, usuario, IP, grabación de pantalla ni rastros automáticos. Los mensajes pasan por `limpiar` (correos, teléfonos y otras tiras de dígitos, RFC, secretos, parámetros de URL); de un error de Prisma solo va el nombre y el código. La limpieza es por patrones: **no detecta nombres ni direcciones en texto libre**, así que nunca los pongas en el mensaje de un error.
 
+## Tipo de negocio no soportado
+
+Cada vez que algo se rechaza u omite por un negocio de tipo desconocido (ver «Tipo de negocio desconocido» en architecture.md) se reporta con `paso: tipo_no_soportado`: **una vez por negocio y por motivo cada 6 horas** (`REPORTE_TIPO_CADA_MS`), así un negocio que insiste cada minuto no inunda Sentry. El reporte lleva solo el slug o id del negocio, el motivo (p. ej. «panel GET /orders», «barrido de reglas», «webhook de Stripe») y el tipo; nunca datos de clientes.
+
 ## Revisión de cobros
 
-Cada 10 minutos lista los PaymentIntents de las últimas 72 h y reporta los exitosos (con 5 min de margen) cuyo pedido no está `PAGADO` ni `REEMBOLSADO`. Solo lee: **no corrige datos**. Reporta cada caso una vez por hora mientras siga igual. Avisa a Sentry que corrió (monitor `revision-cobros-stripe`); si deja de hacerlo, Sentry abre una incidencia.
+Cada 10 minutos lista los PaymentIntents de las últimas 72 h y reporta los exitosos (con 5 min de margen) cuyo pedido no está `PAGADO` ni `REEMBOLSADO`. Solo lee: **no corrige datos**. Reporta cada caso una vez por hora mientras siga igual. Recorre cobros, no negocios: para cada cobro intenta resolver su negocio con la metadata (`tenantId`, o `slug` si no hay) y, si es de un tipo desconocido, lo **omite** (no cuenta como revisado ni como discrepancia; queda el reporte de tipo no soportado). Si el negocio no se resuelve (sin metadata, inexistente o la base falla), el cobro se revisa exactamente como antes. El negocio se consulta una vez por corrida. Avisa a Sentry que corrió (monitor `revision-cobros-stripe`); si deja de hacerlo, Sentry abre una incidencia.
 
 ## Webhook de Stripe
 
-Firma inválida responde 400. Un evento auténtico que falla al procesarse responde 500 con su causa real en el log (Stripe lo reintenta).
+Firma inválida responde 400. Un evento auténtico que falla al procesarse responde 500 con su causa real en el log (Stripe lo reintenta). El webhook solo actúa sobre pedidos de un tipo de orden (`B2C`, `B2B`, `RESERVA`) y de un negocio soportados (filtro `SOLO_SOPORTADOS` en sus `updateMany`); si llega un cobro de un pedido que no cumple, no crea `Payment`, no recalcula al cliente ni encola avisos: lo registra en el log, reporta `tipo_no_soportado` y responde 200.
 
 ## Configuración
 

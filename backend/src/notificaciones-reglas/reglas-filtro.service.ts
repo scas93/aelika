@@ -41,7 +41,7 @@ export class ReglasFiltroService {
     const where: Prisma.ClienteWhereInput = {
       tenantId,
       // Solo clientes del canal del negocio (mayoreo = B2B, menudeo = B2C) y nunca los dados de baja.
-      canal: canalDeNegocio(tenant.tipoStorefront),
+      canal: canalDeNegocio(tenant.tipoStorefront, tenantId),
       bajaAt: null,
       AND: condiciones.map((condicion) =>
         this.condicionAWhere(condicion, ahora),

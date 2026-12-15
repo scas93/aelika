@@ -23,6 +23,10 @@ import {
   ventanaActiva,
 } from './reserva-trigger';
 import { reportarAviso } from '../monitoreo/monitoreo';
+import {
+  esTipoSoportado,
+  reportarTipoNoSoportado,
+} from '../common/tipo-negocio';
 import { mensajeSeguro } from '../monitoreo/limpiar';
 
 type ReglaConTenant = Regla & { tenant: Tenant };
@@ -131,10 +135,27 @@ export class ReglaBarridoService {
       clientesBaseRegistrados: 0,
     };
 
-    const reglas = (await this.prisma.regla.findMany({
+    const activas = (await this.prisma.regla.findMany({
       where: { activa: true, trigger: { in: ['ESTADO_CLIENTE', 'FECHA_PROGRAMADA', 'RESERVA_AUTOMATICA', 'RECORDATORIO_SEMANAL_PEDIDO'] } },
       include: { tenant: true },
     })) as ReglaConTenant[];
+
+    // Los negocios de un tipo desconocido se omiten sin error (no entran a ninguna cuenta ni estadística) y no afectan a los demás;
+    // queda un reporte al monitoreo, una vez por negocio cada pocas horas.
+    const reglas = activas.filter((regla) => {
+      if (esTipoSoportado(regla.tenant.tipoStorefront)) return true;
+      reportarTipoNoSoportado(
+        'barrido de reglas',
+        regla.tenantId,
+        regla.tenant.tipoStorefront,
+      );
+      return false;
+    });
+    if (reglas.length < activas.length) {
+      this.logger.warn(
+        `Barrido de Reglas: ${activas.length - reglas.length} regla(s) omitida(s) por negocio de tipo no soportado.`,
+      );
+    }
 
     this.logger.log(`Barrido de Reglas iniciado (${reglas.length} regla(s) activa(s) a revisar).`);
 

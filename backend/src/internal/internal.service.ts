@@ -10,6 +10,7 @@ import { cargarDiasCerrados, diaCerrado } from '../common/dias-cerrados';
 import { PrismaService } from '../prisma/prisma.service';
 import { resolverMensajeBienvenida } from '../common/mensaje-bienvenida';
 import { buildStorefrontUrl } from '../common/storefront-url';
+import { exigirTipoSoportado } from '../common/tipo-negocio';
 
 @Injectable()
 export class InternalService {
@@ -19,6 +20,10 @@ export class InternalService {
   ) {}
 
   async getBotConfig(tenant: Tenant) {
+    // Un tipo desconocido no tiene bot ni catálogo: se rechaza (403) en vez de entregarle la configuración de menudeo.
+    exigirTipoSoportado(tenant.tipoStorefront, 'configuración del bot', {
+      negocio: tenant.slug,
+    });
     // Día cerrado (solo menudeo): el bot recibe «cerrado» aunque el horario semanal diga que abre.
     const cierreHoy =
       tenant.tipoStorefront === 'RETAIL_B2C'

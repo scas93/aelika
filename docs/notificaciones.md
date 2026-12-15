@@ -27,6 +27,10 @@ Que ningún negocio se quede sin enterarse de sus pedidos. Se configura en el pa
 
 Un bot propio de Telegram (no el que atiende a clientes), creado con `@BotFather`. Variables del backend: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (sin `@`), `TELEGRAM_WEBHOOK_SECRET` (cadena aleatoria), además de `REDIS_URL`; para el correo, `RESEND_API_KEY` y `RESEND_FROM_ADDRESS`. El webhook se registra una vez por bot (`setWebhook` de la Bot API) con `url = <API>/notificaciones/telegram/webhook` y `secret_token = TELEGRAM_WEBHOOK_SECRET`. Un bot solo admite un webhook: cada entorno necesita el suyo.
 
+## Negocios de tipo desconocido
+
+Un negocio cuyo `tipoStorefront` no sea menudeo, mayoreo ni hotel no recibe avisos ni reglas de ninguno: los endpoints de canales, eventos y reglas (`TipoNegocioPanelGuard`) y los helpers `exigirCanalPermitido` / `exigirEventoPermitido` responden 403 (`TIPO_NEGOCIO_NO_SOPORTADO`), `aplicaAvisoPedidoNuevo` es falso y el barrido de reglas por hora omite sus reglas sin error ni efecto sobre las de los demás negocios (queda un reporte `tipo_no_soportado`). Ver «Tipo de negocio desconocido» en architecture.md.
+
 ## Bot compartido y `/internal/bot-config`
 
 Un solo bot en Botpress, compartido por todos los negocios (no un bot por tenant). Botpress identifica la cuenta receptora del mensaje y debe resolverla contra la API de Aelika para obtener el tenant. **Pendiente (no construido):** la API de resolución de tenant por canal (`CHANNEL_CONNECTION`: dado un canal y el ID de cuenta, qué negocio es). En Fase 1 esa vinculación se hace a mano en Botpress.
