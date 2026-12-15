@@ -5,6 +5,8 @@ import { SessionProvider, useSession } from "@/lib/session-context";
 import DashboardNav from "./nav";
 import AlertaSinAviso from "./_components/AlertaSinAviso";
 import { PageHeader } from "./_components/PageHeader";
+import { TipoNoHabilitado } from "./_components/TipoNoHabilitado";
+import { esTipoConocido } from "@/lib/tipos-negocio";
 
 // Teléfono (< 768 px): la barra lateral se oculta y arriba queda una barra fija con ☰ y el nombre del negocio; ☰ abre el menú
 // completo encima del contenido.
@@ -25,12 +27,23 @@ function BarraMovil({ onAbrirMenu }: { onAbrirMenu: () => void }) {
   );
 }
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+// Un negocio de tipo desconocido (ver lib/tipos-negocio.ts) no ve menú, inicio ni Ajustes: solo el aviso con «Cerrar sesión», en
+// cualquier URL del panel. Menudeo, mayoreo y hotel siguen con el panel de siempre.
+function PanelDelNegocio({ children }: { children: React.ReactNode }) {
+  const { user } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  return (
-    <SessionProvider>
+  if (!esTipoConocido(user.tenant.tipoStorefront)) {
+    return (
+      <div className="flex min-h-screen w-full bg-admin-bg font-admin">
+        <main className="mx-auto w-full max-w-[920px] flex-1 p-4 md:p-8">
+          <TipoNoHabilitado />
+        </main>
+      </div>
+    );
+  }
 
+  return (
         <div className="flex min-h-screen w-full bg-admin-bg font-admin">
           <DashboardNav open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
           {/* min-w-0: sin él, el contenido más ancho (p. ej. una tabla) agranda esta columna más allá de la pantalla y la página gana scroll horizontal. */}
@@ -43,7 +56,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </main>
           </div>
         </div>
+  );
+}
 
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionProvider>
+      <PanelDelNegocio>{children}</PanelDelNegocio>
     </SessionProvider>
   );
 }

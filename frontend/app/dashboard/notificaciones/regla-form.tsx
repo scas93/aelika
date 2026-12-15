@@ -37,6 +37,8 @@ import {
   TRIGGER_LABEL,
 } from "./labels";
 import { formatFechaHora } from "@/lib/format";
+import { conTipoConocido } from "../_components/TipoNoHabilitado";
+
 
 const SECTION_HEADER = "text-[13px] font-semibold uppercase tracking-wide text-admin-ink-soft";
 
@@ -132,7 +134,7 @@ interface ReglaFormProps {
   onCancel: () => void;
 }
 
-export default function ReglaForm({ initial, categoriaFija, onSubmit, onCancel }: ReglaFormProps) {
+function ReglaForm({ initial, categoriaFija, onSubmit, onCancel }: ReglaFormProps) {
   const { token, user } = useSession();
   const esHotel = user.tenant.tipoStorefront === "HOTEL";
   const esMayoreo = user.tenant.tipoStorefront === "RETAIL_B2B";
@@ -836,3 +838,5 @@ export default function ReglaForm({ initial, categoriaFija, onSubmit, onCancel }
 function esFechaProgramadaConValor(initial: Regla | undefined): boolean {
   return !!initial && initial.trigger === "FECHA_PROGRAMADA" && !!initial.triggerConfig?.fechaHora;
 }
+
+export default conTipoConocido(ReglaForm);

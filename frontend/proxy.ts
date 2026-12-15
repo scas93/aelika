@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prefijoStorefront } from "./lib/tipos-negocio";
 
 // Host que sirve el catálogo público (ej. "pide.aelika.com" en producción,
 // "pide.localhost:3000" en desarrollo). Peticiones a ese host se reescriben
@@ -84,7 +85,9 @@ export async function proxy(request: NextRequest) {
   // transitorio del backend rompa el acceso al storefront; /tienda es el
   // comportamiento que ya existía antes de este cambio, así que un fallo
   // nunca deja al visitante peor de lo que estaba.
-  const prefijo = tipoStorefront === "RETAIL_B2B" ? "/mayoreo" : "/tienda";
+  // Solo mayoreo va a su portal. Hotel, menudeo, «no se pudo determinar» y un tipo desconocido van a /tienda: ahí la página
+  // decide (un tipo desconocido muestra «esta tienda no está disponible»).
+  const prefijo = prefijoStorefront(tipoStorefront);
 
   url.pathname = `${prefijo}${url.pathname}`;
   const respuesta = NextResponse.rewrite(url);

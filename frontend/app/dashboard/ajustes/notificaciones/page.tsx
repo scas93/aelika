@@ -16,8 +16,10 @@ import NotificacionesCanalesSection from "./canales-section";
 import NotificacionesEventosSection from "./eventos-section";
 import AvisosPedidoSection from "./avisos-pedido-section";
 import NotificacionesMayoreo from "./notificaciones-mayoreo";
+import { conTipoConocido } from "../../_components/TipoNoHabilitado";
 
-export default function NotificacionesAjustesPage() {
+
+function NotificacionesAjustesPage() {
   const { user, token } = useSession();
   const [canales, setCanales] = useState<NotificacionCanalConfig[] | null>(null);
   const [eventos, setEventos] = useState<NotificacionEventoConfig[] | null>(null);
@@ -110,3 +112,5 @@ export default function NotificacionesAjustesPage() {
     </div>
   );
 }
+
+export default conTipoConocido(NotificacionesAjustesPage);

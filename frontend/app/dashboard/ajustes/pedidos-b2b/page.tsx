@@ -15,8 +15,10 @@ import CalendarioPortalB2bSection, {
 } from "../calendario-portal-b2b-section";
 import { mensajeSinAcceso } from "../acceso";
 import VolverAjustesLink from "../volver-link";
+import { conTipoConocido } from "../../_components/TipoNoHabilitado";
 
-export default function AjustesPedidosB2bPage() {
+
+function AjustesPedidosB2bPage() {
   const { user, token } = useSession();
 
   // Mismo gate que ya aplicaba VentanaRecepcionB2bSection dentro de la
@@ -107,3 +109,5 @@ function PedidosB2bLoader({ token }: { token: string }) {
     </div>
   );
 }
+
+export default conTipoConocido(AjustesPedidosB2bPage);

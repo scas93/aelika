@@ -5,8 +5,10 @@ import PuntosEnvioSection from "../puntos-envio-section";
 import ReglasEntregaSection from "../reglas-entrega-section";
 import { mensajeSinAcceso } from "../acceso";
 import VolverAjustesLink from "../volver-link";
+import { conTipoConocido } from "../../_components/TipoNoHabilitado";
 
-export default function AjustesEnviosPage() {
+
+function AjustesEnviosPage() {
   const { user, token } = useSession();
 
   return (
@@ -25,3 +27,5 @@ export default function AjustesEnviosPage() {
     </div>
   );
 }
+
+export default conTipoConocido(AjustesEnviosPage);

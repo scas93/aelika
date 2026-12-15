@@ -15,6 +15,7 @@ import {
   type PublicTenantInfo,
 } from "@/lib/api";
 import { ligaTienda } from "@/lib/liga";
+import { decisionTienda } from "@/lib/tipos-negocio";
 import { colorDeMarca } from "@/lib/marca";
 import LogoNegocio from "@/components/marca/logo-negocio";
 import { anotarRechazo, reportarError, reportarFalloApi } from "@/lib/monitoreo";
@@ -70,6 +71,8 @@ export default function TiendaPage() {
   const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [noDisponible, setNoDisponible] = useState(false);
+  // Tipo de negocio que esta tienda no conoce: no pide catálogo ni deja pedir.
+  const [tipoNoSoportado, setTipoNoSoportado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -95,8 +98,14 @@ export default function TiendaPage() {
       try {
         const tenantData = await fetchPublicTenant(slug);
         // Respaldo del proxy: la tienda de menudeo está cerrada para negocios de mayoreo — se lleva al storefront de mayoreo.
-        if (tenantData.tipoStorefront === "RETAIL_B2B") {
+        const decision = decisionTienda(tenantData.tipoStorefront);
+        if (decision === "mayoreo") {
           router.replace(`/mayoreo/${encodeURIComponent(slug)}`);
+          return;
+        }
+        // Un tipo que esta tienda no conoce (p. ej. uno nuevo que el backend ya trae): ni catálogo ni pedidos.
+        if (decision === "no-disponible") {
+          setTipoNoSoportado(true);
           return;
         }
         const catalogData = await fetchPublicCatalog(slug);
@@ -225,6 +234,14 @@ export default function TiendaPage() {
     const extraPorUnidad = item.modifiers.reduce((s, m) => s + m.precioAdicional, 0);
     return sum + item.cantidad * (item.precioUnitario + extraPorUnidad);
   }, 0);
+
+  if (tipoNoSoportado) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+        <p className="text-lg font-semibold">Esta tienda no está disponible</p>
+      </main>
+    );
+  }
 
   if (noDisponible) {
     return (

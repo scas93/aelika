@@ -27,6 +27,8 @@ import Modal from "../_components/Modal";
 import ToggleSwitch from "../_components/ToggleSwitch";
 import SidePanel from "../_components/SidePanel";
 import Badge from "../_components/Badge";
+import { conTipoConocido } from "../_components/TipoNoHabilitado";
+
 
 type Tab = "catalogo" | "promociones" | "modificadores";
 
@@ -34,7 +36,7 @@ const SECTION_HEADER = "text-[13px] font-semibold uppercase tracking-wide text-a
 const LINK_BTN_SECONDARY =
   "inline-flex h-tabla items-center justify-center rounded-[var(--radius-admin-control)] border border-admin-border bg-white px-3 text-xs font-bold text-admin-ink-soft transition hover:bg-admin-bg";
 
-export default function CatalogoPage() {
+function CatalogoPage() {
   const { user, token } = useSession();
   const canWrite = user.rol === "GERENTE" || user.rol === "DUENO";
   const [tab, setTab] = useState<Tab>("catalogo");
@@ -826,3 +828,5 @@ function NewProductPanel({
     </SidePanel>
   );
 }
+
+export default conTipoConocido(CatalogoPage);

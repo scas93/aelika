@@ -23,6 +23,8 @@ import SummaryCard, { SUMMARY_GRID } from "./_components/SummaryCard";
 import Badge from "./_components/Badge";
 import { ESTADO_VARIANT, ESTADO_LABEL, ESTADOS } from "./pedidos/estado";
 import InicioB2B from "./inicio-b2b";
+import { conTipoConocido } from "./_components/TipoNoHabilitado";
+
 
 const MONEY_FORMATTER = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
@@ -41,7 +43,7 @@ function formatFechaCorta(fecha: string): string {
   });
 }
 
-export default function DashboardPage() {
+function DashboardPage() {
   const { user } = useSession();
 
   // Inicio B2B: los 3 roles. Inicio B2C: solo Gerente y Dueño (sin cambios).
@@ -270,3 +272,5 @@ function InicioB2C() {
     </div>
   );
 }
+
+export default conTipoConocido(DashboardPage);

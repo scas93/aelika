@@ -4,8 +4,10 @@ import { useSession } from "@/lib/session-context";
 import DiasSinEntregaSection from "../dias-sin-entrega-section";
 import { mensajeSinAcceso, puedeVerAjustes } from "../acceso";
 import VolverAjustesLink from "../volver-link";
+import { conTipoConocido } from "../../_components/TipoNoHabilitado";
 
-export default function AjustesDiasSinEntregaPage() {
+
+function AjustesDiasSinEntregaPage() {
   const { user, token } = useSession();
 
   return (
@@ -21,3 +23,5 @@ export default function AjustesDiasSinEntregaPage() {
     </div>
   );
 }
+
+export default conTipoConocido(AjustesDiasSinEntregaPage);

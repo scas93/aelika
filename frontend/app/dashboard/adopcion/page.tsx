@@ -5,11 +5,13 @@ import { useSession } from "@/lib/session-context";
 import Tabs from "../_components/Tabs";
 import ClientesTab from "./clientes-tab";
 import InternoTab from "./interno-tab";
+import { conTipoConocido } from "../_components/TipoNoHabilitado";
+
 
 type TabKey = "clientes" | "interno";
 
 // Solo lectura. Solo Dueño y solo negocios de mayoreo (el backend aplica lo mismo; esto es solo la cara del gate).
-export default function AdopcionPage() {
+function AdopcionPage() {
   const { user, token } = useSession();
   const [tab, setTab] = useState<TabKey>("clientes");
 
@@ -32,3 +34,5 @@ export default function AdopcionPage() {
     </div>
   );
 }
+
+export default conTipoConocido(AdopcionPage);

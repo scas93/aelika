@@ -1,5 +1,6 @@
 import type { Role, TipoStorefront } from "@/lib/api";
 import { puedeVerAjustes } from "./ajustes/acceso";
+import { esTipoConocido } from "@/lib/tipos-negocio";
 import {
   IconBell,
   IconBuildingStore,
@@ -174,6 +175,9 @@ export function moduloActivo(modulosDesactivados: string[] | undefined, modulo: 
 }
 
 export function getNavItems(rol: Role, tipoStorefront: TipoStorefront, modulosDesactivados: string[] = []): NavItem[] {
+  // Un tipo que el panel no conoce no ve ninguna sección (ver lib/tipos-negocio.ts): nada de menudeo, mayoreo ni hotel.
+  if (!esTipoConocido(tipoStorefront)) return [];
+  const esMenudeoOHotel = tipoStorefront === "RETAIL_B2C" || tipoStorefront === "HOTEL";
   return ALL_NAV_ITEMS.filter((item) => {
     if (HREFS_OCULTOS_DEL_SIDEBAR.has(item.href)) return false;
     if (item.href === "/dashboard") return tipoStorefront === "RETAIL_B2B" || rol !== "OPERADOR";
@@ -185,7 +189,7 @@ export function getNavItems(rol: Role, tipoStorefront: TipoStorefront, modulosDe
     if (item.href === "/dashboard/ajustes") return puedeVerAjustes(rol);
     if (item.href === "/dashboard/notificaciones") return puedeVerNotificaciones(rol);
     if (tipoStorefront === "RETAIL_B2B" && HREFS_NO_APLICAN_A_RETAIL_B2B.has(item.href)) return false;
-    if (tipoStorefront !== "RETAIL_B2B" && HREFS_SOLO_RETAIL_B2B.has(item.href)) return false;
+    if (esMenudeoOHotel && HREFS_SOLO_RETAIL_B2B.has(item.href)) return false;
     return true;
   });
 }

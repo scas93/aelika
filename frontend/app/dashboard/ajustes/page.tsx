@@ -5,6 +5,8 @@ import { useSession } from "@/lib/session-context";
 import { ALL_NAV_ITEMS, etiquetaNav, moduloActivo } from "../nav-items";
 import Card from "../_components/Card";
 import { mensajeSinAcceso, puedeVerAjustes, puedeVerSubmodulo } from "./acceso";
+import { conTipoConocido } from "../_components/TipoNoHabilitado";
+
 
 // Una línea por tarjeta — los labels ya vienen de ALL_NAV_ITEMS (mismo
 // título que el <h2> de cada sección), esto solo agrega el subtítulo.
@@ -58,7 +60,7 @@ const GRUPO_PEDIDOS_B2B: Grupo = {
   ],
 };
 
-export default function AjustesPage() {
+function AjustesPage() {
   const { user } = useSession();
 
   if (!puedeVerAjustes(user.rol)) {
@@ -123,3 +125,5 @@ export default function AjustesPage() {
     </div>
   );
 }
+
+export default conTipoConocido(AjustesPage);

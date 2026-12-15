@@ -25,6 +25,14 @@ const AVISO_KEY = "aelika_aviso_login";
 export const AVISO_SESION_INVALIDA =
   "Tu sesión terminó: tu usuario fue desactivado o la sesión venció. Inicia sesión de nuevo o contacta al Admin del negocio.";
 
+/** Evento de ventana con el que `request()` avisa a la sesión del panel que la API rechazó al negocio por tipo no soportado. */
+export const EVENTO_TIPO_NO_SOPORTADO = "aelika:tipo-no-soportado";
+
+export function avisarTipoNoSoportado() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(EVENTO_TIPO_NO_SOPORTADO));
+}
+
 // Limpia la sesión local, deja un aviso para el login y manda a /login (recarga completa para cortar cualquier estado).
 export function avisarSesionInvalida() {
   if (typeof window === "undefined") return;

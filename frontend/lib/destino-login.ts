@@ -1,4 +1,16 @@
+import { esTipoConocido } from "./tipos-negocio";
+
 const DESTINO_POR_DEFECTO = "/dashboard";
+
+/**
+ * A dónde cae quien inicia sesión si no venía de una ruta concreta. Mayoreo: Inicio (los 3 roles). Menudeo y hotel: el Operador en
+ * Pedidos (no ve Inicio), Gerente y Dueño en Inicio. Un tipo desconocido va a Inicio, donde el panel le muestra «no habilitado».
+ */
+export function destinoPorDefectoTrasLogin(tipoStorefront: string, rol: string): string {
+  if (!esTipoConocido(tipoStorefront)) return DESTINO_POR_DEFECTO;
+  if (tipoStorefront === "RETAIL_B2B") return DESTINO_POR_DEFECTO;
+  return rol === "OPERADOR" ? "/dashboard/pedidos" : DESTINO_POR_DEFECTO;
+}
 
 /**
  * Valida el destino `next` que viaja en `/login?next=…`: solo se acepta una ruta interna del panel (`/dashboard` y

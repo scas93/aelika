@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { fetchCurrentUser, type CurrentUser } from "./api";
 import { urlLoginConDestino } from "./destino-login";
-import { clearSession, loadSession } from "./session";
+import { clearSession, EVENTO_TIPO_NO_SOPORTADO, loadSession } from "./session";
+import { TIPO_DESCONOCIDO } from "./tipos-negocio";
 
 interface SessionContextValue {
   user: CurrentUser;
@@ -19,6 +20,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [value, setValue] = useState<SessionContextValue | null>(null);
   const token = value?.token;
+  // La API rechazó al negocio por tipo no soportado: se queda marcado aunque la revalidación traiga de nuevo el tipo que el panel conoce.
+  const [tipoRechazado, setTipoRechazado] = useState(false);
+
+  useEffect(() => {
+    const alRechazar = () => setTipoRechazado(true);
+    window.addEventListener(EVENTO_TIPO_NO_SOPORTADO, alRechazar);
+    return () => window.removeEventListener(EVENTO_TIPO_NO_SOPORTADO, alRechazar);
+  }, []);
+
+  // Solo una sesión con negocio se marca; una sin negocio (administrador de plataforma) queda tal cual.
+  const efectivo = useMemo(() => {
+    if (!value || !tipoRechazado || !value.user.tenant) return value;
+    return { ...value, user: { ...value.user, tenant: { ...value.user.tenant, tipoStorefront: TIPO_DESCONOCIDO } } };
+  }, [value, tipoRechazado]);
 
   useEffect(() => {
     const session = loadSession();
@@ -69,7 +84,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [token, pathname]);
 
-  if (!value) {
+  if (!efectivo) {
     return (
       <main className="flex flex-1 items-center justify-center p-8 text-sm text-black/60 dark:text-white/60">
         Cargando...
@@ -77,7 +92,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={efectivo}>{children}</SessionContext.Provider>;
 }
 
 export function useSession() {

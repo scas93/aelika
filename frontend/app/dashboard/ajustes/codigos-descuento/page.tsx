@@ -5,8 +5,10 @@ import CodigosDescuentoB2bSection from "../codigos-descuento-b2b-section";
 import { mensajeSinAcceso } from "../acceso";
 import VolverAjustesLink from "../volver-link";
 import { moduloActivo } from "../../nav-items";
+import { conTipoConocido } from "../../_components/TipoNoHabilitado";
 
-export default function AjustesCodigosDescuentoPage() {
+
+function AjustesCodigosDescuentoPage() {
   const { user, token } = useSession();
 
   // Mismo gate que el resto del grupo "Pedidos B2B" (ver
@@ -32,3 +34,5 @@ export default function AjustesCodigosDescuentoPage() {
     </div>
   );
 }
+
+export default conTipoConocido(AjustesCodigosDescuentoPage);

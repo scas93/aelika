@@ -1,5 +1,6 @@
 import { MSG_LOGO_INVALIDO, type ColorMarca } from "./marca";
-import { avisarSesionInvalida } from "./session";
+import { avisarSesionInvalida, avisarTipoNoSoportado } from "./session";
+import { CODIGO_TIPO_NO_SOPORTADO, type TipoConocido } from "./tipos-negocio";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
@@ -40,9 +41,11 @@ export interface Session {
 // más valores en el futuro, ligados a otras verticales de negocio. Ver
 // TipoStorefront en el schema de Prisma y dashboard/nav-items.ts, que filtra
 // la navegación según este valor.
-export type TipoStorefront = "RETAIL_B2C" | "RETAIL_B2B" | "HOTEL";
+// `(string & {})`: un valor que este frontend aún no conoce llega sin romper la sesión y se trata como «desconocido» (ver
+// lib/tipos-negocio.ts); los tres conocidos conservan su autocompletado.
+export type TipoStorefront = TipoConocido | (string & {});
 
-export const TIPOS_STOREFRONT: { value: TipoStorefront; label: string; descripcion: string }[] = [
+export const TIPOS_STOREFRONT: { value: TipoConocido; label: string; descripcion: string }[] = [
   {
     value: "RETAIL_B2C",
     label: "Retail (B2C)",
@@ -842,6 +845,11 @@ async function request<T>(path: string, init?: RequestInit, { sinAvisoSesion = f
     // 401 con sesión enviada = el token ya no vale (usuario desactivado/borrado o token vencido): al login con aviso.
     // Un 401 sin sesión (ej. credenciales incorrectas en /auth/login) se queda como error normal del formulario.
     if (res.status === 401 && !sinAvisoSesion && new Headers(init?.headers).has("Authorization")) avisarSesionInvalida();
+    // 403 con el código de tipo no soportado y sesión enviada (llamada del panel): el panel muestra «no habilitado». Cualquier otro
+    // 403 u otro error no cambia nada; el error se lanza igual abajo, así que ninguna pantalla se queda cargando.
+    if (res.status === 403 && body?.code === CODIGO_TIPO_NO_SOPORTADO && new Headers(init?.headers).has("Authorization")) {
+      avisarTipoNoSoportado();
+    }
     const message = body?.message ?? "Ocurrió un error inesperado";
     throw new ApiError(Array.isArray(message) ? message[0] : message, res.status, body?.code, body ?? undefined);
   }

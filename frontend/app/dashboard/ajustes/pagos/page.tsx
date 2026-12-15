@@ -9,8 +9,10 @@ import ModalidadesCobroSection from "../modalidades-cobro-section";
 import { mensajeSinAcceso } from "../acceso";
 import EfectivoSection from "../efectivo-section";
 import VolverAjustesLink from "../volver-link";
+import { conTipoConocido } from "../../_components/TipoNoHabilitado";
 
-export default function AjustesPagosPage() {
+
+function AjustesPagosPage() {
   const { user, token } = useSession();
 
   return (
@@ -82,3 +84,5 @@ function PagosLoader({ token, esMayoreo }: { token: string; esMayoreo: boolean }
     </div>
   );
 }
+
+export default conTipoConocido(AjustesPagosPage);
