@@ -11,7 +11,7 @@ export const PASOS = [
   { numero: 6, titulo: "Cómo cobras" },
   { numero: 7, titulo: "Cómo te enteras" },
   { numero: 8, titulo: "Tu plan" },
-  { numero: 9, titulo: "Publicar" },
+  { numero: 9, titulo: "Revisar y publicar" },
 ] as const;
 
 export type NumeroPaso = (typeof PASOS)[number]["numero"];

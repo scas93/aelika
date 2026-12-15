@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Patch, Post } from '@nestjs/common';
 import { TenantService } from './tenant.service';
+import { TenantPublicacionService } from './tenant-publicacion.service';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { ConectarStripeDto } from './dto/conectar-stripe.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -11,7 +12,10 @@ import type { JwtPayload } from '../common/types/jwt-payload.type';
 @Roles(Role.DUENO)
 @Controller('tenant')
 export class TenantController {
-  constructor(private readonly tenantService: TenantService) {}
+  constructor(
+    private readonly tenantService: TenantService,
+    private readonly publicacion: TenantPublicacionService,
+  ) {}
 
   @Get('me')
   getMine(@CurrentUser() user: JwtPayload) {
@@ -23,11 +27,14 @@ export class TenantController {
     return this.tenantService.updateMine(user.tenantId, dto);
   }
 
-  // Publica la tienda (borrador → publicada). Idempotente; sin requisitos previos. Solo Admin (el @Roles de la clase).
+  // Publica la tienda (borrador → publicada). Idempotente; 409 FALTAN_PASOS si falta algo. Solo Admin (el @Roles de la clase).
   @Post('me/publicar')
   @HttpCode(200)
-  publicar(@CurrentUser() user: JwtPayload) {
-    return this.tenantService.publicar(user.tenantId);
+  publicar(@CurrentUser() user: JwtPayload, @Headers('origin') origen?: string) {
+    return this.tenantService.publicar(user.tenantId, () => {
+      // Sin esperar: un fallo del correo no detiene la publicación.
+      void this.publicacion.enviarBienvenida(user.tenantId, user.sub, origen);
+    });
   }
 
   @Get('me/modalidades-cobro/uso')

@@ -69,3 +69,28 @@ export const altaPorOperador = (h: Harness, datos: Record<string, unknown>) =>
     .post('/platform/tenants')
     .set('X-Platform-Key', LLAVE_PLATAFORMA)
     .send(datos);
+
+/**
+ * Deja un negocio del alta listo para publicar (los pasos que la prueba no recorre): alta sin pasos pendientes y, si no
+ * tiene ninguno, un horario abierto. No toca un horario ya elegido.
+ */
+export async function listaParaPublicar(h: Harness, slug: string) {
+  const t = await h.prisma.tenant.findUniqueOrThrow({ where: { slug } });
+  const horario = (t.horarioAtencion ?? {}) as Record<
+    string,
+    { abierto?: boolean }
+  >;
+  await h.prisma.tenant.update({
+    where: { slug },
+    data: {
+      pasoAlta: null,
+      ...(Object.values(horario).some((d) => d?.abierto)
+        ? {}
+        : {
+            horarioAtencion: {
+              lunes: { abierto: true, apertura: '09:00', cierre: '18:00' },
+            },
+          }),
+    },
+  });
+}

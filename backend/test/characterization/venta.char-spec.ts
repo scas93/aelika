@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { AHORA, bodyCheckout, postCheckout, usarSuite } from './helpers';
 import { apiRol } from './b2b-helpers';
-import { registrarYVerificar } from './registro-helpers';
+import { listaParaPublicar, registrarYVerificar } from './registro-helpers';
 
 // Paso 5 del alta («Cómo vendes»): guardado, retorno, permisos y lo que la tienda aplica después.
 const abierto = { abierto: true, apertura: '09:00', cierre: '18:00' };
@@ -95,6 +95,7 @@ describe('Alta: paso 5 «Cómo vendes»', () => {
       diasMaxAgendarDomicilio: 0,
     });
 
+    await listaParaPublicar(s.h, 'paso-cinco');
     await anon().post('/tenant/me/publicar').set(auth).expect(200);
     const publica = await anon().get('/public/tenants/paso-cinco');
     expect(publica.body).toMatchObject({

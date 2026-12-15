@@ -11,6 +11,8 @@ export const PLATAFORMA_CONFIG_ID = 'global';
 export const PRUEBA_DIAS_POR_DEFECTO = 15;
 export const ACTOR_PLATAFORMA = 'PLATAFORMA';
 export const ACTOR_SISTEMA = 'SISTEMA';
+/** El Dueño del negocio (elige su plan en el alta). */
+export const ACTOR_NEGOCIO = 'NEGOCIO';
 
 export interface ConfigPlataforma {
   pruebaActiva: boolean;

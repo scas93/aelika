@@ -33,7 +33,7 @@ docker-compose.yml  Postgres + Redis locales
 | Módulo | Qué hace | Documento |
 |---|---|---|
 | `auth/` | Registro, login, JWT, `/auth/me`, cambio de contraseña, guards globales | este documento |
-| `tenant/` | Configuración del negocio (`/tenant/me` solo Admin, `/tenant/negocio` Admin y Gerente), llave del bot, Stripe, modalidades, marca (`/tenant/marca`), pasos 5 y 6 del alta (`/tenant/alta/venta`, `/tenant/alta/cobro`) | pedidos-b2c.md, stripe-pagos.md |
+| `tenant/` | Configuración del negocio (`/tenant/me` solo Admin, `/tenant/negocio` Admin y Gerente), llave del bot, Stripe, modalidades, marca (`/tenant/marca`), pasos 5 a 9 del alta (`/tenant/alta/*`), publicación, bienvenida y «Mi liga» (`/tenant/tienda`) | pedidos-b2c.md, stripe-pagos.md |
 | `users/` | Equipo del negocio (Admin y Gerente) | este documento |
 | `categories/`, `products/`, `promotions/`, `modifier-groups/`, `puntos-envio/` | Catálogo y entrega | pedidos-b2c.md |
 | `dias-sin-entrega/` | Festivos de mayoreo y menudeo (lista por negocio; Gerente/Dueño escriben) | diseno-operacion.md |

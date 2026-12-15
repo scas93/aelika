@@ -139,8 +139,8 @@ export class AuthService {
   /** Paso del alta que el Admin dejó a medias (para que el login lo regrese ahí); undefined si no hay. */
   async pasoPendiente(user: { tenantId: string; rol: Role }) {
     if (user.rol !== Role.DUENO) return undefined;
-    const tenant = await this.prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { pasoAlta: true } });
-    return pasoAltaPendiente(tenant?.pasoAlta);
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { pasoAlta: true, estadoTienda: true } });
+    return pasoAltaPendiente(tenant?.pasoAlta, tenant?.estadoTienda);
   }
 
   async changePassword(

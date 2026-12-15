@@ -2,7 +2,7 @@ import request from 'supertest';
 import { deflateSync, crc32 } from 'zlib';
 import { usarSuite } from './helpers';
 import { apiRol } from './b2b-helpers';
-import { registrarYVerificar } from './registro-helpers';
+import { listaParaPublicar, registrarYVerificar } from './registro-helpers';
 import { tokenFor } from './auth';
 
 // Marca del negocio (logo y color): endpoints /tenant/marca, paso 4 del alta y lo que ve la tienda pública.
@@ -131,6 +131,7 @@ describe('Marca del negocio', () => {
     });
     expect((await login()).body.pasoAlta).toBe(5);
 
+    await listaParaPublicar(s.h, 'la-espiga-marca');
     await anon().post('/tenant/me/publicar').set(auth).expect(200);
     const publica = await anon().get('/public/tenants/la-espiga-marca');
     expect(publica.body).toMatchObject({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchAlta, ApiError, type ReglasVenta, type Session } from "@/lib/api";
 import { clearAlta, clearSession, loadAlta, loadPendiente, loadSession, saveAlta, savePendiente, saveSession, type RegistroPorVerificar } from "@/lib/session";
@@ -11,19 +11,27 @@ import PasoMarca from "@/components/alta/paso-marca";
 import PasoVenta from "@/components/alta/paso-venta";
 import PasoCobro from "@/components/alta/paso-cobro";
 import PasoAvisos from "@/components/alta/paso-avisos";
+import PasoPlan from "@/components/alta/paso-plan";
+import PasoRevisar, { type PasoEditable } from "@/components/alta/paso-revisar";
+import PasoLista from "@/components/alta/paso-lista";
+import PasoNombre from "@/components/alta/paso-nombre";
 import MarcoAlta from "@/components/alta/marco";
 import { errorDeAlta, type ErrorAlta } from "@/components/alta/errores";
 
-type Vista = { paso: 1 } | { paso: 2; registroId: string; email: string } | { paso: 3; token: string; email?: string } | { paso: 4; token: string; email: string } | { paso: 5; token: string; email: string } | { paso: 6; token: string; email: string } | { paso: 7; token: string; email: string } | { paso: "cargando"; error?: ErrorAlta };
+/** 4 a 9 son los pasos; "nombre" es cambiar el negocio desde el 9 y 10 es «Tu tienda está lista». */
+type PasoConSesion = 4 | 5 | 6 | 7 | 8 | 9 | 10 | "nombre";
+type Vista =
+  | { paso: 1 }
+  | { paso: 2; registroId: string; email: string }
+  | { paso: 3; token: string; email?: string }
+  | { paso: PasoConSesion; token: string; email: string }
+  | { paso: "cargando"; error?: ErrorAlta };
 
 /**
  * Recorrido del alta. En qué paso continúa quien regresa: con token de alta, el que diga el servidor; con sesión de panel y
- * uno de los pasos 4 a 7 sin terminar, ese; con un registro sin verificar en esta pestaña (o traído del login), el 2; si no, el 1.
+ * uno de los pasos 4 a 9 sin terminar, ese; con un registro sin verificar en esta pestaña (o traído del login), el 2; si no, el 1.
  */
-function vistaDePaso(paso: number, session: Session) {
-  const datos = { token: session.accessToken, email: session.user.email };
-  return paso === 7 ? { paso: 7 as const, ...datos } : paso === 6 ? { paso: 6 as const, ...datos } : paso === 5 ? { paso: 5 as const, ...datos } : { paso: 4 as const, ...datos };
-}
+const vistaDePaso = (paso: PasoConSesion, session: Session): Vista => ({ paso, token: session.accessToken, email: session.user.email });
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -32,6 +40,10 @@ export default function RegisterPage() {
   const [enviado, setEnviado] = useState<(RegistroPorVerificar & { huella: string }) | null>(null);
   const [intento, setIntento] = useState(0);
   const [borradorVenta, setBorradorVenta] = useState<ReglasVenta | null>(null);
+  // Se está cambiando un dato desde el paso 9: al guardar (o con «Atrás») se regresa ahí.
+  const volverA9 = useRef(false);
+  // Lo mismo, para pintar el botón «Atrás» del paso 4.
+  const [cambiando, setCambiando] = useState(false);
 
   useEffect(() => {
     let cancelado = false;
@@ -50,8 +62,17 @@ export default function RegisterPage() {
         }
       }
       const session = loadSession();
+      const params = new URLSearchParams(window.location.search);
+      // Recargar la pantalla 10 no regresa a «Crear cuenta».
+      if (session && !session.pasoAlta && params.has("lista")) {
+        if (!cancelado) setVista(vistaDePaso(10, session));
+        return;
+      }
       if (session?.pasoAlta) {
-        if (!cancelado) setVista(vistaDePaso(session.pasoAlta, session));
+        // De vuelta de Stripe después de «Cambiar cómo cobras»: se muestra el paso 6, no el paso donde va el avance.
+        const deStripe = params.has("stripe") && session.pasoAlta > 6;
+        if (deStripe) volverA9.current = session.pasoAlta === 9;
+        if (!cancelado) setVista(vistaDePaso(deStripe ? 6 : (session.pasoAlta as PasoConSesion), session));
         return;
       }
       const pendiente = loadPendiente();
@@ -66,35 +87,56 @@ export default function RegisterPage() {
   function terminar(session: Session) {
     clearAlta();
     saveSession(session);
-    if (session.pasoAlta) return setVista({ paso: 4, token: session.accessToken, email: session.user.email });
+    if (session.pasoAlta) return setVista(vistaDePaso(4, session));
     router.push("/dashboard");
   }
 
-  const irAPaso = useCallback((paso: 4 | 5 | 6 | 7) => {
+  const irAPaso = useCallback((paso: PasoConSesion) => {
     const session = loadSession();
-    if (session) setVista(vistaDePaso(paso, session));
+    if (!session) return;
+    if (paso === 9 || paso === 10) volverA9.current = false;
+    setCambiando(volverA9.current);
+    setVista(vistaDePaso(paso, session));
   }, []);
 
   // El avance de la sesión nunca retrocede: volver a un paso anterior no lo baja.
   const avanzarA = useCallback(
-    (paso: 5 | 6 | 7) => {
+    (paso: 5 | 6 | 7 | 8 | 9) => {
       const session = loadSession();
       if (session) saveSession({ ...session, pasoAlta: Math.max(paso, session.pasoAlta ?? 0) });
-      irAPaso(paso);
+      irAPaso(volverA9.current ? 9 : paso);
     },
     [irAPaso],
   );
   const marcaLista = useCallback(() => avanzarA(5), [avanzarA]);
   const ventaLista = useCallback(() => avanzarA(6), [avanzarA]);
-
   const cobroListo = useCallback(() => avanzarA(7), [avanzarA]);
+  const avisosListo = useCallback(() => avanzarA(8), [avanzarA]);
+  const planListo = useCallback(() => avanzarA(9), [avanzarA]);
+  const atras = useCallback((paso: PasoConSesion) => irAPaso(volverA9.current ? 9 : paso), [irAPaso]);
 
-  // Los pasos 8 y 9 todavía no existen: al terminar el 7 se entra al panel.
-  const avisosListo = useCallback(() => {
+  /** El alta terminó (publicada o dejada en borrador): la sesión ya no tiene pasos pendientes. */
+  const cerrarAlta = useCallback(() => {
     const session = loadSession();
     if (session) saveSession({ ...session, pasoAlta: undefined });
+  }, []);
+  const irAlPanel = useCallback(() => {
+    cerrarAlta();
     router.push("/dashboard");
-  }, [router]);
+  }, [cerrarAlta, router]);
+  const publicada = useCallback(() => {
+    cerrarAlta();
+    window.history.replaceState(null, "", `${window.location.pathname}?lista=1`);
+    irAPaso(10);
+  }, [cerrarAlta, irAPaso]);
+  const cambiar = useCallback(
+    (paso: PasoEditable) => {
+      volverA9.current = true;
+      irAPaso(paso === 3 ? "nombre" : paso);
+    },
+    [irAPaso],
+  );
+  const regresarA9 = useCallback(() => irAPaso(9), [irAPaso]);
 
   function salir() {
     clearAlta();
@@ -144,6 +186,7 @@ export default function RegisterPage() {
         token={vista.token}
         correo={vista.email}
         onListo={marcaLista}
+        onAtras={cambiando ? regresarA9 : undefined}
         onSalir={() => {
           clearSession();
           salir();
@@ -159,17 +202,39 @@ export default function RegisterPage() {
         borrador={borradorVenta}
         onCambio={setBorradorVenta}
         onListo={ventaLista}
-        onAtras={() => irAPaso(4)}
+        onAtras={() => atras(4)}
       />
     );
   }
   if (vista.paso === 6) {
-    return <PasoCobro token={vista.token} correo={vista.email} onListo={cobroListo} onAtras={() => irAPaso(5)} />;
+    return <PasoCobro token={vista.token} correo={vista.email} onListo={cobroListo} onAtras={() => atras(5)} />;
   }
   if (vista.paso === 7) {
-    return <PasoAvisos token={vista.token} correo={vista.email} onListo={avisosListo} onAtras={() => irAPaso(6)} />;
+    return <PasoAvisos token={vista.token} correo={vista.email} onListo={avisosListo} onAtras={() => atras(6)} />;
   }
-  if (!vista.error) return null;
+  if (vista.paso === 8) {
+    return <PasoPlan token={vista.token} correo={vista.email} onListo={planListo} onAtras={() => atras(7)} onTerminado={irAlPanel} />;
+  }
+  if (vista.paso === 9) {
+    return (
+      <PasoRevisar
+        token={vista.token}
+        correo={vista.email}
+        onAtras={() => irAPaso(8)}
+        onCambiar={cambiar}
+        onPublicada={publicada}
+        onDespues={irAlPanel}
+        onTerminado={irAlPanel}
+      />
+    );
+  }
+  if (vista.paso === "nombre") {
+    return <PasoNombre token={vista.token} correo={vista.email} onListo={regresarA9} />;
+  }
+  if (vista.paso === 10) {
+    return <PasoLista token={vista.token} correo={vista.email} onProducto={() => router.push("/dashboard/catalogo")} onPanel={irAlPanel} />;
+  }
+  if (vista.paso !== "cargando" || !vista.error) return null;
   return (
     <MarcoAlta
       paso={3}

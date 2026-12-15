@@ -149,14 +149,20 @@ export default function AvisosPedidoSection({
             <CanalCardShell emoji="✉️" iconBg="#EDE9FE" iconColor="#8B5CF6" titulo="Correo">
               <label className="flex items-center justify-between gap-3 text-sm font-semibold text-admin-ink">
                 Avisarme por correo
-                <ToggleSwitch checked={correoActivo} onChange={() => { setCorreoActivo((v) => !v); setGuardado(false); }} label="Avisarme por correo" />
+                <ToggleSwitch checked={correoActivo} onChange={() => { setCorreoActivo((v) => !v); setGuardado(false); }} label="Avisarme por correo" disabled={estado.correo.bloqueado} />
               </label>
+              {estado.correo.bloqueado && (
+                <p className="text-xs text-admin-ink-soft">
+                  Tu canal de correo está apagado o incompleto. No lo encendemos desde aquí para no cambiar los correos a tus clientes.
+                </p>
+              )}
               <label className="flex flex-col gap-1.5 text-sm font-semibold text-admin-ink">
                 Correo para avisos
                 <input
                   type="email"
                   value={destino}
                   onChange={(e) => { setDestino(e.target.value); setGuardado(false); }}
+                  disabled={estado.correo.bloqueado}
                   aria-invalid={correoInvalido || undefined}
                   className="admin-input"
                 />
@@ -169,6 +175,7 @@ export default function AvisosPedidoSection({
                 <input
                   value={remitente ?? remitenteGuardado}
                   onChange={(e) => { setRemitente(e.target.value); setGuardado(false); }}
+                  disabled={estado.correo.bloqueado}
                   placeholder={nombreNegocio}
                   className="admin-input"
                 />
@@ -184,8 +191,11 @@ export default function AvisosPedidoSection({
                 <>
                   <label className="flex items-center justify-between gap-3 text-sm font-semibold text-admin-ink">
                     Avisarme por Telegram
-                    <ToggleSwitch checked={telegramActivo} onChange={() => { setTelegramActivo((v) => !v); setGuardado(false); }} label="Avisarme por Telegram" />
+                    <ToggleSwitch checked={telegramActivo} onChange={() => { setTelegramActivo((v) => !v); setGuardado(false); }} label="Avisarme por Telegram" disabled={estado.telegram.bloqueado} />
                   </label>
+                  {estado.telegram.bloqueado && (
+                    <p className="text-xs text-admin-ink-soft">Tu canal de Telegram está apagado. Guardar tus avisos no lo enciende.</p>
+                  )}
                   <Button type="button" variant="danger" size="barra" onClick={() => setConfirmando(true)} className="self-start">
                     Desconectar
                   </Button>

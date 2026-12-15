@@ -7,10 +7,21 @@ interface Estado {
   pruebaTerminaAt: Date | null;
   tipoStorefront?: string;
   planId?: string | null;
+  pasoAlta?: number | null;
+  horarioAtencion?: unknown;
+  aceptaEfectivo?: boolean;
 }
 
 function servicio(estado: Estado, config = { pruebaActiva: true, pruebaDias: 15 }) {
-  const t: Estado = { tipoStorefront: 'RETAIL_B2C', planId: 'plan-1', ...estado };
+  const t: Estado = {
+    tipoStorefront: 'RETAIL_B2C',
+    planId: 'plan-1',
+    // Lo imprescindible para poder publicar (ver publicacion.ts).
+    pasoAlta: null,
+    horarioAtencion: { lunes: { abierto: true } },
+    aceptaEfectivo: true,
+    ...estado,
+  };
   const bitacora: unknown[] = [];
   const tx = {
     tenant: {

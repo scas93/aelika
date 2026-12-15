@@ -38,8 +38,14 @@ export default function PasoAvisos({ token, correo, onListo, onAtras }: { token:
     if (d.pasoAlta == null) return onListo();
     setDatos(d);
     setEleccion((actual) => {
-      const base = actual ?? leerBorrador(correo) ?? { correo: true, correoDestino: d.correo.destino || correo, telegram: d.telegram.conectado };
-      return d.telegram.conectado && !actual ? { ...base, telegram: true } : base;
+      const hecho = (d.pasoAlta ?? 0) > 7;
+      const propuesta = hecho
+        ? { correo: d.correo.activo, correoDestino: d.correo.destino || correo, telegram: d.telegram.activo }
+        : { correo: true, correoDestino: d.correo.destino || correo, telegram: d.telegram.conectado };
+      const base = actual ?? leerBorrador(correo) ?? propuesta;
+      const nueva = d.telegram.conectado && !actual && !hecho ? { ...base, telegram: true } : base;
+      // Un canal de correo que no se puede encender desde aquí no queda marcado.
+      return d.correo.bloqueado ? { ...nueva, correo: false } : nueva;
     });
   }, [token, correo, onListo]);
 
@@ -127,12 +133,18 @@ export default function PasoAvisos({ token, correo, onListo, onAtras }: { token:
       enviando={enviando}
       onSubmit={() => void continuar(eleccion)}
     >
-      <Casilla
-        nombre="Avisarme por correo"
-        ayuda="Te llega un aviso cada vez que alguien haga un pedido."
-        marcada={eleccion.correo}
-        onChange={(v) => elegir({ correo: v })}
-      />
+      {datos.correo.bloqueado ? (
+        <Aviso tono="info" titulo="El aviso por correo no se puede encender aquí">
+          Tu canal de correo está apagado o incompleto y no lo cambiamos, para no tocar los correos a tus clientes. Conecta Telegram.
+        </Aviso>
+      ) : (
+        <Casilla
+          nombre="Avisarme por correo"
+          ayuda="Te llega un aviso cada vez que alguien haga un pedido."
+          marcada={eleccion.correo}
+          onChange={(v) => elegir({ correo: v })}
+        />
+      )}
       {eleccion.correo && (
         <Campo
           etiqueta="Correo para avisos"

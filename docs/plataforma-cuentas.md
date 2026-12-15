@@ -14,7 +14,7 @@ posteriores. Código: `backend/src/plataforma/`.
 | `Tenant.planId` | Plan asignado (nullable: sin plan es un estado válido). |
 | `Tenant.estadoCuenta` | `EstadoCuenta`: `EN_PRUEBA`, `ACTIVA`, `PAUSADA`. Default de columna `ACTIVA`. |
 | `Tenant.pruebaTerminaAt` | Fin de la prueba; `null` = sin prueba en curso. Solo se guarda. |
-| `CuentaCambio` (`cuenta_cambios`) | Bitácora: una fila por campo cambiado (`entidad` `NEGOCIO`/`PLAN`/`CONFIG`, `campo`, `anterior`, `nuevo`, `actor`, `createdAt`). `actor`: `PLATAFORMA` (el operador) o `SISTEMA` (inicio de la prueba al publicar). Sin FK: sobrevive a lo que registra. |
+| `CuentaCambio` (`cuenta_cambios`) | Bitácora: una fila por campo cambiado (`entidad` `NEGOCIO`/`PLAN`/`CONFIG`, `campo`, `anterior`, `nuevo`, `actor`, `createdAt`). `actor`: `PLATAFORMA` (el operador), `SISTEMA` (inicio de la prueba al publicar) o `NEGOCIO` (plan elegido en el paso 8 del alta). Sin FK: sobrevive a lo que registra. |
 
 Ninguna de estas tablas lleva `tenantId` de operación: se tocan solo con `PrismaService` crudo (no con `TenantPrismaService`).
 
@@ -29,7 +29,7 @@ Ninguna de estas tablas lleva `tenantId` de operación: se tocan solo con `Prism
 ## Lo que ve el negocio (solo lectura, 3 roles)
 
 `tenant.cuenta` en `GET /auth/me`, `cuenta` en `GET /tenant/me` y `GET`/`PATCH /tenant/negocio`:
-`{ plan: { nombre, precioMensual } | null, estado, pruebaTerminaAt, pruebaActiva, pruebaDias }`. En borrador `pruebaTerminaAt` es `null`; el panel calcula «si publicas hoy, tu prueba termina el …» con `pruebaDias` (si `pruebaActiva`). `POST /tenant/me/publicar` devuelve además `estadoCuenta` y `pruebaTerminaAt`. Ningún campo es editable por los roles del negocio (`UpdateTenantDto`/`UpdateNegocioDto` no los incluyen: el `ValidationPipe` los descarta). El panel todavía no los pinta (tipos en `frontend/lib/api.ts`: `CuentaNegocio`).
+`{ plan: { nombre, precioMensual } | null, estado, pruebaTerminaAt, pruebaActiva, pruebaDias }`. En borrador `pruebaTerminaAt` es `null`; el panel calcula «si publicas hoy, tu prueba termina el …» con `pruebaDias` (si `pruebaActiva`). `POST /tenant/me/publicar` devuelve además `estadoCuenta` y `pruebaTerminaAt`. El Admin solo elige el plan, y solo en el paso 8 del alta (`PUT /tenant/alta/plan`); ningún otro campo es editable por los roles del negocio (`UpdateTenantDto`/`UpdateNegocioDto` no los incluyen: el `ValidationPipe` los descarta). El panel todavía no los pinta (tipos en `frontend/lib/api.ts`: `CuentaNegocio`).
 
 ## Operador de la plataforma (Santiago): `/platform/*`
 

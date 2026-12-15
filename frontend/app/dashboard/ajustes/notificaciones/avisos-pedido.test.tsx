@@ -58,6 +58,15 @@ describe("Ajustes · avisos de pedidos nuevos", () => {
     await waitFor(() => expect(api.guardarAvisoPedidoNuevo).toHaveBeenCalledWith({ correo: true, correoDestino: "ana@b.mx", telegram: false }));
   });
 
+  it("con el canal de correo apagado no se puede encender desde aquí", async () => {
+    api.fetchAvisoPedidoNuevo.mockResolvedValue({ ...CONECTADO, correo: { activo: false, destino: "yo@x.mx", bloqueado: true } });
+    seccion();
+    await screen.findByText(/No lo encendemos desde aquí/);
+    expect((screen.getByRole("switch", { name: "Avisarme por correo" }) as HTMLButtonElement).disabled).toBe(true);
+    guardar();
+    await waitFor(() => expect(api.guardarAvisoPedidoNuevo).toHaveBeenCalledWith({ correo: false, correoDestino: "yo@x.mx", telegram: true }));
+  });
+
   it("conexión guiada: pasa a «Conectado» sin recargar", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     seccion();

@@ -12,7 +12,7 @@ import MarcoAlta from "./marco";
 import { ETIQUETA, MensajeError } from "./ui";
 
 /** Paso 4: logo (opcional) y color de la tienda. El logo se guarda al elegirlo; el color, al continuar. */
-export default function PasoMarca({ token, correo, onListo, onSalir }: { token: string; correo?: string; onListo: () => void; onSalir: () => void }) {
+export default function PasoMarca({ token, correo, onListo, onSalir, onAtras }: { token: string; correo?: string; onListo: () => void; onSalir: () => void; onAtras?: () => void }) {
   const [marca, setMarca] = useState<MarcaNegocio | null>(null);
   const [color, setColor] = useState<ColorMarca>("TINTA");
   const [errorCarga, setErrorCarga] = useState<ErrorAlta | null>(null);
@@ -52,7 +52,7 @@ export default function PasoMarca({ token, correo, onListo, onSalir }: { token: 
     }
   }
 
-  const comun = { paso: 4 as const, correo, titulo: "Dale tu estilo a la tienda", secundario: { texto: "Salir", onClick: onSalir } };
+  const comun = { paso: 4 as const, correo, titulo: "Dale tu estilo a la tienda", secundario: onAtras ? { texto: "Atrás", onClick: onAtras } : { texto: "Salir", onClick: onSalir } };
 
   if (!marca) {
     return (

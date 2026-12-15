@@ -24,7 +24,8 @@ import {
   validarModalidadesActivas,
 } from '../common/modalidades-cobro';
 import { MSG_APAGAR_EFECTIVO_SIN_TARJETA } from '../common/pago-efectivo';
-import { ClienteCanal, EstadoTienda, Role } from '../../generated/prisma/enums';
+import { ClienteCanal, EstadoTienda, Role, TipoStorefront } from '../../generated/prisma/enums';
+import { CODIGO_FALTAN_PASOS, faltantesParaPublicar, SELECT_REQUISITOS } from './publicacion';
 import { iniciarCuentaAlPublicar, leerConfigPlataforma, presentarCuenta, SELECT_CUENTA, type CuentaTenant } from '../plataforma/cuenta';
 import { reportarAviso } from '../monitoreo/monitoreo';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
@@ -165,16 +166,34 @@ export class TenantService {
    * peticiones simultáneas. Solo la petición que de verdad publica (count = 1) arranca la prueba gratis del negocio
    * (iniciarCuentaAlPublicar): publicar de nuevo nunca la reinicia ni la extiende. No existe la acción contraria por ahora.
    */
-  async publicar(tenantId: string) {
-    const { sinPlanPorDefecto } = await this.prisma.$transaction(async (tx) => {
+  /** `ganada`: esta petición fue la que publicó (la única que arranca la prueba y manda la bienvenida). */
+  async publicar(tenantId: string, alGanar?: () => void) {
+    const antes = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: SELECT_REQUISITOS,
+    });
+    if (antes.estadoTienda === EstadoTienda.BORRADOR && antes.tipoStorefront === TipoStorefront.RETAIL_B2C) {
+      const faltan = faltantesParaPublicar(antes);
+      if (faltan.length > 0)
+        throw new ConflictException({
+          statusCode: 409,
+          code: CODIGO_FALTAN_PASOS,
+          message: `Antes de publicar falta: ${faltan.map((f) => f.titulo).join(', ')}.`,
+          faltan,
+        });
+    }
+    const { ganada, sinPlanPorDefecto } = await this.prisma.$transaction(async (tx) => {
       const ahora = new Date();
+      // La condición en la base hace que dos peticiones a la vez no publiquen dos veces. Publicar termina el alta.
       const r = await tx.tenant.updateMany({
         where: { id: tenantId, estadoTienda: EstadoTienda.BORRADOR },
-        data: { estadoTienda: EstadoTienda.PUBLICADA, publicadaAt: ahora },
+        data: { estadoTienda: EstadoTienda.PUBLICADA, publicadaAt: ahora, pasoAlta: null },
       });
-      return r.count === 1 ? iniciarCuentaAlPublicar(tx, tenantId, ahora) : { sinPlanPorDefecto: false };
+      if (r.count !== 1) return { ganada: false, sinPlanPorDefecto: false };
+      return { ganada: true, ...(await iniciarCuentaAlPublicar(tx, tenantId, ahora)) };
     });
     if (sinPlanPorDefecto) reportarAviso('publicó una tienda sin plan por defecto configurado', { negocio: tenantId });
+    if (ganada) alGanar?.();
     return this.prisma.tenant.findUniqueOrThrow({
       where: { id: tenantId },
       select: { estadoTienda: true, publicadaAt: true, estadoCuenta: true, pruebaTerminaAt: true },

@@ -1084,7 +1084,7 @@ export function unassignModifierGroupFromProduct(token: string, modifierGroupId:
   });
 }
 
-/** POST /tenant/me/publicar (solo Admin): idempotente, sin requisitos previos. */
+/** POST /tenant/me/publicar (solo Admin): idempotente; 409 FALTAN_PASOS si falta algo. */
 export function publicarTienda(token: string) {
   return request<{ estadoTienda: EstadoTienda; publicadaAt: string | null; estadoCuenta: EstadoCuenta; pruebaTerminaAt: string | null }>("/tenant/me/publicar", {
     method: "POST",
@@ -2860,8 +2860,9 @@ export interface EstadoAvisoPedidoNuevo {
   /** false = este tipo de negocio no usa «Pedido recibido»: no se alerta. */
   aplica: boolean;
   algunCanal: boolean;
-  correo: { activo: boolean; destino: string };
-  telegram: { activo: boolean; conectado: boolean; disponible: boolean; canalId: string | null };
+  /** `bloqueado`: guardar los avisos no puede encenderlo sin cambiar otros envíos. */
+  correo: { activo: boolean; destino: string; bloqueado: boolean };
+  telegram: { activo: boolean; bloqueado: boolean; conectado: boolean; disponible: boolean; canalId: string | null };
 }
 
 export type AvisosAlta = EstadoAvisoPedidoNuevo & { pasoAlta: number | null };
@@ -2890,4 +2891,78 @@ export function guardarAvisoPedidoNuevo(token: string, payload: EleccionAvisos) 
     headers: authHeaders(token),
     body: JSON.stringify(payload),
   });
+}
+
+// Pasos 8 a 10 del alta y «Mi liga y QR».
+export interface PlanPublico {
+  id: string;
+  nombre: string;
+  precioMensual: string;
+}
+
+export interface PruebaGratis {
+  dias: number;
+  /** Fecha en que termina si publica ahora (ISO). */
+  termina: string;
+}
+
+export interface PlanAlta {
+  planes: PlanPublico[];
+  planId: string | null;
+  /** null = sin prueba gratis: no se promete ninguna. */
+  prueba: PruebaGratis | null;
+  pasoAlta: number | null;
+}
+
+export interface PasoFaltante {
+  paso: number;
+  titulo: string;
+}
+
+export interface RevisionAlta {
+  email: string;
+  negocio: { nombre: string; giro: string | null };
+  url: string;
+  marca: { color: string | null; logoUrl: string | null };
+  venta: { horarioAtencion: HorarioSemana | null; anticipacionPickupMinutos: number; diasMaxAgendarPickup: number };
+  cobro: { efectivo: boolean; tarjeta: boolean; tarjetaPendiente: boolean };
+  avisos: { correo: string | null; telegram: boolean; telegramConectado: boolean };
+  plan: { nombre: string; precioMensual: string } | null;
+  prueba: PruebaGratis | null;
+  faltan: PasoFaltante[];
+  estadoTienda: EstadoTienda;
+  pasoAlta: number | null;
+}
+
+export interface TiendaPublica {
+  aplica: boolean;
+  estadoTienda: EstadoTienda;
+  url: string;
+  slug: string;
+  tieneProductos: boolean;
+  pasoAlta: number | null;
+}
+
+export function fetchTienda(token: string) {
+  return request<TiendaPublica>("/tenant/tienda", { headers: authHeaders(token) });
+}
+
+export function fetchPlanAlta(token: string) {
+  return request<PlanAlta>("/tenant/alta/plan", { headers: authHeaders(token) });
+}
+
+export function elegirPlanAlta(token: string, planId: string | null) {
+  return request<PlanAlta>("/tenant/alta/plan", { method: "PUT", headers: authHeaders(token), body: JSON.stringify({ planId }) });
+}
+
+export function fetchRevisionAlta(token: string) {
+  return request<RevisionAlta>("/tenant/alta/revision", { headers: authHeaders(token) });
+}
+
+export function cambiarNombreAlta(token: string, nombre: string) {
+  return request<{ nombre: string }>("/tenant/alta/negocio", { method: "PATCH", headers: authHeaders(token), body: JSON.stringify({ nombre }) });
+}
+
+export function publicarDespues(token: string) {
+  return request<TiendaPublica>("/tenant/alta/publicar-despues", { method: "POST", headers: authHeaders(token) });
 }

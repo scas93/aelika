@@ -13,6 +13,9 @@ import { StripeModule } from '../stripe/stripe.module';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module';
 import { TenantAvisosController } from './tenant-avisos.controller';
 import { TenantAvisosService } from './tenant-avisos.service';
+import { TenantPublicacionController } from './tenant-publicacion.controller';
+import { TenantPublicacionService } from './tenant-publicacion.service';
+import { CorreoCuentaService } from '../correos/correo-cuenta.service';
 
 @Module({
   imports: [StripeModule, NotificacionesModule],
@@ -23,6 +26,7 @@ import { TenantAvisosService } from './tenant-avisos.service';
     TenantVentaController,
     TenantCobroController,
     TenantAvisosController,
+    TenantPublicacionController,
   ],
   providers: [
     TenantService,
@@ -30,6 +34,8 @@ import { TenantAvisosService } from './tenant-avisos.service';
     TenantVentaService,
     TenantCobroService,
     TenantAvisosService,
+    TenantPublicacionService,
+    CorreoCuentaService,
     R2StorageService,
   ],
 })

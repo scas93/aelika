@@ -1,7 +1,11 @@
 import request from 'supertest';
 import { bodyCheckout, postCheckout, usarSuite } from './helpers';
 import { apiRol } from './b2b-helpers';
-import { LLAVE_PLATAFORMA, registrarYVerificar } from './registro-helpers';
+import {
+  listaParaPublicar,
+  LLAVE_PLATAFORMA,
+  registrarYVerificar,
+} from './registro-helpers';
 
 // Plan, estado de cuenta y prueba gratis de cada negocio frente a Aelika (fase 1: solo se guardan) y su gestión por el operador
 // de la plataforma (/platform/*, llave PLATFORM_ADMIN_KEY).
@@ -53,6 +57,7 @@ describe('Plan, estado de cuenta y prueba gratis', () => {
     it('al publicar por primera vez, la prueba dura 15 días; publicar otra vez no la mueve', async () => {
       const { t, token } = await registrarB2c('tienda-dos');
       const api = request(s.h.app.getHttpServer());
+      await listaParaPublicar(s.h, 'tienda-dos');
       const publicar = () => api.post('/tenant/me/publicar').set('Authorization', `Bearer ${token}`);
       const primera = await publicar();
       expect(primera.status).toBe(200);
@@ -70,6 +75,7 @@ describe('Plan, estado de cuenta y prueba gratis', () => {
     it('con la prueba apagada a nivel plataforma, publicar deja el negocio ACTIVA y sin fecha', async () => {
       expect((await operador('patch', '/platform/config').send({ pruebaActiva: false })).status).toBe(200);
       const { token } = await registrarB2c('tienda-tres');
+      await listaParaPublicar(s.h, 'tienda-tres');
       const r = await request(s.h.app.getHttpServer()).post('/tenant/me/publicar').set('Authorization', `Bearer ${token}`);
       expect(r.body).toMatchObject({ estadoCuenta: 'ACTIVA', pruebaTerminaAt: null });
     });

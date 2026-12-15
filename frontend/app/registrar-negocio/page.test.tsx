@@ -31,6 +31,13 @@ const api = {
   guardarAvisosAlta: vi.fn(),
   conectarTelegram: vi.fn(),
   deleteNotificacionCanal: vi.fn(),
+  fetchPlanAlta: vi.fn(),
+  elegirPlanAlta: vi.fn(),
+  fetchRevisionAlta: vi.fn(),
+  cambiarNombreAlta: vi.fn(),
+  publicarTienda: vi.fn(),
+  publicarDespues: vi.fn(),
+  fetchTienda: vi.fn(),
 };
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -56,6 +63,13 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   guardarAvisosAlta: (t: string, p: unknown) => api.guardarAvisosAlta(t, p),
   conectarTelegram: (t: string) => api.conectarTelegram(t),
   deleteNotificacionCanal: (t: string, id: string) => api.deleteNotificacionCanal(t, id),
+  fetchPlanAlta: (t: string) => api.fetchPlanAlta(t),
+  elegirPlanAlta: (t: string, p: string) => api.elegirPlanAlta(t, p),
+  fetchRevisionAlta: (t: string) => api.fetchRevisionAlta(t),
+  cambiarNombreAlta: (t: string, n: string) => api.cambiarNombreAlta(t, n),
+  publicarTienda: (t: string) => api.publicarTienda(t),
+  publicarDespues: (t: string) => api.publicarDespues(t),
+  fetchTienda: (t: string) => api.fetchTienda(t),
 }));
 
 const COBRO = { aceptaEfectivo: true, aceptaTarjeta: true, stripeCuenta: false, chargesEnabled: false, payoutsEnabled: false, stripeDisponible: true, pasoAlta: 6 };
@@ -597,7 +611,7 @@ describe("paso 7: cómo te enteras", () => {
   }
   afterEach(() => vi.useRealTimers());
 
-  it("correo encendido con el de la cuenta, Telegram apagado; con Continuar guarda y entra al panel", async () => {
+  it("correo encendido con el de la cuenta, Telegram apagado; con Continuar guarda y sigue al paso 8", async () => {
     await enPaso7();
     expect(correo().checked).toBe(true);
     expect(campoCorreo().value).toBe("ana@b.mx");
@@ -606,9 +620,9 @@ describe("paso 7: cómo te enteras", () => {
     screen.getByText("Puedes publicar solo con aviso por correo");
     expect(api.conectarTelegram).not.toHaveBeenCalled();
     continuar();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(api.fetchPlanAlta).toHaveBeenCalled());
     expect(api.guardarAvisosAlta.mock.calls[0][1]).toEqual({ correo: true, correoDestino: "ana@b.mx", telegram: false });
-    expect(JSON.parse(localStorage.getItem("aelika_session")!).pasoAlta).toBeUndefined();
+    expect(JSON.parse(localStorage.getItem("aelika_session")!).pasoAlta).toBe(8);
   });
 
   it("correo mal escrito o ningún canal: error claro y no avanza", async () => {
@@ -634,7 +648,7 @@ describe("paso 7: cómo te enteras", () => {
     screen.getByText(/Telegram todavía no está conectado/);
     expect(screen.getByRole("link", { name: "Abrir Telegram" }).getAttribute("href")).toBe(ENLACE);
     continuar();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(api.fetchPlanAlta).toHaveBeenCalled());
   });
 
   it("pasa a «Conectado» solo, sin recargar, y se puede desconectar", async () => {
@@ -688,7 +702,7 @@ describe("paso 7: cómo te enteras", () => {
     screen.getByText("Telegram no está disponible por ahora");
     expect(screen.queryByRole("button", { name: "Conectar Telegram" })).toBeNull();
     continuar();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(api.fetchPlanAlta).toHaveBeenCalled());
   });
 
   it("sin red al guardar: Reintentar con lo elegido intacto, también al salir y volver", async () => {
@@ -701,7 +715,19 @@ describe("paso 7: cómo te enteras", () => {
     await enPaso7();
     expect(campoCorreo().value).toBe("cocina@b.mx");
     continuar();
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(api.fetchPlanAlta).toHaveBeenCalled());
+  });
+
+  it("canal de correo apagado: no queda marcado y lo explica", async () => {
+    // Sin usar enPaso7: aquí la casilla de correo no existe.
+    localStorage.setItem("aelika_session", JSON.stringify({ ...SESION, pasoAlta: 7 }));
+    api.fetchAvisosAlta.mockResolvedValue({ ...AVISOS, correo: { activo: false, destino: "x@y.mx", bloqueado: true } });
+    render(<RegisterPage />);
+    await screen.findByText("El aviso por correo no se puede encender aquí");
+    expect(screen.queryByRole("checkbox", { name: "Avisarme por correo" })).toBeNull();
+    continuar();
+    screen.getByText("Elige al menos un aviso");
+    expect(api.guardarAvisosAlta).not.toHaveBeenCalled();
   });
 
   it("al volver con Telegram ya conectado, se ve «Conectado»; «Atrás» va al paso 6", async () => {
@@ -711,5 +737,154 @@ describe("paso 7: cómo te enteras", () => {
     api.fetchCobro.mockResolvedValue({ ...COBRO, pasoAlta: 7 });
     fireEvent.click(boton("Atrás"));
     await paso(6);
+  });
+});
+
+const PLAN = {
+  planes: [{ id: "p1", nombre: "Básico", precioMensual: "299" }, { id: "p2", nombre: "Plus", precioMensual: "499" }],
+  planId: "p1",
+  prueba: { dias: 15, termina: "2026-12-29T18:00:00.000Z" },
+  pasoAlta: 8,
+};
+const REVISION = {
+  email: "x@y.mx",
+  negocio: { nombre: "Panadería La Espiga", giro: "RETAIL" },
+  url: "https://pide.aelika.com/la-espiga",
+  marca: { color: "TINTA", logoUrl: null },
+  venta: { horarioAtencion: horarioInicial(), anticipacionPickupMinutos: 1440, diasMaxAgendarPickup: 7 },
+  cobro: { efectivo: true, tarjeta: false, tarjetaPendiente: false },
+  avisos: { correo: "x@y.mx", telegram: false, telegramConectado: false },
+  plan: { nombre: "Básico", precioMensual: "299" },
+  prueba: PLAN.prueba,
+  faltan: [] as { paso: number; titulo: string }[],
+  estadoTienda: "BORRADOR",
+  pasoAlta: 9,
+};
+
+describe("pasos 8 a 10: plan, revisar y publicar", () => {
+  beforeEach(() => {
+    api.fetchPlanAlta.mockResolvedValue(PLAN);
+    api.elegirPlanAlta.mockResolvedValue({ ...PLAN, pasoAlta: 9 });
+    api.fetchRevisionAlta.mockResolvedValue(REVISION);
+    api.fetchTienda.mockResolvedValue({ aplica: true, estadoTienda: "PUBLICADA", url: "https://pide.aelika.com/la-espiga", slug: "la-espiga", tieneProductos: false, pasoAlta: null });
+    api.publicarTienda.mockResolvedValue({});
+    api.publicarDespues.mockResolvedValue({});
+  });
+
+  const entrar = async (paso: number, titulo: string) => {
+    localStorage.setItem("aelika_session", JSON.stringify({ ...SESION, pasoAlta: paso }));
+    render(<RegisterPage />);
+    await screen.findByRole("heading", { name: titulo });
+  };
+  const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { name: nombre }));
+
+  it("paso 8: planes reales, fecha y cobro cero; guarda el elegido y conserva la elección al reintentar", async () => {
+    await entrar(8, "Empieza tu prueba gratis");
+    screen.getByText("29 de diciembre de 2026");
+    screen.getByText("$0.00");
+    fireEvent.click(screen.getByRole("radio", { name: /Plus/ }));
+    api.elegirPlanAlta.mockRejectedValueOnce(new TypeError("sin red"));
+    pulsar("Continuar");
+    await screen.findByRole("button", { name: "Reintentar" });
+    expect((screen.getByRole("radio", { name: /Plus/ }) as HTMLInputElement).checked).toBe(true);
+    pulsar("Reintentar");
+    await screen.findByRole("heading", { name: "Revisa y publica" });
+    expect(api.elegirPlanAlta).toHaveBeenLastCalledWith(SESION.accessToken, "p2");
+  });
+
+  it("paso 8 sin prueba: no promete ninguna", async () => {
+    api.fetchPlanAlta.mockResolvedValue({ ...PLAN, planes: [PLAN.planes[0]], prueba: null });
+    await entrar(8, "Elige tu plan");
+    expect(screen.queryByText(/prueba/i)).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+  });
+
+  it("paso 9: resumen con datos reales y «Cambiar» regresa al 9 desde cada bloque", async () => {
+    api.fetchMarca.mockResolvedValue({ nombre: "La Espiga", slug: "la-espiga", tipoStorefront: "RETAIL_B2C", logoUrl: null, colorMarca: "TINTA", pasoAlta: 9 });
+    api.fetchVenta.mockResolvedValue({ horarioAtencion: horarioInicial(), anticipacionPickupMinutos: 1440, diasMaxAgendarPickup: 7, configurado: true, pasoAlta: 9 });
+    api.fetchCobro.mockResolvedValue({ aceptaEfectivo: true, aceptaTarjeta: true, stripeCuenta: false, chargesEnabled: false, payoutsEnabled: false, stripeDisponible: true, pasoAlta: 9 });
+    api.fetchAvisosAlta.mockResolvedValue({
+      aplica: true,
+      algunCanal: true,
+      correo: { activo: false, destino: "x@y.mx", bloqueado: false },
+      telegram: { activo: true, conectado: true, disponible: true, canalId: "c", bloqueado: false },
+      pasoAlta: 9,
+    });
+    await entrar(9, "Revisa y publica");
+    for (const texto of ["Panadería La Espiga · Retail", "pide.aelika.com/la-espiga", "Pedidos con 1 día de anticipación y hasta 7 días adelante", "Lunes a sábado, 09:00 a 18:00", "Domingo cerrado", "Pago al recoger", "Prueba de 15 días"])
+      screen.getByText(texto);
+    screen.getByText("x@y.mx · Telegram sin conectar");
+
+    const bloques: [string, string][] = [
+      ["negocio", "Cambia tu negocio"],
+      ["marca", "Dale tu estilo a la tienda"],
+      ["cómo vendes", "Elige cómo vendes"],
+      ["horario", "Elige cómo vendes"],
+      ["cómo cobras", "Elige cómo te pagan"],
+      ["avisos", "¿Cómo te avisamos?"],
+      ["plan", "Empieza tu prueba gratis"],
+    ];
+    for (const [bloque, titulo] of bloques) {
+      pulsar(`Cambiar ${bloque}`);
+      await screen.findByRole("heading", { name: titulo });
+      await screen.findByRole("button", { name: "Atrás" });
+      // Con «Atrás» se vuelve al 9 sin guardar.
+      pulsar("Atrás");
+      await screen.findByRole("heading", { name: "Revisa y publica" });
+    }
+
+    // Guardando también regresa al 9.
+    api.guardarAvisosAlta.mockResolvedValue({});
+    pulsar("Cambiar avisos");
+    await screen.findByRole("checkbox", { name: "Avisarme por Telegram" });
+    // Muestra lo guardado: el correo apagado no se vuelve a encender solo.
+    expect((screen.getByRole("checkbox", { name: "Avisarme por correo" }) as HTMLInputElement).checked).toBe(false);
+    pulsar("Continuar");
+    await screen.findByRole("heading", { name: "Revisa y publica" });
+  });
+
+  it("publicar: confirma, «Todavía no» cierra, un doble clic publica una vez y llega al paso 10", async () => {
+    await entrar(9, "Revisa y publica");
+    pulsar("Publicar tienda");
+    screen.getByRole("dialog", { name: "¿Publicar tu tienda?" });
+    pulsar("Todavía no");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.publicarTienda).not.toHaveBeenCalled();
+    pulsar("Publicar tienda");
+    const boton = screen.getByRole("button", { name: "Publicar" });
+    fireEvent.click(boton);
+    fireEvent.click(boton);
+    await screen.findByRole("heading", { name: "Tu tienda está lista" });
+    expect(api.publicarTienda).toHaveBeenCalledTimes(1);
+    await screen.findByText("Todavía no tienes productos");
+    expect((screen.getByLabelText("Tu liga") as HTMLInputElement).value).toBe("pide.aelika.com/la-espiga");
+    screen.getByRole("button", { name: "Descargar QR" });
+    expect(JSON.parse(localStorage.getItem("aelika_session")!).pasoAlta).toBeUndefined();
+    pulsar("Agregar producto");
+    expect(push).toHaveBeenCalledWith("/dashboard/catalogo");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("si falta un paso, no publica y dice cuál con enlace", async () => {
+    api.fetchRevisionAlta.mockResolvedValue({ ...REVISION, faltan: [{ paso: 6, titulo: "Cómo cobras" }] });
+    api.fetchCobro.mockResolvedValue({ aceptaEfectivo: false, aceptaTarjeta: false, stripeCuenta: false, chargesEnabled: false, payoutsEnabled: false, stripeDisponible: true, pasoAlta: 9 });
+    await entrar(9, "Revisa y publica");
+    pulsar("Publicar tienda");
+    screen.getByText("Todavía no puedes publicar");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pulsar("Paso 6: Cómo cobras");
+    await screen.findByRole("heading", { name: "Elige cómo te pagan" });
+  });
+
+  it("error al publicar: se puede reintentar; «Publicar después» deja el borrador y entra al panel", async () => {
+    api.publicarTienda.mockRejectedValueOnce(new TypeError("sin red"));
+    await entrar(9, "Revisa y publica");
+    pulsar("Publicar tienda");
+    pulsar("Publicar");
+    await screen.findByText("No pudimos publicar tu tienda");
+    screen.getByRole("button", { name: "Reintentar" });
+    pulsar("Publicar después e ir a mi panel");
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    expect(api.publicarDespues).toHaveBeenCalled();
   });
 });

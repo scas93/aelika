@@ -4,7 +4,7 @@ Código: `backend/src/auth/`, `backend/src/correos/`, `frontend/app/registrar-ne
 
 ## Alta autoservicio por pasos (solo menudeo B2C)
 
-Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLIC_REGISTRO_ABIERTO=true`). **Construidos: 1 a 6.** Al terminar el 6 se entra al panel; 7–9 (cómo te enteras, plan, publicar/revisión) no existen aún.
+Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLIC_REGISTRO_ABIERTO=true`). **Construidos: los 9**, más la pantalla final «Tu tienda está lista».
 
 | Paso | Pide | Qué queda guardado |
 |---|---|---|
@@ -15,6 +15,8 @@ Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLI
 | 5. Cómo vendes | horario, anticipación y horizonte para recoger en tienda (`PUT /tenant/alta/venta`) | `horarioAtencion`, `anticipacionPickupMinutos`, `diasMaxAgendarPickup` y `pasoAlta = 6`, todo al continuar |
 | 6. Cómo cobras | efectivo y tarjeta; conectar Stripe es opcional (`PUT /tenant/alta/cobro`) | `aceptaEfectivo`, `aceptaTarjeta` y `pasoAlta = 7`, al continuar |
 | 7. Cómo te enteras | correo y Telegram para los avisos de pedidos (`PUT /tenant/alta/avisos`) | canales, «Pedido recibido» activado en los elegidos y `pasoAlta = 8`, al continuar (Telegram queda conectado desde antes, al tocar Iniciar) |
+| 8. Tu plan | plan mensual del catálogo; sin tarjeta ni cobro (`PUT /tenant/alta/plan`) | `planId` (con bitácora, actor `NEGOCIO`) y `pasoAlta = 9` |
+| 9. Revisar y publicar | resumen de lo elegido (`GET /tenant/alta/revision`) y `POST /tenant/me/publicar` | tienda publicada, prueba iniciada y `pasoAlta = null` |
 
 - **Cuenta sin negocio** (`CuentaSinNegocio`, tabla `cuentas_sin_negocio`): no es `User` ni `Tenant`. Así no existe nada que aparezca en listados, aparte un slug o pase por los filtros de multi-tenancy; `User.tenantId` sigue obligatorio. Al crear el negocio, el `User` hereda su id.
 - **Token del alta:** JWT firmado con un secreto distinto (`JWT_SECRET` + `:alta`): no sirve como sesión de panel ni al revés. Solo abre `GET /auth/alta` y `POST /auth/alta/negocio` (`AltaGuard`).
@@ -22,20 +24,27 @@ Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLI
 - **Idempotencia y carrera:** repetir el paso 3 tras un éxito devuelve la sesión del negocio ya creado. Si dos toman la misma liga, la transacción del segundo se revierte (409 `SLUG_OCUPADO`) y conserva su cuenta.
 - **Liga:** se revisa en vivo (`GET /auth/slug-availability` → `{ available, motivo: INVALIDO | RESERVADO | EN_USO | null }`), se crea en el paso 3 y no hay forma de cambiarla. El dominio que se muestra sale de `frontend/lib/liga.ts` (`STOREFRONT_HOST`, o `pide.aelika.com`); las ligas que arma la API usan `STOREFRONT_BASE_URL` (deben apuntar al mismo sitio).
 - **Giro:** el alta solo acepta `RETAIL` (`auth/dto/alta-negocio.dto.ts`). Gimnasios, salones y B2B/mayoreo se muestran como «Próximamente». Ajustes muestra «Retail» solo a quien ya lo tiene.
-- **Paso 4:** «Continuar» funciona sin subir ni elegir nada (queda Tinta y sin logo). No hay «Atrás» (volver al paso 3 no tiene sentido: el negocio ya existe): hay **«Salir»**, que cierra la sesión. Mientras `Tenant.pasoAlta` sea 4, 5, 6 o 7, la sesión del Admin trae ese `pasoAlta` y `/login` lo regresa a ese paso. El logo y el color se comportan como en Ajustes (ver [pedidos-b2c.md](pedidos-b2c.md), «Marca del negocio»). **Del paso 5 en adelante, «Atrás» regresa al paso anterior** (desde el 5 se ve el 4, y al volver se conserva lo elegido sin guardar).
+- **Paso 4:** «Continuar» funciona sin subir ni elegir nada (queda Tinta y sin logo). No hay «Atrás» (volver al paso 3 no tiene sentido: el negocio ya existe): hay **«Salir»**, que cierra la sesión. Mientras `Tenant.pasoAlta` sea de 4 a 9, la sesión del Admin trae ese `pasoAlta` y `/login` lo regresa a ese paso. El logo y el color se comportan como en Ajustes (ver [pedidos-b2c.md](pedidos-b2c.md), «Marca del negocio»). **Del paso 5 en adelante, «Atrás» regresa al paso anterior** (desde el 5 se ve el 4, y al volver se conserva lo elegido sin guardar).
 - **Paso 5:** recoger en tienda va incluido (sin interruptor); **no ofrece entrega a domicilio** ni toca sus reglas (se enciende en Ajustes → Envíos al crear zonas). Valores iniciales: lunes a sábado 09:00–18:00, domingo cerrado, anticipación 1 día, horizonte 7 días. Horas en punto de 05:00 a 23:00; anticipación 2 h, 4 h, 1 día, 2 días o apagada (0; sigue el margen de 15 min del servidor); horizonte 7, 15 o 30. Reglas (servidor y pantalla): cierre posterior a la apertura y al menos un día abierto. Botón siempre encendido; los errores salen al presionarlo. Antes de terminar el paso el negocio conserva su horario vacío (cerrado).
 - **`/tenant/alta/venta`** (solo Admin): `GET` devuelve lo guardado y `configurado` (lo usará la revisión del paso 9); `PUT` exige `pasoAlta >= 5` (409 en un negocio que no viene del alta o que sigue en el paso 4).
 - **Paso 6:** «Pago al recoger» encendido y «Pago en línea con Stripe» apagado. Debe quedar un método activo (la tarjeta cuenta solo con Stripe conectado); se puede seguir sin conectar. «Conectar Stripe» sale en la misma pestaña y regresa a este paso; lo marcado sin guardar se conserva en el navegador (`aelika_alta_cobro:<correo>`). Estados y criterio en [stripe-pagos.md](stripe-pagos.md). `GET`/`PUT /tenant/alta/cobro` (solo Admin; `PUT` exige `pasoAlta >= 6`).
 - **Paso 7:** «Avisarme por correo» encendido, con el correo de la cuenta (editable); Telegram apagado y opcional. No se continúa sin un canal que de verdad pueda avisar: Telegram marcado sin conectar no cuenta. Lo marcado sin guardar se conserva en el navegador (`aelika_alta_avisos:<correo>`). `GET`/`PUT /tenant/alta/avisos` (solo Admin; `PUT` exige `pasoAlta >= 7`). Reglas, conexión con Telegram y la alerta del panel en [notificaciones.md](notificaciones.md), «Avisos de pedido nuevo». Un negocio del alta que terminó el paso 6 antes de existir el 7 (`pasoAlta = 7`) lo ve en su siguiente inicio de sesión.
-- El alta no pide horario ni ubicación: el negocio nace con el horario vacío (se llena en Ajustes).
+- El alta no pide ubicación; el horario se llena en el paso 5.
+- **Paso 8:** lista los planes activos con su nombre y precio del catálogo (preselecciona el asignado). Con prueba, muestra duración y la fecha en que terminaría si publica hoy; con la prueba apagada (o un negocio que ya no está `EN_PRUEBA`) se titula «Elige tu plan» y no menciona ninguna prueba. Sin planes activos se continúa sin elegir.
+- **Paso 9:** cada bloque tiene «Cambiar» (negocio: solo el nombre, `PATCH /tenant/alta/negocio`; la liga y la cuenta no cambian) y tanto «Continuar» como «Atrás» regresan al 9. «Publicar tienda» confirma y publica; si falta algo, nombra los pasos con enlace. «Publicar después e ir a mi panel» (`POST /tenant/alta/publicar-despues`) termina el alta y deja el borrador: se publica desde «Mi liga y QR».
+- **Paso 10:** liga, «Copiar liga», QR y «Descargar QR» (PNG de 2048 × 2048, `components/qr-tienda.tsx`), «Agregar producto» e «Ir a mi panel»; el aviso de productos solo si no hay ninguno. No es un paso guardado: al volver a entrar se llega al panel.
 - **Aspecto:** sigue el diseño «Alta Retail», con paleta propia `alta-*` (`app/globals.css`, solo modo claro) y Figtree (`app/registrar-negocio/layout.tsx`); no usa los colores del panel. La cabecera usa el logo oficial (`frontend/public/marca/aelika-logo-color-claro.svg`, versión a color para fondo claro; lugar para los recursos de marca). No se muestra la línea de aceptación de términos: **no existen aún las páginas de Términos ni de Aviso de privacidad**; hay que publicarlas y enlazarlas antes de abrir el registro en producción.
 - **Errores:** el botón principal siempre está encendido; al presionarlo, lo inválido se marca bajo su campo (`components/alta/ui.tsx`). Sin red o con 5xx sale un aviso arriba del panel con «Reintentar» y lo escrito se conserva; los demás rechazos (p. ej. límite de intentos) muestran el mensaje del servidor sin reintento.
-- **Agregar un paso:** pantalla nueva en `app/registrar-negocio/page.tsx` (los títulos y el total viven en `components/alta/pasos.ts`). Desde el paso 4 el avance vive en `Tenant.pasoAlta` (paso pendiente; `null` = negocio sin alta por pasos; los números están en `backend/src/common/alta-pasos.ts`). Se retoman del 4 al 7: al construir el 8 hay que sumarlo a `pasoAltaPendiente` y a la reanudación del recorrido.
+- **Agregar un paso:** pantalla nueva en `app/registrar-negocio/page.tsx` (los títulos y el total viven en `components/alta/pasos.ts`). Desde el paso 4 el avance vive en `Tenant.pasoAlta` (paso pendiente; `null` = negocio sin alta por pasos; los números están en `backend/src/common/alta-pasos.ts`). Se retoman del 4 al 9 (con la tienda ya publicada, 8 y 9 no quedan pendientes).
 
 Errores del código: `CODIGO_INCORRECTO`, `CODIGO_VENCIDO`, `CODIGO_AGOTADO` (400) y `REGISTRO_VENCIDO` (410).
 
 - **Código:** 6 dígitos, 10 minutos, 5 intentos, un solo uso; se guarda solo su HMAC. Ligado al `registroId` (no al correo): el registro de un tercero con el mismo correo no sirve para verificar el tuyo.
 - **B2B y hotel** (y cualquier alta hecha por Aelika): `POST /platform/tenants` con `X-Platform-Key` (ver [plataforma-cuentas.md](plataforma-cuentas.md)): datos del dueño y del negocio, cualquier tipo, sin verificación. Los usuarios creados en Ajustes → Equipo, seeds y scripts tampoco verifican nada.
+
+## Correo de bienvenida
+
+Se manda al Admin que publica, solo desde la petición que de verdad publicó (`updateMany` condicionado a `BORRADOR`), así que sale una vez y nunca a negocios ya publicados. Lleva su nombre, la liga, el fin de la prueba (si la hay) y «Entrar a mi panel» (el origen de la petición, si está en `CORS_ORIGINS`). No se espera: un fallo no detiene la publicación y queda en Sentry; no se reintenta. Diseño propio en `correos/correo-bienvenida.ts`.
 
 ## Sin enumeración de correos
 
@@ -67,7 +76,7 @@ No hay límite global: la tienda pública, el portal, el bot y los webhooks no c
 
 ## Correos de cuenta
 
-`correos/plantilla-correo.ts` (`armarCorreoCuenta`: asunto, HTML y texto con la marca de Aelika) + `CorreoCuentaService.enviar`, sobre `CorreoProvider` (Resend) con remitente «Aelika». Los siguientes correos (bienvenida, prueba por terminar) se construyen igual. Variables: `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `REDIS_URL`; en local sin Resend, `CORREO_LOG_LOCAL=true` escribe el correo (con el código) en el log.
+`correos/plantilla-correo.ts` (`armarCorreoCuenta`: asunto, HTML y texto con la marca de Aelika) + `CorreoCuentaService.enviar`, sobre `CorreoProvider` (Resend) con remitente «Aelika». Los correos con diseño propio (bienvenida) usan `CorreoCuentaService.enviarArmado`. Variables: `RESEND_API_KEY`, `RESEND_FROM_ADDRESS`, `REDIS_URL`; en local sin Resend, `CORREO_LOG_LOCAL=true` escribe el correo (con el código) en el log.
 
 ## Pruebas
 

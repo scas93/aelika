@@ -13,6 +13,7 @@ import {
   IconHome,
   IconKey,
   IconPackage,
+  IconQrcode,
   IconReceipt2,
   IconRobot,
   IconSettings,
@@ -63,6 +64,8 @@ export const ALL_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/pedidos-b2b/dia", label: "Entregas del día", icon: IconTruckDelivery },
   { href: "/dashboard/pedidos-b2b/historico", label: "Históricos", icon: IconHistory },
   { href: "/dashboard/catalogo", label: "Catálogo", icon: IconClipboardList },
+  // Solo menudeo, Admin y Gerente (publicar es solo del Admin).
+  { href: "/dashboard/mi-liga", label: "Mi liga y QR", icon: IconQrcode },
   { href: "/dashboard/clientes", label: "Clientes", icon: IconUsers },
   // Solo Admin (rol DUENO) y solo mayoreo (ver getNavItems).
   { href: "/dashboard/adopcion", label: "Adopción", icon: IconChartBar },
@@ -176,6 +179,7 @@ export function getNavItems(rol: Role, tipoStorefront: TipoStorefront, modulosDe
     if (item.href === "/dashboard") return tipoStorefront === "RETAIL_B2B" || rol !== "OPERADOR";
     if (item.href === "/dashboard/lealtad") return moduloActivo(modulosDesactivados, "LEALTAD");
     if (item.href === "/dashboard/catalogo") return rol !== "OPERADOR";
+    if (item.href === "/dashboard/mi-liga") return rol !== "OPERADOR" && tipoStorefront === "RETAIL_B2C";
     if (item.href === "/dashboard/adopcion") return rol === "DUENO" && tipoStorefront === "RETAIL_B2B";
     if (item.href === "/dashboard/clientes") return rol === "GERENTE" || rol === "DUENO";
     if (item.href === "/dashboard/ajustes") return puedeVerAjustes(rol);

@@ -169,9 +169,10 @@ describe('Avisos de pedido nuevo', () => {
     expect(r.body).toEqual({
       aplica: true,
       algunCanal: false,
-      correo: { activo: false, destino: '' },
+      correo: { activo: false, destino: '', bloqueado: false },
       telegram: {
         activo: false,
+        bloqueado: false,
         conectado: false,
         disponible: true,
         canalId: null,
@@ -213,7 +214,7 @@ describe('Avisos de pedido nuevo', () => {
     });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({
-      pasoAlta: null,
+      pasoAlta: 8,
       algunCanal: true,
       correo: { activo: true, destino: d.email },
     });
@@ -225,7 +226,7 @@ describe('Avisos de pedido nuevo', () => {
         e.activo,
       ]),
     ).toEqual([['PEDIDO_RECIBIDO', 'NEGOCIO', 'CORREO', true]]);
-    expect((await d.login()).body.pasoAlta).toBeUndefined();
+    expect((await d.login()).body.pasoAlta).toBe(8);
 
     await llegaUnPedido(d.tenant.id, 'solo-correo');
     expect(await despachar()).toEqual([
@@ -406,5 +407,153 @@ describe('Avisos de pedido nuevo', () => {
       .put('/notificaciones/pedido-nuevo')
       .send({ correo: true, correoDestino: 'x@y.mx', telegram: false })
       .expect(403);
+  });
+
+  /** Deja al negocio semilla (ya existente) solo con los canales que pida la prueba. */
+  async function sinCanales() {
+    const tenantId = s.base.tenant.id;
+    await s.h.prisma.notificacionEventoConfig.deleteMany({
+      where: { tenantId },
+    });
+    await s.h.prisma.notificacionCanalConfig.deleteMany({
+      where: { tenantId },
+    });
+    const canal = (data: {
+      tipo: 'CORREO' | 'TELEGRAM';
+      config: object;
+      activo?: boolean;
+      conectado?: boolean;
+    }) =>
+      s.h.prisma.notificacionCanalConfig.create({
+        data: { tenantId, ...data },
+      });
+    const evento = (
+      canalConfigId: string,
+      nombre: 'PEDIDO_RECIBIDO' | 'PEDIDO_CONFIRMADO' | 'PAGO_CONFIRMADO',
+      audiencia: 'NEGOCIO' | 'CLIENTE',
+    ) =>
+      s.h.prisma.notificacionEventoConfig.create({
+        data: { tenantId, canalConfigId, evento: nombre, audiencia },
+      });
+    const foto = async () => ({
+      canales: await s.h.prisma.notificacionCanalConfig.findMany({
+        where: { tenantId },
+        orderBy: { id: 'asc' },
+      }),
+      eventos: await eventos(tenantId),
+    });
+    return { canal, evento, foto };
+  }
+
+  it('Telegram con chat pero marcado como no conectado: recibe, no hay alerta y guardar no se lo apaga', async () => {
+    const { canal, evento, foto } = await sinCanales();
+    const tg = await canal({
+      tipo: 'TELEGRAM',
+      config: { chatId: '321' },
+      conectado: false,
+    });
+    await evento(tg.id, 'PEDIDO_RECIBIDO', 'NEGOCIO');
+    const dueno = apiRol(s.h, s.base, 'DUENO');
+    const estado = (await dueno.get('/notificaciones/pedido-nuevo')).body;
+    expect(estado).toMatchObject({
+      algunCanal: true,
+      telegram: { activo: true, conectado: true },
+    });
+    const antes = (await foto()).eventos;
+    await dueno
+      .put('/notificaciones/pedido-nuevo')
+      .send({ correo: false, telegram: estado.telegram.activo })
+      .expect(200);
+    expect((await foto()).eventos).toEqual(antes);
+    s.h.fakes.queueAdd.mockClear();
+    s.h.fakes.queueAdd.mock.calls.push([
+      'despachar',
+      {
+        tenantId: s.base.tenant.id,
+        evento: 'PEDIDO_RECIBIDO',
+        mensaje: { asunto: 'a', texto: 'b' },
+      },
+    ]);
+    expect(await despachar()).toEqual([
+      { canal: 'TELEGRAM', destinatario: '321' },
+    ]);
+  });
+
+  it('un canal de correo apagado no se reactiva ni enciende los correos a clientes', async () => {
+    const { canal, evento, foto } = await sinCanales();
+    const correo = await canal({
+      tipo: 'CORREO',
+      activo: false,
+      config: { nombreRemitente: 'Mi Café', correoDestino: 'yo@x.mx' },
+    });
+    await evento(correo.id, 'PEDIDO_CONFIRMADO', 'CLIENTE');
+    const tg = await canal({ tipo: 'TELEGRAM', config: { chatId: '5' } });
+    const dueno = apiRol(s.h, s.base, 'DUENO');
+    const guardar = (correoElegido: boolean) =>
+      dueno.put('/notificaciones/pedido-nuevo').send({
+        correo: correoElegido,
+        correoDestino: 'otro@x.mx',
+        telegram: true,
+      });
+    expect(
+      (await dueno.get('/notificaciones/pedido-nuevo')).body.correo,
+    ).toMatchObject({ activo: false, bloqueado: true });
+
+    const antes = await foto();
+    const rechazo = await guardar(true);
+    expect(rechazo.status).toBe(409);
+    expect(rechazo.body.code).toBe('CANAL_DE_AVISO_BLOQUEADO');
+    expect(await foto()).toEqual(antes);
+
+    // Guardar lo demás solo agrega «Pedido recibido» en Telegram; el canal de correo queda idéntico.
+    await guardar(false).expect(200);
+    const despues = await foto();
+    expect(despues.canales).toEqual(antes.canales);
+    expect(
+      despues.eventos.map((e) => [e.evento, e.canalConfigId, e.activo]).sort(),
+    ).toEqual(
+      [
+        ['PEDIDO_CONFIRMADO', correo.id, true],
+        ['PEDIDO_RECIBIDO', tg.id, true],
+      ].sort(),
+    );
+  });
+
+  it('un correo sin remitente con correos a clientes encendidos no se completa: empezarían a salir', async () => {
+    const { canal, evento, foto } = await sinCanales();
+    const correo = await canal({ tipo: 'CORREO', config: {} });
+    await evento(correo.id, 'PEDIDO_CONFIRMADO', 'CLIENTE');
+    const antes = await foto();
+    await apiRol(s.h, s.base, 'DUENO')
+      .put('/notificaciones/pedido-nuevo')
+      .send({ correo: true, correoDestino: 'yo@x.mx', telegram: false })
+      .expect(409);
+    expect(await foto()).toEqual(antes);
+  });
+
+  it('guardar no cambia los correos a clientes que el negocio dejó apagados ni sus otros avisos', async () => {
+    const { canal, evento, foto } = await sinCanales();
+    const correo = await canal({
+      tipo: 'CORREO',
+      config: { nombreRemitente: 'Mi Café' },
+    });
+    const apagado = await evento(correo.id, 'PEDIDO_CONFIRMADO', 'CLIENTE');
+    await s.h.prisma.notificacionEventoConfig.update({
+      where: { id: apagado.id },
+      data: { activo: false },
+    });
+    await evento(correo.id, 'PAGO_CONFIRMADO', 'NEGOCIO');
+    const dueno = apiRol(s.h, s.base, 'DUENO');
+    const otros = async () =>
+      (await foto()).eventos
+        .filter((e) => e.evento !== 'PEDIDO_RECIBIDO')
+        .map((e) => [e.evento, e.activo])
+        .sort();
+    const antes = await otros();
+    await dueno
+      .put('/notificaciones/pedido-nuevo')
+      .send({ correo: true, correoDestino: 'yo@x.mx', telegram: false })
+      .expect(200);
+    expect(await otros()).toEqual(antes);
   });
 });

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { bodyCheckout, postCheckout, usarSuite } from './helpers';
 import { apiRol } from './b2b-helpers';
-import { registrarYVerificar } from './registro-helpers';
+import { listaParaPublicar, registrarYVerificar } from './registro-helpers';
 
 // Paso 6 del alta, criterio único de «Conectado», regreso de Stripe y aislamiento entre negocios. Stripe es falso.
 const PANEL = 'http://localhost:3000';
@@ -98,6 +98,7 @@ describe('Métodos de pago y conexión con Stripe', () => {
     expect(r.status).toBe(200);
     // Sigue el paso 7 (avisos).
     expect(r.body).toMatchObject({ pasoAlta: 7, stripeCuenta: false });
+    await listaParaPublicar(s.h, 'solo-efectivo');
     await anon().post('/tenant/me/publicar').set(d.auth).expect(200);
     expect(await d.publica()).toMatchObject({
       aceptaEfectivo: true,
@@ -131,7 +132,11 @@ describe('Métodos de pago y conexión con Stripe', () => {
     });
     // En el alta no se pide correo: se usa el del Admin.
     expect((await d.tenant()).stripeContactEmail).toBe('con-stripe@cobro.mx');
-    await anon().post('/tenant/me/publicar').set(d.auth).expect(200);
+    // Se abre la tienda sin publicar por el endpoint: publicar termina el alta y la prueba sigue usando el paso 6.
+    await s.h.prisma.tenant.update({
+      where: { slug: 'con-stripe' },
+      data: { estadoTienda: 'PUBLICADA' },
+    });
 
     expect((await d.estado()).body).toMatchObject({ chargesEnabled: false });
     expect((await d.publica()).aceptaTarjeta).toBe(false);
