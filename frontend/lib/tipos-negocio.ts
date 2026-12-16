@@ -10,11 +10,20 @@
  */
 export const TIPOS_CONOCIDOS = ["RETAIL_B2C", "RETAIL_B2B", "HOTEL"] as const;
 
+/**
+ * El gimnasio va APARTE de `TIPOS_CONOCIDOS` a propósito: esa lista es la de quienes usan las pantallas y el menú de menudeo,
+ * mayoreo u hotel. El gimnasio tiene panel propio (ver docs/gimnasio.md) y cada pantalla que lo admita lo pide por nombre.
+ */
+export const TIPO_GIMNASIO = "GIMNASIO";
+
 export type TipoConocido = (typeof TIPOS_CONOCIDOS)[number];
 
 export function esTipoConocido(tipo: unknown): tipo is TipoConocido {
   return typeof tipo === "string" && (TIPOS_CONOCIDOS as readonly string[]).includes(tipo);
 }
+
+/** Rutas del panel que existen para un gimnasio. Cualquier otra muestra «no habilitado». */
+export const RUTAS_PANEL_GIMNASIO: readonly string[] = ["/dashboard", "/dashboard/cambiar-password"];
 
 /** `code` con el que la API rechaza (403) a un negocio de tipo no soportado. Solo este código marca el tipo de la sesión como desconocido. */
 export const CODIGO_TIPO_NO_SOPORTADO = "TIPO_NEGOCIO_NO_SOPORTADO";

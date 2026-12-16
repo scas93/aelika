@@ -7,7 +7,7 @@ import {
   TipoStorefront,
 } from '../../generated/prisma/client';
 import { normalizarTelefono } from '../common/telefono';
-import { exigirTipoSoportado } from '../common/tipo-negocio';
+import { TIPOS_COMERCIO, exigirTipo } from '../common/tipo-negocio';
 import { validarModalidadCliente } from '../common/modalidades-cobro';
 
 /**
@@ -278,7 +278,7 @@ export function canalDeNegocio(
   tipoStorefront: TipoStorefront,
   negocio?: string,
 ): ClienteCanal {
-  exigirTipoSoportado(tipoStorefront, 'canal de clientes', { negocio });
+  exigirTipo(tipoStorefront, TIPOS_COMERCIO, 'canal de clientes', { negocio });
   return tipoStorefront === TipoStorefront.RETAIL_B2B
     ? ClienteCanal.B2B
     : ClienteCanal.B2C;

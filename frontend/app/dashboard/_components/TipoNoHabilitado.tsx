@@ -1,8 +1,9 @@
 "use client";
 
 import type { ComponentType } from "react";
+import Link from "next/link";
 import { useSession } from "@/lib/session-context";
-import { esTipoConocido } from "@/lib/tipos-negocio";
+import { TIPO_GIMNASIO, esTipoConocido } from "@/lib/tipos-negocio";
 import Card from "./Card";
 
 /**
@@ -33,12 +34,28 @@ export function TipoNoHabilitado() {
 }
 
 /**
+ * Sección que no existe para el tipo del negocio (hoy, un gimnasio en una pantalla de menudeo, mayoreo u hotel). A diferencia de
+ * `TipoNoHabilitado`, se muestra dentro del panel, con su menú.
+ */
+export function SeccionNoHabilitada() {
+  return (
+    <Card className="flex flex-col items-start gap-3" padding={24}>
+      <p className="text-sm font-semibold text-admin-ink">Esta sección no está habilitada para tu tipo de negocio.</p>
+      <Link href="/dashboard" className="text-sm font-semibold text-admin-accent-dark underline">
+        Volver al inicio
+      </Link>
+    </Card>
+  );
+}
+
+/**
  * Envuelve una página del panel que decide qué mostrar según el tipo de negocio: con un tipo desconocido muestra el aviso en vez
- * de la pantalla. Con menudeo, mayoreo u hotel devuelve la página tal cual (mismos hooks, mismo resultado).
+ * de la pantalla. Un gimnasio ve «sección no habilitada». Con menudeo, mayoreo u hotel devuelve la página tal cual (mismos hooks, mismo resultado).
  */
 export function conTipoConocido<P extends object>(Pagina: ComponentType<P>): ComponentType<P> {
   function ConTipoConocido(props: P) {
     const { user } = useSession();
+    if (user.tenant.tipoStorefront === TIPO_GIMNASIO) return <SeccionNoHabilitada />;
     if (!esTipoConocido(user.tenant.tipoStorefront)) return <TipoNoHabilitado />;
     return <Pagina {...props} />;
   }

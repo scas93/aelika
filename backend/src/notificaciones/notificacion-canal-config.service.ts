@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantPrismaService } from '../prisma/tenant-prisma.service';
 import { NotificacionCanalTipo } from '../../generated/prisma/enums';
 import { validarConfigWhatsapp } from './notificacion-whatsapp';
-import { exigirTipoSoportado } from '../common/tipo-negocio';
+import { TIPOS_COMERCIO, exigirTipo } from '../common/tipo-negocio';
 import {
   CANALES_MAYOREO,
   esMayoreo,
@@ -60,9 +60,14 @@ export class NotificacionCanalConfigService {
       select: { tipoStorefront: true, botWebhookUrl: true },
     });
     // Un tipo desconocido no ve ni cambia canales (ni los de menudeo ni los de mayoreo): 403.
-    exigirTipoSoportado(negocio.tipoStorefront, 'canales de notificación', {
-      negocio: tenantId,
-    });
+    exigirTipo(
+      negocio.tipoStorefront,
+      TIPOS_COMERCIO,
+      'canales de notificación',
+      {
+        negocio: tenantId,
+      },
+    );
     return negocio;
   }
 

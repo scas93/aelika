@@ -26,7 +26,7 @@ describe("Tienda: tipo de negocio que la tienda no conoce", () => {
   afterEach(cleanup);
 
   it("un tipo desconocido: «esta tienda no está disponible», sin pedir catálogo ni redirigir", async () => {
-    fetchPublicTenant.mockResolvedValue({ nombre: "Somara", tipoStorefront: "GIMNASIO" });
+    fetchPublicTenant.mockResolvedValue({ nombre: "Somara", tipoStorefront: "TIPO_FUTURO" });
     render(<TiendaPage />);
     expect(await screen.findByText("Esta tienda no está disponible")).toBeTruthy();
     expect(fetchPublicCatalog).not.toHaveBeenCalled();

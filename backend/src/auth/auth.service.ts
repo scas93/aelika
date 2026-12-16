@@ -20,7 +20,12 @@ import { generateApiKey } from '../common/api-key';
 import { estadoInicialTienda } from '../common/tienda-estado';
 import { estadoCuentaInicial } from '../plataforma/cuenta';
 import { pasoAltaPendiente } from '../common/alta-pasos';
-import { exigirTipoSoportado } from '../common/tipo-negocio';
+import {
+  TIPOS_SOPORTADOS,
+  errorTipoNoSoportado,
+  exigirTipo,
+} from '../common/tipo-negocio';
+import { PROYECTO_PRODUCCION } from '../portal/portal-config';
 
 export const SALT_ROUNDS = 10;
 export type DatosNegocio = Omit<CrearNegocioDto, 'password'>;
@@ -54,11 +59,19 @@ export class AuthService {
   /** Alta por el operador de la plataforma (cualquier tipo): sin verificación de correo. */
   async crearNegocioDirecto({ password, ...datos }: CrearNegocioDto) {
     // Un tipo sin soporte no se crea: ningún estado inicial ni configuración de menudeo se le aplica por default.
-    exigirTipoSoportado(
+    exigirTipo(
       datos.tipoStorefront,
+      TIPOS_SOPORTADOS,
       'crear negocio desde la plataforma',
       { negocio: datos.slug, estado: 400 },
     );
+    // Gimnasio en construcción (etapa 0): solo se crea en local y staging.
+    if (
+      datos.tipoStorefront === TipoStorefront.GIMNASIO &&
+      process.env.RAILWAY_PROJECT_NAME === PROYECTO_PRODUCCION
+    ) {
+      throw errorTipoNoSoportado(400);
+    }
     await this.assertSlugDisponible(datos.slug);
     const email = normalizarCorreo(datos.email);
     if (await buscarUsuarioPorCorreo(this.prisma, email)) {
@@ -78,10 +91,15 @@ export class AuthService {
       pasoAlta,
     }: { db?: PrismaService | Prisma.TransactionClient; userId?: string; pasoAlta?: number } = {},
   ) {
-    exigirTipoSoportado(dto.tipoStorefront, 'crear cuenta de negocio', {
-      negocio: dto.slug,
-      estado: 400,
-    });
+    exigirTipo(
+      dto.tipoStorefront,
+      TIPOS_SOPORTADOS,
+      'crear cuenta de negocio',
+      {
+        negocio: dto.slug,
+        estado: 400,
+      },
+    );
     // Plan por defecto del catálogo (placeholder editable por el operador). Sin plan por defecto el alta no falla: queda sin plan.
     const planPorDefecto = await db.planAelika.findFirst({ where: { porDefecto: true, activo: true }, select: { id: true } });
 

@@ -59,7 +59,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("negocio de tipo desconocido", () => {
-  beforeEach(() => conTipo("GIMNASIO"));
+  beforeEach(() => conTipo("TIPO_FUTURO"));
 
   it("el layout muestra solo el aviso y «Cerrar sesión»: sin menú, encabezado de sección ni el contenido de la página", () => {
     render(

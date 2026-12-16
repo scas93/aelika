@@ -6,7 +6,7 @@ describe("tipos de negocio conocidos", () => {
   it("menudeo, mayoreo y hotel son conocidos; cualquier otro valor (o ausencia) no", () => {
     expect([...TIPOS_CONOCIDOS]).toEqual(["RETAIL_B2C", "RETAIL_B2B", "HOTEL"]);
     for (const t of TIPOS_CONOCIDOS) expect(esTipoConocido(t)).toBe(true);
-    for (const t of ["GIMNASIO", "", "retail_b2c", null, undefined, 3]) expect(esTipoConocido(t)).toBe(false);
+    for (const t of ["TIPO_FUTURO", "", "retail_b2c", null, undefined, 3]) expect(esTipoConocido(t)).toBe(false);
   });
 });
 
@@ -15,7 +15,7 @@ describe("tienda pública: decisión según el tipo", () => {
     expect(decisionTienda("RETAIL_B2B")).toBe("mayoreo");
     expect(decisionTienda("RETAIL_B2C")).toBe("menudeo");
     expect(decisionTienda("HOTEL")).toBe("menudeo");
-    expect(decisionTienda("GIMNASIO")).toBe("no-disponible");
+    expect(decisionTienda("TIPO_FUTURO")).toBe("no-disponible");
     expect(decisionTienda(undefined)).toBe("no-disponible");
   });
 });
@@ -23,7 +23,7 @@ describe("tienda pública: decisión según el tipo", () => {
 describe("proxy de la tienda: prefijo", () => {
   it("solo mayoreo va a /mayoreo; «no se pudo determinar» (null), un desconocido, menudeo y hotel van a /tienda", () => {
     expect(prefijoStorefront("RETAIL_B2B")).toBe("/mayoreo");
-    for (const t of ["RETAIL_B2C", "HOTEL", "GIMNASIO", null]) expect(prefijoStorefront(t)).toBe("/tienda");
+    for (const t of ["RETAIL_B2C", "HOTEL", "TIPO_FUTURO", null]) expect(prefijoStorefront(t)).toBe("/tienda");
   });
 });
 
@@ -38,6 +38,6 @@ describe("destino tras iniciar sesión", () => {
   });
 
   it("un tipo desconocido va a Inicio (pantalla «no habilitado»), sea cual sea su rol", () => {
-    for (const rol of ["OPERADOR", "GERENTE", "DUENO"]) expect(destinoPorDefectoTrasLogin("GIMNASIO", rol)).toBe("/dashboard");
+    for (const rol of ["OPERADOR", "GERENTE", "DUENO"]) expect(destinoPorDefectoTrasLogin("TIPO_FUTURO", rol)).toBe("/dashboard");
   });
 });

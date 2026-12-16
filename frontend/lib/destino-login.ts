@@ -7,6 +7,7 @@ const DESTINO_POR_DEFECTO = "/dashboard";
  * Pedidos (no ve Inicio), Gerente y Dueño en Inicio. Un tipo desconocido va a Inicio, donde el panel le muestra «no habilitado».
  */
 export function destinoPorDefectoTrasLogin(tipoStorefront: string, rol: string): string {
+  // Gimnasio y tipos desconocidos caen en Inicio.
   if (!esTipoConocido(tipoStorefront)) return DESTINO_POR_DEFECTO;
   if (tipoStorefront === "RETAIL_B2B") return DESTINO_POR_DEFECTO;
   return rol === "OPERADOR" ? "/dashboard/pedidos" : DESTINO_POR_DEFECTO;

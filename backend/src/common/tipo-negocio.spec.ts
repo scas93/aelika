@@ -50,7 +50,7 @@ import {
 } from './tipo-negocio.guard';
 
 // Un tipo que la base todavía no puede guardar (el enum solo tiene los tres conocidos): se simula en las pruebas.
-const DESCONOCIDO = 'GIMNASIO' as unknown as TipoStorefront;
+const DESCONOCIDO = 'TIPO_FUTURO' as unknown as TipoStorefront;
 const CONOCIDOS = [
   TipoStorefront.RETAIL_B2C,
   TipoStorefront.RETAIL_B2B,

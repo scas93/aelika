@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { EstadoTienda, TipoStorefront } from '../../generated/prisma/enums';
-import { exigirTipoSoportado } from './tipo-negocio';
+import { TIPOS_SOPORTADOS, exigirTipo } from './tipo-negocio';
 
 export const CODIGO_TIENDA_NO_DISPONIBLE = 'TIENDA_NO_DISPONIBLE';
 export const MSG_TIENDA_NO_DISPONIBLE = 'Esta tienda todavía no está disponible';
@@ -24,10 +24,13 @@ export function assertTiendaPublicada(tenant: { estadoTienda: EstadoTienda }): v
 }
 
 /**
- * Estado con el que nace un negocio dado de alta por el registro: solo menudeo B2C arranca en borrador. Un tipo desconocido no
+ * Estado con el que nace un negocio dado de alta por el registro: menudeo B2C y gimnasio arrancan en borrador. Un tipo desconocido no
  * recibe ningún estado por default: se rechaza (400).
  */
 export function estadoInicialTienda(tipo: TipoStorefront): EstadoTienda {
-  exigirTipoSoportado(tipo, 'estado inicial de la tienda', { estado: 400 });
-  return tipo === TipoStorefront.RETAIL_B2C ? EstadoTienda.BORRADOR : EstadoTienda.PUBLICADA;
+  exigirTipo(tipo, TIPOS_SOPORTADOS, 'estado inicial de la tienda', { estado: 400 });
+  // Gimnasio: en borrador porque todavía no tiene tienda (etapa 4).
+  return tipo === TipoStorefront.RETAIL_B2C || tipo === TipoStorefront.GIMNASIO
+    ? EstadoTienda.BORRADOR
+    : EstadoTienda.PUBLICADA;
 }

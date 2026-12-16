@@ -4,7 +4,8 @@ import { StripeService } from '../stripe/stripe.service';
 import { EstadoPago, TipoOrden } from '../../generated/prisma/client';
 import { reportar } from './monitoreo';
 import {
-  esTipoSoportado,
+  TIPOS_COMERCIO,
+  admiteTipo,
   reportarTipoNoSoportado,
 } from '../common/tipo-negocio';
 
@@ -52,7 +53,8 @@ export class RevisionCobrosService {
       // Sin orderId no es un cobro de la tienda.
       if (pi.status !== 'succeeded' || !orderId) continue;
       const negocio = await this.resolverNegocio(pi.metadata, negocios);
-      if (negocio && !esTipoSoportado(negocio.tipoStorefront)) {
+      // Un cobro de un gimnasio tampoco es de la tienda de pedidos; hoy no puede existir, así que si aparece se reporta.
+      if (negocio && !admiteTipo(negocio.tipoStorefront, TIPOS_COMERCIO)) {
         reportarTipoNoSoportado(
           'revisión de cobros',
           negocio.slug,

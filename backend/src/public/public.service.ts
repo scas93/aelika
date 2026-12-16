@@ -60,7 +60,10 @@ import {
 } from '../../generated/prisma/client';
 import { aRespuestaOrder, exigirDetalleB2C } from '../orders/order-respuesta';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto';
-import { assertTiendaPublicada } from '../common/tienda-estado';
+import {
+  assertTiendaPublicada,
+  tiendaNoDisponible,
+} from '../common/tienda-estado';
 import type { DescuentoProductoConfigDto } from '../promotions/dto/descuento-producto-config.dto';
 import type { ComboConfigDto } from '../promotions/dto/combo-config.dto';
 
@@ -146,6 +149,10 @@ export class PublicService {
     });
     if (!tenant) {
       throw new NotFoundException('Negocio no encontrado');
+    }
+    // Gimnasio: todavía no tiene tienda (etapa 4); «no disponible» aunque alguien lo marque como publicado.
+    if (tenant.tipoStorefront === TipoStorefront.GIMNASIO) {
+      throw tiendaNoDisponible();
     }
     // Tienda en borrador: el proxy, /tienda/[slug] y /lealtad/[slug] leen esto primero, así que todas muestran «no disponible».
     assertTiendaPublicada(tenant);

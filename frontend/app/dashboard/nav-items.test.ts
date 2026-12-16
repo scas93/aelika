@@ -39,8 +39,8 @@ describe("menú de navegación del panel por tipo de negocio", () => {
 
   it("un tipo desconocido no ve ninguna sección, con ningún rol ni módulos apagados", () => {
     for (const rol of ["OPERADOR", "GERENTE", "DUENO"] as Role[]) {
-      expect(menu("GIMNASIO", rol)).toEqual([]);
-      expect(menu("GIMNASIO", rol, ["LEALTAD", "CODIGOS_DESCUENTO"])).toEqual([]);
+      expect(menu("TIPO_FUTURO", rol)).toEqual([]);
+      expect(menu("TIPO_FUTURO", rol, ["LEALTAD", "CODIGOS_DESCUENTO"])).toEqual([]);
     }
   });
 

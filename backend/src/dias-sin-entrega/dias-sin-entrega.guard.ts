@@ -9,13 +9,19 @@ import { TipoStorefront } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
 import {
+  admiteTipo,
   esTipoSoportado,
   reportarTipoNoSoportado,
 } from '../common/tipo-negocio';
 
+const TIPOS_CON_DIAS: readonly TipoStorefront[] = [
+  TipoStorefront.RETAIL_B2C,
+  TipoStorefront.RETAIL_B2B,
+];
+
 /**
  * La lista de fechas la usan mayoreo («Días sin entrega») y menudeo («Días cerrados»). Hotel no: sus reservas vienen del PMS
- * y bloquear aquí no impediría reservar allá. Un negocio de tipo desconocido tampoco (se reporta al monitoreo).
+ * y bloquear aquí no impediría reservar allá. Gimnasio tampoco. Un negocio de tipo desconocido tampoco (se reporta al monitoreo).
  */
 @Injectable()
 export class DiasSinEntregaGuard implements CanActivate {
@@ -39,7 +45,7 @@ export class DiasSinEntregaGuard implements CanActivate {
         'Los días cerrados no están disponibles para este negocio',
       );
     }
-    if (tenant?.tipoStorefront === TipoStorefront.HOTEL) {
+    if (tenant && !admiteTipo(tenant.tipoStorefront, TIPOS_CON_DIAS)) {
       throw new ForbiddenException(
         'Los días cerrados no están disponibles para este negocio',
       );

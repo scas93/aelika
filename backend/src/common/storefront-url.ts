@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { TipoStorefront } from '../../generated/prisma/enums';
-import { exigirTipoSoportado } from './tipo-negocio';
+import { TIPOS_COMERCIO, exigirTipo } from './tipo-negocio';
 
 // Base del catálogo web público de menudeo (pide.aelika.com/{slug} en
 // producción) — mismo default que ya usaba InternalService.getBotConfig
@@ -25,7 +25,9 @@ export function buildStorefrontUrl(
   tipoStorefront?: TipoStorefront,
 ): string {
   if (tipoStorefront !== undefined)
-    exigirTipoSoportado(tipoStorefront, 'URL de la tienda', { negocio: slug });
+    exigirTipo(tipoStorefront, TIPOS_COMERCIO, 'URL de la tienda', {
+      negocio: slug,
+    });
   const base =
     configService.get<string>('STOREFRONT_BASE_URL') ??
     STOREFRONT_BASE_URL_DEFAULT;

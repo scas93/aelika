@@ -14,7 +14,8 @@ import { mensajeSeguro } from '../monitoreo/limpiar';
 import { marcarReportado, reportar } from '../monitoreo/monitoreo';
 import {
   SOLO_SOPORTADOS,
-  esTipoSoportado,
+  TIPOS_COMERCIO,
+  admiteTipo,
   reportarTipoNoSoportado,
   TIPOS_ORDEN_SOPORTADOS,
 } from '../common/tipo-negocio';
@@ -231,7 +232,7 @@ export class StripeWebhookController {
       if (!pedido) return false;
       const soportado =
         (TIPOS_ORDEN_SOPORTADOS as readonly string[]).includes(pedido.tipo) &&
-        esTipoSoportado(pedido.tenant.tipoStorefront);
+        admiteTipo(pedido.tenant.tipoStorefront, TIPOS_COMERCIO);
       if (soportado) return false;
       this.logger.error(
         `Cobro de un pedido de tipo no soportado: PaymentIntent ${paymentIntent.id} (pedido=${pedido.id}) no procesado`,

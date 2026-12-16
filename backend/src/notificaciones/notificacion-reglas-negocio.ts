@@ -5,7 +5,7 @@ import {
   NotificacionEvento,
   TipoStorefront,
 } from '../../generated/prisma/enums';
-import { exigirTipoSoportado } from '../common/tipo-negocio';
+import { TIPOS_COMERCIO, exigirTipo } from '../common/tipo-negocio';
 
 /** Eventos que solo existen en mayoreo. El resto de `NotificacionEvento` es de menudeo. */
 export const EVENTOS_MAYOREO: NotificacionEvento[] = [
@@ -55,7 +55,7 @@ export function exigirCanalPermitido(
   canal: NotificacionCanalTipo,
 ) {
   // Un tipo desconocido no tiene canales: ni los de menudeo ni los de mayoreo.
-  exigirTipoSoportado(tipoNegocio, 'canal de notificación');
+  exigirTipo(tipoNegocio, TIPOS_COMERCIO, 'canal de notificación');
   const mayoreo = esMayoreo(tipoNegocio);
   if (canal === NotificacionCanalTipo.WHATSAPP && !mayoreo) {
     throw new ForbiddenException(
@@ -77,7 +77,7 @@ export function exigirEventoPermitido(
   canal: NotificacionCanalTipo,
 ) {
   // Un tipo desconocido no tiene eventos: ni los de menudeo ni los de mayoreo.
-  exigirTipoSoportado(tipoNegocio, 'evento de notificación');
+  exigirTipo(tipoNegocio, TIPOS_COMERCIO, 'evento de notificación');
   const mayoreo = esMayoreo(tipoNegocio);
   const eventoDeMayoreo = esEventoMayoreo(evento);
   if (eventoDeMayoreo && !mayoreo) {

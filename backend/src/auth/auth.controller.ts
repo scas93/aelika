@@ -17,6 +17,8 @@ import { TenantPrismaService } from '../prisma/tenant-prisma.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { leerConfigPlataforma, presentarCuenta, SELECT_CUENTA } from '../plataforma/cuenta';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
+import { TipoStorefront } from '../../generated/prisma/enums';
+import { AdmiteTipos } from '../common/tipo-negocio.guard';
 
 @Controller('auth')
 export class AuthController {
@@ -102,6 +104,8 @@ export class AuthController {
     }
   }
 
+  // El panel de gimnasio solo necesita su sesión y cambiar la contraseña.
+  @AdmiteTipos(TipoStorefront.GIMNASIO)
   @Get('me')
   async me(@CurrentUser() user: JwtPayload) {
     // tenant.nombre/tipoStorefront/slug van aquí (relation include, no una
@@ -129,6 +133,7 @@ export class AuthController {
     return { ...record, tenant: { ...tenant, cuenta: presentarCuenta({ plan, estadoCuenta, pruebaTerminaAt }, config) } };
   }
 
+  @AdmiteTipos(TipoStorefront.GIMNASIO)
   @Patch('change-password')
   async changePassword(
     @CurrentUser() user: JwtPayload,

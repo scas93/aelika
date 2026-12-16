@@ -11,6 +11,7 @@ import { RolesGuard } from './guards/roles.guard';
 import { RegistroService } from './registro.service';
 import { AltaService } from './alta.service';
 import { AltaGuard } from './alta.guard';
+import { TipoNegocioRutaGuard } from '../common/tipo-negocio.guard';
 import { LimitesService } from './limites.service';
 import { CorreoCuentaService } from '../correos/correo-cuenta.service';
 import { CorreoProvider } from '../notificaciones/providers/correo.provider';
@@ -48,6 +49,8 @@ import { CODIGOS_STORE, RedisCodigosStore } from '../portal/codigos-store';
     },
     JwtStrategy,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Entre JWT y roles: un gimnasio recibe «tipo no habilitado» en cualquier ruta que no lo admita, sea cual sea su rol.
+    { provide: APP_GUARD, useClass: TipoNegocioRutaGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
   exports: [AuthService],

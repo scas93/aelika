@@ -23,6 +23,7 @@ import SummaryCard, { SUMMARY_GRID } from "./_components/SummaryCard";
 import Badge from "./_components/Badge";
 import { ESTADO_VARIANT, ESTADO_LABEL, ESTADOS } from "./pedidos/estado";
 import InicioB2B from "./inicio-b2b";
+import InicioGimnasio from "./inicio-gimnasio";
 import { conTipoConocido } from "./_components/TipoNoHabilitado";
 
 
@@ -273,4 +274,11 @@ function InicioB2C() {
   );
 }
 
-export default conTipoConocido(DashboardPage);
+const InicioComercio = conTipoConocido(DashboardPage);
+
+// El gimnasio tiene su propio inicio (los 3 roles) y no pide ningún dato de menudeo, mayoreo ni hotel.
+export default function Inicio() {
+  const { user } = useSession();
+  if (user.tenant.tipoStorefront === "GIMNASIO") return <InicioGimnasio />;
+  return <InicioComercio />;
+}

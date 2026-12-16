@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { fetchCurrentUser, type CurrentUser } from "./api";
 import { urlLoginConDestino } from "./destino-login";
 import { clearSession, EVENTO_TIPO_NO_SOPORTADO, loadSession } from "./session";
-import { TIPO_DESCONOCIDO } from "./tipos-negocio";
+import { TIPO_DESCONOCIDO, TIPO_GIMNASIO } from "./tipos-negocio";
 
 interface SessionContextValue {
   user: CurrentUser;
@@ -31,7 +31,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   // Solo una sesión con negocio se marca; una sin negocio (administrador de plataforma) queda tal cual.
   const efectivo = useMemo(() => {
-    if (!value || !tipoRechazado || !value.user.tenant) return value;
+    // En un gimnasio un rechazo es lo esperado (sus rutas cerradas): no lo convierte en «tipo desconocido».
+    if (!value || !tipoRechazado || !value.user.tenant || value.user.tenant.tipoStorefront === TIPO_GIMNASIO) return value;
     return { ...value, user: { ...value.user, tenant: { ...value.user.tenant, tipoStorefront: TIPO_DESCONOCIDO } } };
   }, [value, tipoRechazado]);
 

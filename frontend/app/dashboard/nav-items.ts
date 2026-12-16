@@ -1,6 +1,6 @@
 import type { Role, TipoStorefront } from "@/lib/api";
 import { puedeVerAjustes } from "./ajustes/acceso";
-import { esTipoConocido } from "@/lib/tipos-negocio";
+import { TIPO_GIMNASIO, esTipoConocido } from "@/lib/tipos-negocio";
 import {
   IconBell,
   IconBuildingStore,
@@ -176,6 +176,8 @@ export function moduloActivo(modulosDesactivados: string[] | undefined, modulo: 
 
 export function getNavItems(rol: Role, tipoStorefront: TipoStorefront, modulosDesactivados: string[] = []): NavItem[] {
   // Un tipo que el panel no conoce no ve ninguna sección (ver lib/tipos-negocio.ts): nada de menudeo, mayoreo ni hotel.
+  // Gimnasio: menú propio (etapa 0: solo Inicio, para los 3 roles). Nada de la lista de abajo se le agrega por omisión.
+  if (tipoStorefront === TIPO_GIMNASIO) return ALL_NAV_ITEMS.filter((item) => item.href === "/dashboard");
   if (!esTipoConocido(tipoStorefront)) return [];
   const esMenudeoOHotel = tipoStorefront === "RETAIL_B2C" || tipoStorefront === "HOTEL";
   return ALL_NAV_ITEMS.filter((item) => {

@@ -4,11 +4,21 @@ import { reportar } from '../monitoreo/monitoreo';
 
 /**
  * Tipos de negocio con comportamiento definido hoy. Todo lo que no esté aquí es un «tipo desconocido»: nunca se trata como
- * menudeo, mayoreo ni hotel por default. Se rechaza (operaciones propias de un tipo) o se omite (procesos automáticos) hasta
- * que una función lo habilite a propósito. Agregar un tipo nuevo a `TipoStorefront` NO lo vuelve soportado: hay que sumarlo
- * aquí y en cada función que lo admita.
+ * ninguno de los demás por default; se rechaza u omite. Estar aquí solo significa «conocido», NO da acceso a ninguna función:
+ * cada función lista explícitamente los tipos que admite (`TIPOS_COMERCIO` u otra lista propia).
  */
 export const TIPOS_SOPORTADOS: readonly TipoStorefront[] = [
+  TipoStorefront.RETAIL_B2C,
+  TipoStorefront.RETAIL_B2B,
+  TipoStorefront.HOTEL,
+  TipoStorefront.GIMNASIO,
+];
+
+/**
+ * Menudeo, mayoreo y hotel: los tipos que usan pedidos, catálogo, promociones, pagos de pedidos, lealtad, reglas,
+ * notificaciones, bot y tienda de hoy. El gimnasio NO está aquí a propósito (tiene sus propias funciones, ver docs/gimnasio.md).
+ */
+export const TIPOS_COMERCIO: readonly TipoStorefront[] = [
   TipoStorefront.RETAIL_B2C,
   TipoStorefront.RETAIL_B2B,
   TipoStorefront.HOTEL,
@@ -25,6 +35,15 @@ export function esTipoSoportado(tipo: unknown): tipo is TipoStorefront {
   return (
     typeof tipo === 'string' &&
     (TIPOS_SOPORTADOS as readonly string[]).includes(tipo)
+  );
+}
+
+export function admiteTipo(
+  tipo: unknown,
+  admitidos: readonly TipoStorefront[],
+): tipo is TipoStorefront {
+  return (
+    typeof tipo === 'string' && (admitidos as readonly string[]).includes(tipo)
   );
 }
 
@@ -72,22 +91,27 @@ export function errorTipoNoSoportado(
     : new ForbiddenException(cuerpo);
 }
 
-/** Lanza (y reporta) si el tipo no es uno de los soportados. */
-export function exigirTipoSoportado(
+/**
+ * Lanza si la función no admite el tipo. Solo un tipo DESCONOCIDO se reporta al monitoreo: que una función no admita un tipo
+ * conocido (p. ej. gimnasio en algo de menudeo) es lo esperado, no una anomalía.
+ */
+export function exigirTipo(
   tipo: unknown,
+  admitidos: readonly TipoStorefront[],
   motivo: string,
   opciones: { negocio?: string; estado?: 400 | 403 } = {},
 ): asserts tipo is TipoStorefront {
-  if (esTipoSoportado(tipo)) return;
-  reportarTipoNoSoportado(motivo, opciones.negocio, tipo);
+  if (admiteTipo(tipo, admitidos)) return;
+  if (!esTipoSoportado(tipo))
+    reportarTipoNoSoportado(motivo, opciones.negocio, tipo);
   throw errorTipoNoSoportado(opciones.estado);
 }
 
 /**
- * Filtro de Prisma para `Order`: solo pedidos de un tipo de orden y de un negocio soportados. Lo usa el webhook de Stripe para
- * no actuar sobre un cobro de un tipo desconocido (los tres tipos conocidos pasan igual que sin filtro).
+ * Filtro de Prisma para `Order`: solo pedidos de un tipo de orden soportado y de un negocio de menudeo, mayoreo u hotel. Lo usa
+ * el webhook de Stripe para no actuar sobre un cobro que no le corresponde (para esos tres tipos es igual que sin filtro).
  */
 export const SOLO_SOPORTADOS = {
   tipo: { in: [...TIPOS_ORDEN_SOPORTADOS] },
-  tenant: { tipoStorefront: { in: [...TIPOS_SOPORTADOS] } },
+  tenant: { tipoStorefront: { in: [...TIPOS_COMERCIO] } },
 };

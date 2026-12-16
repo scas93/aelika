@@ -47,6 +47,8 @@ enum TipoStorefront {
   RETAIL_B2B
   // Hotel (PMS Amenitiz): sin tienda pública ni pedidos; sus órdenes son RESERVA, ingeridas por POST /internal/reservas/amenitiz.
   HOTEL
+  // Gimnasio (etapa 0): el tipo existe pero no usa nada de menudeo, mayoreo ni hotel. Ver docs/gimnasio.md.
+  GIMNASIO
 }
 
 // Color principal de la marca del negocio en su tienda (paleta de Aelika; sin verde ni color libre).

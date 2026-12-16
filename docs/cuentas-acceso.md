@@ -44,7 +44,7 @@ Errores del código: `CODIGO_INCORRECTO`, `CODIGO_VENCIDO`, `CODIGO_AGOTADO` (40
 
 ## Tipo de negocio sin soporte
 
-El alta autoservicio sigue siendo solo menudeo (`alta.service.ts` fija `RETAIL_B2C`). `estadoInicialTienda` y `estadoCuentaInicial` (`common/tienda-estado.ts`, `plataforma/cuenta.ts`) ya no tienen un valor por default para un tipo desconocido: lo rechazan con 400 `TIPO_NEGOCIO_NO_SOPORTADO`, igual que `POST /platform/tenants` (`crearNegocioDirecto`) y `crearCuenta`. Tampoco se le aplica la marca ni el plan de menudeo.
+El alta autoservicio sigue siendo solo menudeo (`alta.service.ts` fija `RETAIL_B2C`). `POST /platform/tenants` admite además `GIMNASIO` fuera del proyecto de producción (ver gimnasio.md). `estadoInicialTienda` y `estadoCuentaInicial` (`common/tienda-estado.ts`, `plataforma/cuenta.ts`) ya no tienen un valor por default para un tipo desconocido: lo rechazan con 400 `TIPO_NEGOCIO_NO_SOPORTADO`, igual que `POST /platform/tenants` (`crearNegocioDirecto`) y `crearCuenta`. Tampoco se le aplica la marca ni el plan de menudeo.
 
 ## Correo de bienvenida
 

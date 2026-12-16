@@ -1,6 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client';
 import { EstadoCuenta, TipoStorefront } from '../../generated/prisma/enums';
-import { exigirTipoSoportado } from '../common/tipo-negocio';
+import { TIPOS_SOPORTADOS, exigirTipo } from '../common/tipo-negocio';
 
 /**
  * Plan, estado de cuenta y prueba gratis de cada negocio frente a Aelika (fase 1: solo se guardan; no hay cobro, aviso ni
@@ -37,7 +37,9 @@ export function leerConfigPlataforma(db: DbConfig) {
  * Un tipo desconocido no recibe ninguno por default: se rechaza (400).
  */
 export function estadoCuentaInicial(tipo: TipoStorefront): EstadoCuenta {
-  exigirTipoSoportado(tipo, 'estado inicial de la cuenta', { estado: 400 });
+  exigirTipo(tipo, TIPOS_SOPORTADOS, 'estado inicial de la cuenta', {
+    estado: 400,
+  });
   return tipo === TipoStorefront.RETAIL_B2C ? EstadoCuenta.EN_PRUEBA : EstadoCuenta.ACTIVA;
 }
 

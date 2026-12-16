@@ -24,6 +24,8 @@ import {
 } from './reserva-trigger';
 import { reportarAviso } from '../monitoreo/monitoreo';
 import {
+  TIPOS_COMERCIO,
+  admiteTipo,
   esTipoSoportado,
   reportarTipoNoSoportado,
 } from '../common/tipo-negocio';
@@ -143,12 +145,14 @@ export class ReglaBarridoService {
     // Los negocios de un tipo desconocido se omiten sin error (no entran a ninguna cuenta ni estadística) y no afectan a los demás;
     // queda un reporte al monitoreo, una vez por negocio cada pocas horas.
     const reglas = activas.filter((regla) => {
-      if (esTipoSoportado(regla.tenant.tipoStorefront)) return true;
-      reportarTipoNoSoportado(
-        'barrido de reglas',
-        regla.tenantId,
-        regla.tenant.tipoStorefront,
-      );
+      if (admiteTipo(regla.tenant.tipoStorefront, TIPOS_COMERCIO)) return true;
+      // Gimnasio se omite sin reportar (conocido, sin reglas); solo un tipo desconocido es una anomalía.
+      if (!esTipoSoportado(regla.tenant.tipoStorefront))
+        reportarTipoNoSoportado(
+          'barrido de reglas',
+          regla.tenantId,
+          regla.tenant.tipoStorefront,
+        );
       return false;
     });
     if (reglas.length < activas.length) {
