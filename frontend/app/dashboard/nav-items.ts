@@ -4,6 +4,7 @@ import { TIPO_GIMNASIO, esTipoConocido } from "@/lib/tipos-negocio";
 import {
   IconBell,
   IconBuildingStore,
+  IconCalendar,
   IconChartBar,
   IconCalendarOff,
   IconClipboardList,
@@ -174,10 +175,23 @@ export function moduloActivo(modulosDesactivados: string[] | undefined, modulo: 
   return !(modulosDesactivados ?? []).includes(modulo);
 }
 
+/** Menú de un gimnasio (ver docs/gimnasio.md). El Operador solo ve «Hoy»; Ajustes y Usuarios son del Dueño. */
+export const NAV_GIMNASIO: (NavItem & { roles: Role[]; grupo?: "Negocio"; descripcion?: string })[] = [
+  { href: "/dashboard", label: "Hoy", icon: IconHome, roles: ["OPERADOR", "GERENTE", "DUENO"] },
+  { href: "/dashboard/gimnasio/clases", label: "Clases", icon: IconCalendar, roles: ["GERENTE", "DUENO"] },
+  { href: "/dashboard/gimnasio/paquetes", label: "Paquetes", icon: IconPackage, roles: ["GERENTE", "DUENO"], descripcion: "Precios, métodos de pago y límites" },
+  { href: "/dashboard/gimnasio/ajustes", label: "Ajustes", icon: IconSettings, roles: ["DUENO"], grupo: "Negocio", descripcion: "Nombre, marca y cancelaciones" },
+  { href: "/dashboard/gimnasio/usuarios", label: "Usuarios", icon: IconUsers, roles: ["DUENO"], grupo: "Negocio", descripcion: "Operadores, gerentes y dueño" },
+];
+
+export function navGimnasio(rol: Role) {
+  return NAV_GIMNASIO.filter((item) => item.roles.includes(rol));
+}
+
 export function getNavItems(rol: Role, tipoStorefront: TipoStorefront, modulosDesactivados: string[] = []): NavItem[] {
   // Un tipo que el panel no conoce no ve ninguna sección (ver lib/tipos-negocio.ts): nada de menudeo, mayoreo ni hotel.
-  // Gimnasio: menú propio (etapa 0: solo Inicio, para los 3 roles). Nada de la lista de abajo se le agrega por omisión.
-  if (tipoStorefront === TIPO_GIMNASIO) return ALL_NAV_ITEMS.filter((item) => item.href === "/dashboard");
+  // Gimnasio: menú propio. Nada de la lista de abajo se le agrega por omisión.
+  if (tipoStorefront === TIPO_GIMNASIO) return navGimnasio(rol);
   if (!esTipoConocido(tipoStorefront)) return [];
   const esMenudeoOHotel = tipoStorefront === "RETAIL_B2C" || tipoStorefront === "HOTEL";
   return ALL_NAV_ITEMS.filter((item) => {

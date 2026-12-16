@@ -23,7 +23,17 @@ export function esTipoConocido(tipo: unknown): tipo is TipoConocido {
 }
 
 /** Rutas del panel que existen para un gimnasio. Cualquier otra muestra «no habilitado». */
-export const RUTAS_PANEL_GIMNASIO: readonly string[] = ["/dashboard", "/dashboard/cambiar-password"];
+export const PREFIJO_PANEL_GIMNASIO = "/dashboard/gimnasio";
+export const RUTAS_PANEL_GIMNASIO: readonly string[] = [
+  "/dashboard",
+  "/dashboard/cambiar-password",
+  "/dashboard/gimnasio/clases",
+  "/dashboard/gimnasio/paquetes",
+  "/dashboard/gimnasio/disciplinas",
+  "/dashboard/gimnasio/ajustes",
+  "/dashboard/gimnasio/usuarios",
+  "/dashboard/gimnasio/mas",
+];
 
 /** `code` con el que la API rechaza (403) a un negocio de tipo no soportado. Solo este código marca el tipo de la sesión como desconocido. */
 export const CODIGO_TIPO_NO_SOPORTADO = "TIPO_NEGOCIO_NO_SOPORTADO";

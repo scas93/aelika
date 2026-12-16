@@ -1,0 +1,177 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Role } from '../../generated/prisma/enums';
+import type { JwtPayload } from '../common/types/jwt-payload.type';
+import { fechaEnMexico } from '../common/horario';
+import { PrismaService } from '../prisma/prisma.service';
+import { RutaDeGimnasio } from './solo-gimnasio.guard';
+import { PaquetesService } from './paquetes.service';
+import { DisciplinasService } from './disciplinas.service';
+import { ClasesService } from './clases.service';
+import { OrdenPaquetesDto, PaqueteDto } from './dto/paquete.dto';
+import { DisciplinaDto } from './dto/disciplina.dto';
+import { AjustesGimnasioDto } from './dto/ajustes.dto';
+import {
+  CancelarClaseDto,
+  CrearClaseDto,
+  EditarClaseDto,
+} from './dto/clase.dto';
+
+/** «Hoy»: lo único del catálogo que ve el Operador. */
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE, Role.OPERADOR)
+@Controller('gimnasio/hoy')
+export class HoyController {
+  constructor(private readonly clases: ClasesService) {}
+
+  @Get()
+  obtener() {
+    return this.clases.listar(fechaEnMexico(), 1);
+  }
+}
+
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE)
+@Controller('gimnasio/paquetes')
+export class PaquetesController {
+  constructor(private readonly paquetes: PaquetesService) {}
+
+  @Get()
+  listar() {
+    return this.paquetes.listar();
+  }
+
+  @Post()
+  crear(@Body() dto: PaqueteDto) {
+    return this.paquetes.crear(dto);
+  }
+
+  @Put('orden')
+  ordenar(@Body() dto: OrdenPaquetesDto) {
+    return this.paquetes.ordenar(dto);
+  }
+
+  @Patch(':id')
+  editar(@Param('id') id: string, @Body() dto: PaqueteDto) {
+    return this.paquetes.editar(id, dto);
+  }
+}
+
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE)
+@Controller('gimnasio/disciplinas')
+export class DisciplinasController {
+  constructor(private readonly disciplinas: DisciplinasService) {}
+
+  @Get()
+  listar() {
+    return this.disciplinas.listar();
+  }
+
+  @Post()
+  crear(@Body() dto: DisciplinaDto) {
+    return this.disciplinas.crear(dto.nombre);
+  }
+
+  @Patch(':id')
+  renombrar(@Param('id') id: string, @Body() dto: DisciplinaDto) {
+    return this.disciplinas.renombrar(id, dto.nombre);
+  }
+
+  @Delete(':id')
+  quitar(@Param('id') id: string) {
+    return this.disciplinas.quitar(id);
+  }
+}
+
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE)
+@Controller('gimnasio/clases')
+export class ClasesController {
+  constructor(private readonly clases: ClasesService) {}
+
+  /** Una semana a partir de `desde` (por omisión, hoy). */
+  @Get()
+  listar(@Query('desde') desde?: string) {
+    const valida =
+      desde &&
+      /^\d{4}-\d{2}-\d{2}$/.test(desde) &&
+      !Number.isNaN(Date.parse(`${desde}T00:00:00Z`));
+    return this.clases.listar(valida ? desde : fechaEnMexico(), 7);
+  }
+
+  @Post()
+  crear(@CurrentUser() user: JwtPayload, @Body() dto: CrearClaseDto) {
+    return this.clases.crear(user.tenantId, dto);
+  }
+
+  @Patch(':id')
+  editar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: EditarClaseDto,
+  ) {
+    return this.clases.editar(user.tenantId, id, dto);
+  }
+
+  @Post(':id/cancelar')
+  cancelar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CancelarClaseDto,
+  ) {
+    return this.clases.cancelar(user.tenantId, id, dto.alcance);
+  }
+}
+
+/** Ajustes del gimnasio: nombre, color y horas de cancelación. Solo Dueño. */
+@RutaDeGimnasio()
+@Roles(Role.DUENO)
+@Controller('gimnasio/ajustes')
+export class AjustesGimnasioController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  async obtener(@CurrentUser() user: JwtPayload) {
+    const t = await this.prisma.tenant.findUniqueOrThrow({
+      where: { id: user.tenantId },
+      select: {
+        nombre: true,
+        colorMarca: true,
+        horasCancelacionGimnasio: true,
+      },
+    });
+    return {
+      nombre: t.nombre,
+      colorMarca: t.colorMarca,
+      horasCancelacion: t.horasCancelacionGimnasio,
+    };
+  }
+
+  @Patch()
+  async actualizar(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: AjustesGimnasioDto,
+  ) {
+    await this.prisma.tenant.update({
+      where: { id: user.tenantId },
+      data: {
+        nombre: dto.nombre,
+        colorMarca: dto.colorMarca,
+        horasCancelacionGimnasio: dto.horasCancelacion,
+      },
+    });
+    return this.obtener(user);
+  }
+}

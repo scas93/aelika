@@ -129,15 +129,23 @@ describe('Gimnasio · etapa 0', () => {
     }
   });
 
-  it('toda ruta del panel responde «tipo no habilitado» a los tres roles, salvo su sesión y la contraseña', async () => {
+  it('toda ruta del panel responde «tipo no habilitado» a los tres roles, salvo las que el gimnasio tiene abiertas', async () => {
     const { api } = await gimnasio();
-    const abiertas = ['get /auth/me', 'patch /auth/change-password'];
+    // Lo abierto a propósito: la sesión, las rutas propias (/gimnasio) y Usuarios. Qué rol usa cada una se prueba en
+    // gimnasio-catalogo.char-spec.ts.
+    const abiertas = (metodo: string, url: string) =>
+      ['get /auth/me', 'patch /auth/change-password'].includes(
+        `${metodo} ${url}`,
+      ) ||
+      url.startsWith('/gimnasio/') ||
+      url === '/users' ||
+      url.startsWith('/users/');
     const rutas = rutasDelPanel();
     expect(rutas.length).toBeGreaterThan(80);
     const fallos: string[] = [];
     for (const rol of ['DUENO', 'GERENTE', 'OPERADOR'] as const) {
       for (const { metodo, url } of rutas) {
-        if (abiertas.includes(`${metodo} ${url}`)) continue;
+        if (abiertas(metodo, url)) continue;
         const res = await api(rol)[metodo](url).send({});
         if (res.status !== 403 || res.body.code !== CODIGO)
           fallos.push(`${rol} ${metodo} ${url} → ${res.status}`);

@@ -160,6 +160,18 @@ export class TenantPrismaService {
           loyaltyRedemption: {
             $allOperations: tenantScopedQuery(tenantId),
           },
+          paquete: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
+          disciplina: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
+          serieClase: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
+          clase: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
         },
       }) as unknown as PrismaService;
     }

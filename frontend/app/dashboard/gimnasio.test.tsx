@@ -28,6 +28,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const { default: Layout } = await import("./layout");
 const { default: InicioPage } = await import("./page");
 const { default: CatalogoPage } = await import("./catalogo/page");
+const { default: PaquetesPage } = await import("./gimnasio/paquetes/page");
+const { default: ClasesPage } = await import("./gimnasio/clases/page");
+const { default: AjustesGimPage } = await import("./gimnasio/ajustes/page");
+const { default: UsuariosPage } = await import("./gimnasio/usuarios/page");
 
 const ROLES: Role[] = ["OPERADOR", "GERENTE", "DUENO"];
 const comoGimnasio = (rol: Role) => {
@@ -41,16 +45,48 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("panel de un gimnasio", () => {
-  it.each(ROLES)("%s: el menú es solo Inicio", (rol) => {
-    expect(getNavItems(rol, "GIMNASIO").map((i) => i.href)).toEqual(["/dashboard"]);
+  const MENU: Record<Role, string[]> = {
+    OPERADOR: ["Hoy"],
+    GERENTE: ["Hoy", "Clases", "Paquetes"],
+    DUENO: ["Hoy", "Clases", "Paquetes", "Ajustes", "Usuarios"],
+  };
+  it.each(ROLES)("%s: ve solo su menú, en computadora y en teléfono", (rol) => {
+    expect(getNavItems(rol, "GIMNASIO").map((i) => i.label)).toEqual(MENU[rol]);
+    comoGimnasio(rol);
+    render(<Layout><p>x</p></Layout>);
+    const lateral = screen.getByRole("navigation", { name: "Menú" });
+    expect([...lateral.querySelectorAll("a")].map((a) => a.textContent)).toEqual(MENU[rol]);
+    const pestanas = screen.queryByRole("navigation", { name: "Secciones" });
+    expect(pestanas ? [...pestanas.querySelectorAll("a")].map((a) => a.textContent) : null).toEqual(rol === "OPERADOR" ? null : ["Hoy", "Clases", "Más"]);
     expect(destinoPorDefectoTrasLogin("GIMNASIO", rol)).toBe("/dashboard");
   });
 
-  it.each(ROLES)("%s: ve su inicio sin pedir datos de menudeo", (rol) => {
+  it.each(ROLES)("%s: su inicio es «Hoy» y solo pide las clases del día", (rol) => {
     comoGimnasio(rol);
     render(<Layout><InicioPage /></Layout>);
-    expect(screen.getByText("Tu panel de gimnasio está en preparación.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Hoy" })).toBeTruthy();
+    expect(llamadasApi).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["OPERADOR", PaquetesPage],
+    ["OPERADOR", ClasesPage],
+    ["GERENTE", AjustesGimPage],
+    ["GERENTE", UsuariosPage],
+  ] as const)("%s no monta la pantalla que no le toca ni pide sus datos", (rol, Pagina) => {
+    comoGimnasio(rol);
+    render(<Pagina />);
+    expect(screen.getByText("No tienes permiso para ver esta sección.")).toBeTruthy();
     expect(llamadasApi).not.toHaveBeenCalled();
+  });
+
+  it("un negocio de menudeo no abre las pantallas del gimnasio", () => {
+    comoGimnasio("DUENO");
+    usuario.tenant.tipoStorefront = "RETAIL_B2C";
+    ruta = "/dashboard/gimnasio/paquetes";
+    render(<Layout><p>pantalla de gimnasio</p></Layout>);
+    expect(screen.queryByText("pantalla de gimnasio")).toBeNull();
+    expect(screen.getByText("Esta sección no está habilitada para tu tipo de negocio.")).toBeTruthy();
   });
 
   it.each(["/dashboard/pedidos", "/dashboard/catalogo", "/dashboard/ajustes", "/dashboard/ajustes/equipo", "/dashboard/lealtad", "/dashboard/pagos"])(

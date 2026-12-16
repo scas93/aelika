@@ -231,3 +231,33 @@ export function normalizarHorarioSemana(input: Record<DiaSemana, HorarioDiaInput
 
   return resultado;
 }
+
+const PARTES_MEXICO = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** Instante (UTC) del reloj de pared "YYYY-MM-DD" "HH:mm" en TIMEZONE. La diferencia con UTC la da Intl, no una constante. */
+export function instanteEnMexico(fecha: string, hora: string): Date {
+  const pared = Date.parse(`${fecha}T${hora}:00Z`);
+  let instante = pared;
+  // Dos pasadas: la segunda corrige el caso en que la primera cae del otro lado de un cambio de horario.
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(
+      PARTES_MEXICO.formatToParts(new Date(instante)).map((x) => [
+        x.type,
+        x.value,
+      ]),
+    );
+    const visto = Date.parse(
+      `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`,
+    );
+    instante += pared - visto;
+  }
+  return new Date(instante);
+}

@@ -274,6 +274,12 @@ model Tenant {
   loyaltyVisits             LoyaltyVisit[]
   loyaltyRedemptions        LoyaltyRedemption[]
 
+  // Solo gimnasio: horas de anticipación para cancelar una reservación (se usa a partir de la etapa 3).
+  horasCancelacionGimnasio     Int                @default(12)
+  paquetes                     Paquete[]
+  disciplinas                  Disciplina[]
+  seriesClases                 SerieClase[]
+  clases                       Clase[]
   @@map("tenants")
 }
 
@@ -1977,4 +1983,93 @@ model CuentaSinNegocio {
   createdAt    DateTime @default(now())
 
   @@map("cuentas_sin_negocio")
+}
+
+// ── Gimnasio, etapa 1 (catálogo). Ver docs/gimnasio.md. ──
+
+/// Lo que vende un gimnasio. No se borra: se oculta. `clases` nulo = ilimitadas. Índices parciales (en la migración): una sola
+/// clase de prueba y un solo «Más elegido» por negocio.
+model Paquete {
+  id               String   @id @default(uuid())
+  tenantId         String
+  nombre           String
+  clases           Int?
+  vigenciaDias     Int      @default(30)
+  precio           Decimal  @db.Decimal(10, 2)
+  aceptaTarjeta    Boolean
+  aceptaEfectivo   Boolean
+  limitePorPersona Int?
+  visible          Boolean  @default(true)
+  masElegido       Boolean  @default(false)
+  esPrueba         Boolean  @default(false)
+  orden            Int
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, orden])
+  @@map("paquetes")
+}
+
+/// Se «quita» marcando `eliminadaAt` (las clases pasadas conservan su nombre).
+model Disciplina {
+  id          String       @id @default(uuid())
+  tenantId    String
+  nombre      String
+  eliminadaAt DateTime?
+  createdAt   DateTime     @default(now())
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  series      SerieClase[]
+  clases      Clase[]
+
+  @@index([tenantId])
+  @@map("disciplinas")
+}
+
+/// Regla de repetición. `dias`: 1 = lunes … 7 = domingo. `hora`: "HH:mm" de Ciudad de México.
+/// Todas sus clases se crean al guardarla, de `fechaInicio` a `fechaFin`; después no se genera ninguna.
+model SerieClase {
+  id              String     @id @default(uuid())
+  tenantId        String
+  disciplinaId    String
+  dias            Int[]
+  hora            String
+  duracionMinutos Int
+  cupo            Int
+  instructor      String
+  fechaInicio     DateTime   @db.Date
+  fechaFin        DateTime   @db.Date
+  createdAt       DateTime   @default(now())
+  tenant          Tenant     @relation(fields: [tenantId], references: [id])
+  disciplina      Disciplina @relation(fields: [disciplinaId], references: [id])
+  clases          Clase[]
+
+  @@index([tenantId])
+  @@map("series_clases")
+}
+
+/// `fechaSerie` es la fecha que le tocaba en su serie y no cambia aunque la clase se mueva: con la llave única
+/// (serieId, fechaSerie) una serie nunca tiene dos clases el mismo día. `excepcion`: editada «solo esta»; conserva sus datos.
+model Clase {
+  id              String      @id @default(uuid())
+  tenantId        String
+  disciplinaId    String
+  serieId         String?
+  fechaSerie      DateTime?   @db.Date
+  inicio          DateTime
+  duracionMinutos Int
+  cupo            Int
+  ocupados        Int         @default(0)
+  instructor      String
+  excepcion       Boolean     @default(false)
+  canceladaAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  tenant          Tenant      @relation(fields: [tenantId], references: [id])
+  disciplina      Disciplina  @relation(fields: [disciplinaId], references: [id])
+  serie           SerieClase? @relation(fields: [serieId], references: [id])
+
+  @@unique([serieId, fechaSerie])
+  @@index([tenantId, inicio])
+  @@map("clases")
 }

@@ -1,0 +1,277 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  cancelarClaseGimnasio,
+  crearClaseGimnasio,
+  editarClaseGimnasio,
+  type AlcanceClase,
+  type ClaseGimnasio,
+  type Disciplina,
+  type PeriodoSerie,
+} from "@/lib/api";
+import { useSession } from "@/lib/session-context";
+import { DIAS, diaIso, fechaLarga, listaDias, textoSerie } from "../modelo";
+import { Campo, Dialogo, ErrorBanner, Interruptor, mensajeDe } from "../ui";
+
+const PERIODOS: { valor: PeriodoSerie; texto: string }[] = [
+  { valor: "UNA_SEMANA", texto: "1 semana" },
+  { valor: "DOS_SEMANAS", texto: "2 semanas" },
+  { valor: "UN_MES", texto: "1 mes" },
+  { valor: "DOS_MESES", texto: "2 meses" },
+];
+
+const entero = (t: string) => /^\d+$/.test(t.trim()) && Number(t) > 0;
+
+function Alcance({ clase, valor, onCambio }: { clase: ClaseGimnasio; valor: AlcanceClase; onCambio: (a: AlcanceClase) => void }) {
+  return (
+    <fieldset style={{ display: "contents" }}>
+      <label className="gym-check">
+        <input type="radio" name="alcance" checked={valor === "SOLO"} onChange={() => onCambio("SOLO")} />
+        <span>
+          Solo esta clase
+          <small>
+            {fechaLarga(clase.fecha)} · {clase.hora}
+          </small>
+        </span>
+      </label>
+      <label className="gym-check">
+        <input type="radio" name="alcance" checked={valor === "SIGUIENTES"} onChange={() => onCambio("SIGUIENTES")} />
+        <span>
+          Esta y las siguientes
+          <small>{textoSerie(clase.serie!)}</small>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
+export default function FormaClase({
+  clase,
+  fechaInicial,
+  disciplinas,
+  onClose,
+  onListo,
+}: {
+  clase: ClaseGimnasio | null;
+  fechaInicial: string;
+  disciplinas: Disciplina[];
+  onClose: () => void;
+  onListo: () => Promise<void>;
+}) {
+  const { token } = useSession();
+  const [alcance, setAlcance] = useState<AlcanceClase>("SOLO");
+  const [disciplinaId, setDisciplinaId] = useState(clase?.disciplinaId ?? "");
+  const [instructor, setInstructor] = useState(clase?.instructor ?? "");
+  const [cupo, setCupo] = useState(clase ? String(clase.cupo) : "");
+  const [duracion, setDuracion] = useState(clase ? String(clase.duracionMinutos) : "");
+  const [fecha, setFecha] = useState(clase?.fecha ?? fechaInicial);
+  const [hora, setHora] = useState(clase?.hora ?? "");
+  const [repetir, setRepetir] = useState(false);
+  const [dias, setDias] = useState<number[]>([]);
+  const [periodo, setPeriodo] = useState<PeriodoSerie>("UNA_SEMANA");
+  const [cancelando, setCancelando] = useState(false);
+  const [intento, setIntento] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const enSerie = alcance === "SIGUIENTES";
+  // Si la clase es de una disciplina ya quitada, se sigue mostrando.
+  const opciones = clase && !disciplinas.some((d) => d.id === clase.disciplinaId)
+    ? [...disciplinas, { id: clase.disciplinaId, nombre: clase.disciplina, clases: 0 }]
+    : disciplinas;
+
+  const errores = {
+    disciplina: disciplinaId ? "" : "Elige una disciplina.",
+    instructor: instructor.trim() ? "" : "Escribe el nombre del instructor.",
+    cupo: entero(cupo) ? "" : "Escribe cuántas personas caben. Debe ser mayor que 0.",
+    duracion: entero(duracion) ? "" : "Escribe cuántos minutos dura la clase. Debe ser mayor que 0.",
+    fecha: fecha ? "" : "Elige la fecha de inicio.",
+    hora: hora ? "" : "Elige la hora de inicio.",
+    dias: !repetir || dias.length ? "" : "Elige al menos un día para repetir la clase.",
+  };
+  const ver = (k: keyof typeof errores) => (intento ? errores[k] || undefined : undefined);
+
+  async function ejecutar(accion: () => Promise<unknown>, porDefecto: string) {
+    setGuardando(true);
+    setError(null);
+    try {
+      await accion();
+      await onListo();
+    } catch (err) {
+      setError(mensajeDe(err, porDefecto));
+      setGuardando(false);
+    }
+  }
+
+  function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    setIntento(true);
+    if (Object.values(errores).some(Boolean)) return;
+    const datos = { disciplinaId, instructor: instructor.trim(), cupo: Number(cupo), duracionMinutos: Number(duracion), hora };
+    void ejecutar(
+      () =>
+        clase
+          ? editarClaseGimnasio(token, clase.id, { ...datos, alcance, ...(enSerie ? {} : { fecha }) })
+          : crearClaseGimnasio(token, { ...datos, fecha, ...(repetir ? { dias, periodo } : {}) }),
+      "No se pudo guardar la clase",
+    );
+  }
+
+  if (clase && cancelando) {
+    return (
+      <Dialogo
+        titulo="¿Cancelar esta clase?"
+        onClose={onClose}
+        pie={
+          <>
+            <button type="button" className="gym-btn gym-btn--sec" onClick={() => setCancelando(false)}>
+              Mantener clase
+            </button>
+            <button type="button" className="gym-btn" disabled={guardando} onClick={() => ejecutar(() => cancelarClaseGimnasio(token, clase.id, alcance), "No se pudo cancelar la clase")}>
+              Cancelar clase
+            </button>
+          </>
+        }
+      >
+        <p className="gym-sub">
+          {clase.disciplina} · {fechaLarga(clase.fecha)} · {clase.hora}
+        </p>
+        {clase.serie && <Alcance clase={clase} valor={alcance} onCambio={setAlcance} />}
+        <p>
+          {enSerie
+            ? "Esta clase y las siguientes de la serie quedan marcadas como canceladas y la serie deja de crear clases. Las anteriores no cambian."
+            : "La clase queda marcada como cancelada."}{" "}
+          No se puede reactivar.
+        </p>
+        <ErrorBanner texto={error} />
+      </Dialogo>
+    );
+  }
+
+  if (!clase && disciplinas.length === 0) {
+    return (
+      <Dialogo
+        titulo="Nueva clase"
+        onClose={onClose}
+        pie={
+          <Link className="gym-btn" href="/dashboard/gimnasio/disciplinas">
+            Administrar disciplinas
+          </Link>
+        }
+      >
+        <p>Primero agrega al menos una disciplina: cada clase lleva una.</p>
+      </Dialogo>
+    );
+  }
+
+  return (
+    <Dialogo
+      titulo={clase ? "Editar clase" : "Nueva clase"}
+      onClose={onClose}
+      pie={
+        <>
+          <button type="button" className="gym-btn gym-btn--sec" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" form="forma-clase" className="gym-btn" disabled={guardando}>
+            {clase ? "Guardar cambios" : "Guardar clase"}
+          </button>
+        </>
+      }
+    >
+      <form id="forma-clase" onSubmit={guardar} noValidate style={{ display: "contents" }}>
+        {clase?.serie && (
+          <>
+            <b>Aplicar cambios a</b>
+            <Alcance
+              clase={clase}
+              valor={alcance}
+              onCambio={(a) => {
+                setAlcance(a);
+                setFecha(clase.fecha);
+              }}
+            />
+          </>
+        )}
+        <Campo etiqueta="Nombre del instructor" error={ver("instructor")}>
+          <input value={instructor} onChange={(e) => setInstructor(e.target.value)} placeholder="Ej. Diego Ramírez" maxLength={80} />
+        </Campo>
+        <Campo etiqueta="Disciplina" error={ver("disciplina")}>
+          <select value={disciplinaId} onChange={(e) => setDisciplinaId(e.target.value)}>
+            <option value="">Elige una disciplina</option>
+            {opciones.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.nombre}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        <div className="gym-dos">
+          <Campo etiqueta="Cupo" ayuda="Personas que pueden reservar." error={ver("cupo")}>
+            <input value={cupo} onChange={(e) => setCupo(e.target.value)} inputMode="numeric" placeholder="14" />
+          </Campo>
+          <Campo etiqueta="Duración" ayuda="En minutos." error={ver("duracion")}>
+            <input value={duracion} onChange={(e) => setDuracion(e.target.value)} inputMode="numeric" placeholder="50" />
+          </Campo>
+          <Campo etiqueta="Fecha de inicio" ayuda={enSerie ? "Para cambiar días o fechas, cancela la serie y crea otra." : undefined} error={ver("fecha")}>
+            <input type="date" value={fecha} disabled={enSerie} onChange={(e) => setFecha(e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Hora de inicio" ayuda="Hora de Ciudad de México." error={ver("hora")}>
+            <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+          </Campo>
+        </div>
+        {!clase && (
+          <Interruptor
+            etiqueta="Repetir clase"
+            ayuda="Se crea la misma clase cada semana."
+            activo={repetir}
+            onCambio={(v) => {
+              setRepetir(v);
+              if (v && dias.length === 0 && fecha) setDias([diaIso(fecha)]);
+            }}
+          />
+        )}
+        {repetir && (
+          <>
+            <b>Se repite los días</b>
+            <div className="gym-chips">
+              {DIAS.map((d) => (
+                <button
+                  key={d.n}
+                  type="button"
+                  className="gym-chip"
+                  aria-pressed={dias.includes(d.n)}
+                  onClick={() => setDias((v) => (v.includes(d.n) ? v.filter((x) => x !== d.n) : [...v, d.n]))}
+                >
+                  {d.corto}
+                </button>
+              ))}
+            </div>
+            {ver("dias") ? (
+              <span className="gym-err">{ver("dias")}</span>
+            ) : (
+              dias.length > 0 && <span className="gym-hint">Se repite cada semana, {listaDias(dias)}.</span>
+            )}
+            <Campo etiqueta="Repetir durante" ayuda="Desde la fecha de inicio. Todas las clases se crean al guardar.">
+              <select value={periodo} onChange={(e) => setPeriodo(e.target.value as PeriodoSerie)}>
+                {PERIODOS.map((p) => (
+                  <option key={p.valor} value={p.valor}>
+                    {p.texto}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          </>
+        )}
+        <ErrorBanner texto={error} />
+        {clase && (
+          <button type="button" className="gym-link" onClick={() => setCancelando(true)}>
+            Cancelar esta clase
+          </button>
+        )}
+      </form>
+    </Dialogo>
+  );
+}

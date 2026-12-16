@@ -1,17 +1,37 @@
 # Gimnasio (tipo `GIMNASIO`)
 
-Cuarto tipo de negocio. Primer cliente previsto: Somara. **Diseño cerrado; construida solo la etapa 0 (Cimientos).** Lo marcado como etapa 1 en adelante **todavía no existe** en el código.
+Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 0 (Cimientos) y la etapa 1 (Catálogo).** Lo marcado como etapa 2 en adelante **todavía no existe** en el código.
 
-## Estado: etapa 0
+## Estado: etapas 0 y 1
 
 - **Tipo:** `TipoStorefront.GIMNASIO` (migración `20261216120000_gimnasio_enum`, solo agrega el valor, con `IF NOT EXISTS` porque alguna base de desarrollo ya lo tenía agregado a mano).
 - **Permisos:** «conocido» (`TIPOS_SOPORTADOS`) no da acceso a nada. Cada función lista qué admite (`TIPOS_COMERCIO` = menudeo, mayoreo, hotel; o su propia lista), en `backend/src/common/tipo-negocio.ts`.
-- **Panel (API):** `TipoNegocioRutaGuard` (global, entre JWT y roles) responde 403 `TIPO_NEGOCIO_NO_SOPORTADO` en toda ruta con sesión que no esté marcada con `@AdmiteTipos(GIMNASIO)`. Hoy solo `GET /auth/me` y `PATCH /auth/change-password`. **Cada ruta nueva de gimnasio se abre con ese decorador y sus `@Roles`.**
-- **Panel (web):** menú propio con solo «Inicio» para los tres roles; las demás rutas muestran «Esta sección no está habilitada» sin montarse (`RUTAS_PANEL_GIMNASIO` en `frontend/lib/tipos-negocio.ts`). En pantalla el rol `DUENO` se llama «Admin», como en los demás tipos.
+- **Panel (API):** `TipoNegocioRutaGuard` (global, entre JWT y roles) responde 403 `TIPO_NEGOCIO_NO_SOPORTADO` en toda ruta con sesión que no esté marcada con `@AdmiteTipos(GIMNASIO)`. Abiertas: `GET /auth/me`, `PATCH /auth/change-password`, `/users` y `/gimnasio/*`. **Cada ruta nueva de gimnasio se abre con `@RutaDeGimnasio()`** (`backend/src/gimnasio/solo-gimnasio.guard.ts`: además la cierra a los otros tipos) y sus `@Roles`.
 - **Público:** tienda, lealtad y portal responden 404 / «no disponible»; el bot (`/internal/bot-config`) 403.
 - **Procesos:** el barrido de reglas lo omite sin reportar; el webhook de Stripe y la revisión de cobros no procesan cobros suyos (hoy no pueden existir; si apareciera uno, se reporta).
 - **Alta:** solo `POST /platform/tenants` y **solo fuera del proyecto de producción** (`RAILWAY_PROJECT_NAME`; en `aelika-production` responde 400). El alta autoservicio siempre crea menudeo. Nace con `estadoTienda = BORRADOR`, `estadoCuenta = ACTIVA`, sin marca.
-- **Usuarios Gerente y Operador:** en la etapa 0 no hay pantalla ni endpoint para crearlos en un gimnasio (Usuarios está cerrado).
+
+## Panel del gimnasio (etapa 1)
+
+Armazón y estilo propios (`frontend/app/dashboard/gimnasio/`, todo el CSS bajo `.gym`); el resto del panel no cambia. El rol `DUENO` se muestra como «Dueño». En teléfono, pestañas Hoy, Clases y Más (el Operador no tiene barra inferior).
+
+| Pantalla (web) | API | Operador | Gerente | Dueño |
+|---|---|---|---|---|
+| Hoy (`/dashboard`), solo lectura | `GET /gimnasio/hoy` | sí | sí | sí |
+| Clases | `GET/POST /gimnasio/clases`, `PATCH /:id`, `POST /:id/cancelar` | no | sí | sí |
+| Paquetes | `GET/POST /gimnasio/paquetes`, `PATCH /:id`, `PUT /orden` | no | sí | sí |
+| Disciplinas (desde Clases y Ajustes) | `GET/POST /gimnasio/disciplinas`, `PATCH/DELETE /:id` | no | sí | sí |
+| Ajustes | `GET/PATCH /gimnasio/ajustes` | no | no | sí |
+| Usuarios | `GET/POST/PATCH /users` | no | no | sí |
+
+- **Paquetes:** no se borran, se ocultan. Precio mínimo $10, al menos un método de pago, vigencia fija de 30 días, un solo «Más elegido». La **clase suelta es un paquete normal**. La **clase de prueba** es una sola por gimnasio, siempre 1 clase, solo tarjeta y una por persona, con precio obligatorio; un paquete no puede volverse ni dejar de ser la prueba.
+- **Disciplinas:** no se quita una con clases por venir. Quitarla la marca (`eliminadaAt`): las clases pasadas conservan su nombre.
+- **Clases:** sueltas o repetidas (una serie = una hora). Instructor, disciplina, cupo y duración obligatorios. Dos clases pueden coincidir a la misma hora. Las que ya empezaron no se editan ni se cancelan, y una cancelada no se reactiva. Cancelar solo marca. El cupo no baja de los lugares ocupados.
+- **Series:** al crear una clase repetida se elige la duración (1 semana, 2 semanas, 1 mes o 2 meses; por defecto 1 semana), contada en fechas de calendario desde la fecha de inicio: 7 o 14 días, o hasta un día antes del mismo día del mes siguiente o del subsiguiente (si ese día no existe, hasta fin de mes). Al guardar se crean **todas** sus clases; ningún proceso crea clases después. Si no queda ninguna (los días elegidos ya pasaron), se rechaza. Llave única (serie, fecha original). Editar y cancelar van en fila por negocio (advisory lock).
+- **Clases cargadas:** la pantalla Clases muestra hasta qué fecha hay clases por venir sin cancelar (`cargadasHasta`), o avisa que no hay ninguna.
+- **«Esta y las siguientes»:** parte la serie. Las anteriores no cambian; de las siguientes, las canceladas y las editadas «solo esta» conservan sus datos. No cambia días ni fecha final (se cancela la serie y se crea otra).
+- **Ajustes:** nombre, color de marca y horas de anticipación para cancelar (1, 2, 4, 6, 12, 24 o 48; 12 por defecto; `Tenant.horasCancelacionGimnasio`). Las horas solo se guardan.
+- **Usuarios:** el Dueño crea Operador o Gerente con contraseña temporal (no se envía correo) y los desactiva. Un solo Dueño: la API rechaza crear o ascender a otro.
 
 ### Antes de crear el primer gimnasio real
 
@@ -25,7 +45,7 @@ Cuarto tipo de negocio. Primer cliente previsto: Somara. **Diseño cerrado; cons
 
 - Todo lo que se vende es un paquete: nombre, número de clases o ilimitado, vigencia, precio (mínimo $10), métodos de pago (tarjeta, efectivo o ambos), límite de compras por persona, visible u oculto y «Más elegido».
 - Vigencia: 30 días fijos en esta fase (el campo existe, no es editable). Vence al final del día 30, hora de Ciudad de México.
-- La clase suelta es un paquete de 1 clase. La clase de prueba es un paquete con precio obligatorio. Las dos se venden solo con tarjeta en la tienda.
+- La clase suelta es un paquete normal de 1 clase (el gimnasio elige sus métodos de pago). La clase de prueba es un paquete de 1 clase con precio obligatorio, solo con tarjeta, una por persona y una sola por gimnasio.
 - El socio paga exactamente el precio que ve. **La comisión de Stripe la maneja el dueño fuera del sistema** (precios y liquidación): no se construye ningún mecanismo y el cobro actual no cambia.
 - Sin SPEI, cobro recurrente, congelar, renovación automática ni reglamento.
 - Pago en recepción: el operador solo confirma «pago recibido» (no se captura el método). El paquete se activa al confirmar.
@@ -46,7 +66,7 @@ Cuarto tipo de negocio. Primer cliente previsto: Somara. **Diseño cerrado; cons
 - Series repetidas; al editar o cancelar: «solo esta» o «esta y las siguientes».
 - Reservar gasta una clase. Se reserva hasta 7 días calendario antes y hasta que la clase empieza, solo dentro de la vigencia del paquete activo (si la clase es posterior al vencimiento se rechaza con un mensaje claro).
 - Ilimitado: sin límite diario. Nadie puede tener dos reservas a la misma hora de inicio ni la misma clase dos veces (aplica a todos los paquetes).
-- Cancelar con la anticipación mínima (12 h por defecto; configurable de 1 a 48) devuelve la clase. Cancelar tarde o «No asistió» la pierde. Sin lista de espera ni «Cambiar horario».
+- Cancelar con la anticipación mínima (12 h por defecto; opciones 1, 2, 4, 6, 12, 24 o 48) devuelve la clase. Cancelar tarde o «No asistió» la pierde. Sin lista de espera ni «Cambiar horario».
 - Tomar un lugar es atómico. Si la clase se llenó: «Esta clase se acaba de llenar», sin descontar.
 - Si el gimnasio cancela una clase, devuelve la clase y avisa. Si el paquete vence antes de 7 días después de esa clase, se extiende hasta ese séptimo día (solo ese paquete).
 - Pase de lista: Asistió / No asistió. La lista se cierra sola a las 3 am del día siguiente y los no marcados quedan «No asistió». Se puede reabrir; si no se vuelve a cerrar, la cierra el siguiente barrido de las 3 am.
@@ -85,7 +105,7 @@ Reportes: ventas por periodo y origen (por fecha de confirmación, sin anuladas)
 | C. Deshacer frente a anular | Dos acciones separadas (ver «Correcciones y reembolsos») |
 | D. Cambio de horario con reservas (puede chocar con otra o caer tras el vencimiento) | Se conserva la reserva, se avisa y se puede cancelar sin costo hasta que la clase empiece |
 
-## Diseño técnico (etapas 1 en adelante, por construir)
+## Diseño técnico (etapas 2 en adelante, por construir)
 
 ### Modelo
 
@@ -95,8 +115,8 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 |---|---|
 | `Cliente` (existente, canal `B2C`) + `SocioGimnasio` 1:1 | Socio y `telefonoVerificadoAt` |
 | `Order` con un `TipoOrden` nuevo + `CompraPaquete` 1:1 | Condiciones copiadas al comprar, origen de cobro (en línea / recepción), estado, activación, vencimiento, clases totales y usadas, anulación y motivo, quién confirmó |
-| `Paquete` | Definición de lo que se vende |
-| `Disciplina`, `SerieClase`, `Clase` | Inicio, cupo, lugares ocupados, instructor, cancelación |
+| `Paquete` (existe) | Definición de lo que se vende |
+| `Disciplina`, `SerieClase`, `Clase` (existen) | Inicio, cupo, lugares ocupados, instructor, cancelación |
 | `Reservacion` | Estado, asistencia, marca de «cancelación libre», quién la creó |
 | `MovimientoClases` | Historial de cada descuento y devolución |
 | `EnvioGimnasio` | Una fila única por aviso, para no duplicar |
@@ -117,14 +137,13 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 - **Cancelar una clase completa:** se marca cancelada primero y luego se devuelve socio por socio, reanudable.
 - **Cola:** las fechas del paquete en cola no se fijan al comprar; se activa dentro de la reserva que agota el saldo, o con fecha igual al vencimiento del anterior.
 - **Recordatorios:** insertar la fila única antes de enviar; ventana de 20:00 a 23:00.
-- **Series:** clases generadas unas semanas por adelantado, únicas por serie y fecha.
 
 ## Etapas
 
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 0. Cimientos | Tipo, permisos, menú propio; arrancar el número de WhatsApp y las plantillas (trámite externo, por confirmar) | Código construido; despliegue por confirmar |
-| 1. Catálogo | Paquetes, disciplinas, clases y series | Por construir |
+| 1. Catálogo | Paquetes, disciplinas, clases y series | Código construido; despliegue por confirmar |
 | 2. Recepción | Socios, compras, confirmación, caducidad, cola y anulaciones | Por construir |
 | 3. Reservas | Cupo, cancelaciones, extensiones y lista (con pruebas de concurrencia) | Por construir |
 | 4. Acceso del socio | Código, tienda, reservar y cancelar | Por construir |
@@ -135,4 +154,4 @@ Cada etapa usa migraciones aditivas; un valor de enum nuevo va en su propia migr
 
 ## Pruebas
 
-`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión de la aplicación y exige 403 salvo las abiertas a propósito) y `frontend/app/dashboard/gimnasio.test.tsx`. Al abrir una ruta nueva al gimnasio hay que sumarla a la lista `abiertas` de la prueba de caracterización.
+`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `frontend/app/dashboard/gimnasio.test.tsx` y `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx`.

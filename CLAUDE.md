@@ -1,6 +1,6 @@
 # Aelika
 
-Plataforma SaaS multi-tenant tipo "Uber Eats Pickup, pero sin comisiones": cada negocio se da de alta, configura su catálogo y recibe pedidos por un chatbot (WhatsApp/Instagram/Facebook, un bot compartido en Botpress) y un catálogo web público, pagando solo una suscripción mensual. Hoy cubre tres tipos de negocio: **menudeo B2C** (pickup/domicilio), **mayoreo B2B** (pedidos semanales con entregas, portal para clientes) y **hotel** (reservas espejadas desde un PMS). Un cuarto, **gimnasio**, está en construcción (hoy solo los cimientos).
+Plataforma SaaS multi-tenant tipo "Uber Eats Pickup, pero sin comisiones": cada negocio se da de alta, configura su catálogo y recibe pedidos por un chatbot (WhatsApp/Instagram/Facebook, un bot compartido en Botpress) y un catálogo web público, pagando solo una suscripción mensual. Hoy cubre tres tipos de negocio: **menudeo B2C** (pickup/domicilio), **mayoreo B2B** (pedidos semanales con entregas, portal para clientes) y **hotel** (reservas espejadas desde un PMS). Un cuarto, **gimnasio**, está en construcción (hoy, su catálogo: ver docs/gimnasio.md).
 
 Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El detalle por área vive en `docs/` (ver el mapa abajo).
 
@@ -19,7 +19,7 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 | Alta autoservicio por pasos (solo menudeo B2C; 9 pasos, con plan, publicación, «Mi liga y QR» y bienvenida): verificación de correo, sin enumeración de cuentas y límites de intentos | Operativo | docs/cuentas-acceso.md |
 | Plataforma: plan, estado de cuenta y prueba gratis de cada negocio (solo se guardan, sin cobro ni pausa automáticos; el operador los gestiona por `/platform/*`) | Operativo (fase 1) | docs/plataforma-cuentas.md |
 | Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Operativo | docs/monitoreo.md |
-| Gimnasio (paquetes, clases y reservaciones): etapa 0, solo el tipo, permisos y panel con Inicio; alta solo por plataforma fuera de producción | En construcción | docs/gimnasio.md |
+| Gimnasio: etapa 1 (paquetes, disciplinas, clases y series, ajustes, usuarios y panel propio); sin socios, cobros ni reservaciones; alta solo por plataforma fuera de producción | En construcción | docs/gimnasio.md |
 | Aelika Scan Lite | Existe; producto sin definir | docs/architecture.md |
 | **No construido:** configurador de bot y OAuth de canales (Meta), resolución de tenant por canal (`CHANNEL_CONNECTION`), cobro de la suscripción a los negocios, impresión automática en red, Dashboard "mejorado" | — | docs/historial.md, docs/aelika-roadmap-maestro.md |
 | Festivos: lista por negocio. Mayoreo («Días sin entrega») bloquea fechas en portal y panel; menudeo («Días cerrados») cierra la tienda y el bot. Hotel no | Operativo | docs/diseno-operacion.md, docs/pedidos-b2c.md |
@@ -49,7 +49,7 @@ Enum `Role`: `OPERADOR`, `GERENTE`, `DUENO`. **"Admin" es solo la etiqueta visib
 - **Borrado con FK entrante:** capturar `P2003` y devolver 409 con mensaje claro, no 500.
 - **Orden base + detalle por tipo:** `Order` (`tipo` B2C/B2B/RESERVA) con tablas 1:1 por tipo. **Toda consulta B2C a `Order` filtra `tipo = B2C`**, y toda salida de pedido B2C pasa por `aRespuestaOrder` (nunca una fila cruda). Ver docs/modelo-datos.md.
 - **Zona horaria** fija `America/Mexico_City` (vía `Intl`, nunca aritmética de offset). `Tenant.horarioAtencion` es `Json` estructurado.
-- **Tipos de negocio:** ningún tipo obtiene una función por omisión. Cada función lista los que admite (`TIPOS_COMERCIO` = menudeo, mayoreo, hotel, o su propia lista); el gimnasio solo entra a las rutas marcadas con `@AdmiteTipos(GIMNASIO)`. Un `tipoStorefront` desconocido **nunca cae por defecto en menudeo**: se rechaza (403/400, `code: TIPO_NEGOCIO_NO_SOPORTADO`) o se omite en procesos automáticos, con reporte a Sentry (`tipo_no_soportado`). Helper en `backend/src/common/tipo-negocio.ts`; al agregar un tipo hay que sumarlo ahí y a cada función que lo admita. El frontend lo trata igual con `frontend/lib/tipos-negocio.ts` (panel: aviso «no habilitado»; tienda: «no disponible»). Ver docs/architecture.md.
+- **Tipos de negocio:** ningún tipo obtiene una función por omisión. Cada función lista los que admite (`TIPOS_COMERCIO` = menudeo, mayoreo, hotel, o su propia lista); el gimnasio solo entra a las rutas marcadas con `@AdmiteTipos(GIMNASIO)` (las propias, con `@RutaDeGimnasio()`). Un `tipoStorefront` desconocido **nunca cae por defecto en menudeo**: se rechaza (403/400, `code: TIPO_NEGOCIO_NO_SOPORTADO`) o se omite en procesos automáticos, con reporte a Sentry (`tipo_no_soportado`). Helper en `backend/src/common/tipo-negocio.ts`; al agregar un tipo hay que sumarlo ahí y a cada función que lo admita. El frontend lo trata igual con `frontend/lib/tipos-negocio.ts` (panel: aviso «no habilitado»; tienda: «no disponible»). Ver docs/architecture.md.
 - **Módulos apagables por negocio:** `Tenant.modulosDesactivados` (`LEALTAD`, `CODIGOS_DESCUENTO`); `@RequiereModulo`.
 
 ## Avisos internos por WhatsApp (mayoreo)

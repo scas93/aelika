@@ -2974,3 +2974,109 @@ export function cambiarNombreAlta(token: string, nombre: string) {
 export function publicarDespues(token: string) {
   return request<TiendaPublica>("/tenant/alta/publicar-despues", { method: "POST", headers: authHeaders(token) });
 }
+
+// ── Gimnasio (docs/gimnasio.md). Fechas y horas llegan ya en hora de Ciudad de México. ──
+
+export interface PaqueteGimnasio {
+  id: string;
+  nombre: string;
+  /** null = ilimitadas. */
+  clases: number | null;
+  vigenciaDias: number;
+  precio: string;
+  aceptaTarjeta: boolean;
+  aceptaEfectivo: boolean;
+  limitePorPersona: number | null;
+  visible: boolean;
+  masElegido: boolean;
+  esPrueba: boolean;
+}
+
+export type PaqueteGimnasioPayload = Omit<PaqueteGimnasio, "id" | "vigenciaDias" | "precio"> & { precio: number };
+
+export interface Disciplina {
+  id: string;
+  nombre: string;
+  /** Clases por venir. */
+  clases: number;
+}
+
+export type EstadoClase = "PROXIMA" | "LLENA" | "EN_CURSO" | "TERMINADA" | "CANCELADA";
+
+export interface ClaseGimnasio {
+  id: string;
+  disciplinaId: string;
+  disciplina: string;
+  instructor: string;
+  fecha: string;
+  hora: string;
+  horaFin: string;
+  duracionMinutos: number;
+  cupo: number;
+  ocupados: number;
+  estado: EstadoClase;
+  /** `dias`: 1 = lunes … 7 = domingo. */
+  serie: { dias: number[]; hasta: string } | null;
+}
+
+export interface SemanaClases {
+  hoy: string;
+  desde: string;
+  /** Último día con una clase por venir; null = no hay ninguna. */
+  cargadasHasta: string | null;
+  clases: ClaseGimnasio[];
+}
+
+export interface DatosClase {
+  disciplinaId: string;
+  instructor: string;
+  cupo: number;
+  duracionMinutos: number;
+  hora: string;
+}
+
+export type PeriodoSerie = "UNA_SEMANA" | "DOS_SEMANAS" | "UN_MES" | "DOS_MESES";
+
+export type AlcanceClase = "SOLO" | "SIGUIENTES";
+
+export interface AjustesGimnasio {
+  nombre: string;
+  colorMarca: "AZUL" | "VIOLETA" | "ROSA" | "TINTA" | null;
+  horasCancelacion: number;
+}
+
+const conCuerpo = (token: string, method: string, body?: unknown) => ({
+  method,
+  headers: authHeaders(token),
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+
+export const fetchGimnasioHoy = (token: string) => request<SemanaClases>("/gimnasio/hoy", { headers: authHeaders(token) });
+export const fetchClasesGimnasio = (token: string, desde?: string) =>
+  request<SemanaClases>(`/gimnasio/clases${desde ? `?desde=${desde}` : ""}`, { headers: authHeaders(token) });
+export const crearClaseGimnasio = (token: string, datos: DatosClase & { fecha: string; dias?: number[]; periodo?: PeriodoSerie }) =>
+  request<{ creadas: number }>("/gimnasio/clases", conCuerpo(token, "POST", datos));
+export const editarClaseGimnasio = (token: string, id: string, datos: DatosClase & { alcance: AlcanceClase; fecha?: string }) =>
+  request<{ ok: true }>(`/gimnasio/clases/${id}`, conCuerpo(token, "PATCH", datos));
+export const cancelarClaseGimnasio = (token: string, id: string, alcance: AlcanceClase) =>
+  request<{ ok: true }>(`/gimnasio/clases/${id}/cancelar`, conCuerpo(token, "POST", { alcance }));
+
+export const fetchPaquetes = (token: string) => request<PaqueteGimnasio[]>("/gimnasio/paquetes", { headers: authHeaders(token) });
+export const crearPaquete = (token: string, datos: PaqueteGimnasioPayload) =>
+  request<PaqueteGimnasio>("/gimnasio/paquetes", conCuerpo(token, "POST", datos));
+export const editarPaquete = (token: string, id: string, datos: PaqueteGimnasioPayload) =>
+  request<PaqueteGimnasio>(`/gimnasio/paquetes/${id}`, conCuerpo(token, "PATCH", datos));
+export const ordenarPaquetes = (token: string, ids: string[]) =>
+  request<PaqueteGimnasio[]>("/gimnasio/paquetes/orden", conCuerpo(token, "PUT", { ids }));
+
+export const fetchDisciplinas = (token: string) => request<Disciplina[]>("/gimnasio/disciplinas", { headers: authHeaders(token) });
+export const crearDisciplina = (token: string, nombre: string) =>
+  request<Disciplina>("/gimnasio/disciplinas", conCuerpo(token, "POST", { nombre }));
+export const renombrarDisciplina = (token: string, id: string, nombre: string) =>
+  request<{ id: string }>(`/gimnasio/disciplinas/${id}`, conCuerpo(token, "PATCH", { nombre }));
+export const quitarDisciplina = (token: string, id: string) =>
+  request<{ ok: true }>(`/gimnasio/disciplinas/${id}`, conCuerpo(token, "DELETE"));
+
+export const fetchAjustesGimnasio = (token: string) => request<AjustesGimnasio>("/gimnasio/ajustes", { headers: authHeaders(token) });
+export const guardarAjustesGimnasio = (token: string, datos: Omit<AjustesGimnasio, "colorMarca"> & { colorMarca?: AjustesGimnasio["colorMarca"] }) =>
+  request<AjustesGimnasio>("/gimnasio/ajustes", conCuerpo(token, "PATCH", { ...datos, colorMarca: datos.colorMarca ?? undefined }));

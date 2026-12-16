@@ -12,12 +12,13 @@ Fuente de verdad: `backend/prisma/schema.prisma` (34 modelos, 68 migraciones en 
 | Pedidos B2B legados | `PedidoB2b`, `PedidoB2bItem`, `PedidoB2bItemDia`, `PedidoB2bCodigoDescuento` |
 | Clientes | `Cliente`, `ClienteTelefono` |
 | Lealtad | `LoyaltyCard`, `LoyaltyVisit`, `LoyaltyRedemption` |
+| Gimnasio | `Paquete`, `Disciplina`, `SerieClase`, `Clase` (todas con `tenantId`; ver [gimnasio.md](gimnasio.md)). `Tenant.horasCancelacionGimnasio` |
 | Notificaciones | `NotificacionCanalConfig`, `NotificacionEventoConfig`, `CuentaSinNegocio` (correo verificado sin negocio aún, del alta por pasos; no es `User` ni tiene `tenantId`; ver [cuentas-acceso.md](cuentas-acceso.md)). `GiroNegocio` incluye `RETAIL`, el que asigna el alta autoservicio. `PlanAelika`, `PlataformaConfig` y `CuentaCambio` (catálogo de planes, configuración global de la prueba y bitácora de cambios de cuenta; sin `tenantId` de operación, solo `PrismaService` crudo): ver [plataforma-cuentas.md](plataforma-cuentas.md). `Regla`, `ReglaClienteEstado`, `ReglaEnvioLog`, `AvisoInternoEnvio`, `ResumenSemanalEnvio` |
 | Portal B2B | `SesionPortal` (no es tabla de tenant) |
 
 Entidades planeadas que **aún no tienen modelo**: `CHANNEL_CONNECTION` (canal + `external_account_id` único, para resolver el tenant desde WhatsApp/Instagram/Facebook) y `SUBSCRIPTION` (lo que el negocio paga a Aelika). El documento de planeación tiene el ERD completo original (sección 4).
 
-Enums clave: `Role` (`OPERADOR`, `GERENTE`, `DUENO`), `TipoStorefront` (`RETAIL_B2C`, `RETAIL_B2B`, `HOTEL`), `TipoOrden` (`B2C`, `B2B`, `RESERVA`), `EstadoPedido`, `EstadoPago` (`PENDIENTE`, `PROCESANDO`, `PAGADO`, `FALLIDO`, `REEMBOLSADO`), `MetodoPago` (`EFECTIVO`, `EXTERNO`, `TRANSFERENCIA`, `TARJETA`), `MetodoEntrega` (`RECOGER`, `DOMICILIO`), `FacturacionModo` (`OBLIGATORIO`, `OPCIONAL`, `DESACTIVADO`).
+Enums clave: `Role` (`OPERADOR`, `GERENTE`, `DUENO`), `TipoStorefront` (`RETAIL_B2C`, `RETAIL_B2B`, `HOTEL`, `GIMNASIO`), `TipoOrden` (`B2C`, `B2B`, `RESERVA`), `EstadoPedido`, `EstadoPago` (`PENDIENTE`, `PROCESANDO`, `PAGADO`, `FALLIDO`, `REEMBOLSADO`), `MetodoPago` (`EFECTIVO`, `EXTERNO`, `TRANSFERENCIA`, `TARJETA`), `MetodoEntrega` (`RECOGER`, `DOMICILIO`), `FacturacionModo` (`OBLIGATORIO`, `OPCIONAL`, `DESACTIVADO`).
 
 ## Convenciones del schema
 
