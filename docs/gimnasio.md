@@ -13,16 +13,19 @@ Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 
 
 ## Panel del gimnasio (etapa 1)
 
-El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** ([panel-admin-estilo.md](panel-admin-estilo.md)); **no usa el estilo visual nuevo del diseño de pantallas**, que sirve solo de referencia de estructura y contenido. Las etapas siguientes se construyen con estos mismos componentes (`app/dashboard/_components/`). En `app/dashboard/gimnasio/` solo viven sus pantallas y lo que no es visual (`ui.tsx`: carga de datos, permisos y bloques de formulario con las clases del panel). El menú es `NAV_GIMNASIO` (`nav-items.ts`) en la barra lateral de siempre, con el encabezado «Negocio»; en teléfono es el cajón de ☰, sin barra inferior. El rol `DUENO` se muestra como «Dueño».
+El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** ([panel-admin-estilo.md](panel-admin-estilo.md)); **no usa el estilo visual nuevo del diseño de pantallas**, que sirve solo de referencia de estructura y contenido. Las etapas siguientes se construyen con estos mismos componentes (`app/dashboard/_components/`). En `app/dashboard/gimnasio/` solo viven sus pantallas y lo que no es visual (`ui.tsx`: carga de datos, permisos y bloques de formulario con las clases del panel). El menú es `NAV_GIMNASIO` (`nav-items.ts`) en la barra lateral de siempre: **Hoy, Clases y Ajustes** (el Operador solo «Hoy»); en teléfono es el cajón de ☰, sin barra inferior.
+
+**Ajustes** (`/dashboard/gimnasio/ajustes`) se organiza como el de los comercios: un índice de tarjetas por submódulo (`app/dashboard/_components/GruposAjustes.tsx`, compartido) y cada submódulo en su ruta, con «← Volver a Ajustes». Los submódulos y sus roles están en `app/dashboard/gimnasio/ajustes/secciones.ts`; uno nuevo se agrega ahí (y en `RUTAS_PANEL_GIMNASIO`). `/dashboard/gimnasio/paquetes` y `/usuarios` redirigen a su lugar en Ajustes. Disciplinas queda junto a Clases. Las rutas de la API no cambiaron. El rol `DUENO` se muestra como «Dueño».
 
 | Pantalla (web) | API | Operador | Gerente | Dueño |
 |---|---|---|---|---|
 | Hoy (`/dashboard`), solo lectura | `GET /gimnasio/hoy` | sí | sí | sí |
 | Clases | `GET/POST /gimnasio/clases`, `PATCH /:id`, `POST /:id/cancelar` | no | sí | sí |
-| Paquetes | `GET/POST /gimnasio/paquetes`, `PATCH /:id`, `PUT /orden` | no | sí | sí |
-| Disciplinas (desde Clases y Ajustes) | `GET/POST /gimnasio/disciplinas`, `PATCH/DELETE /:id` | no | sí | sí |
-| Ajustes | `GET/PATCH /gimnasio/ajustes` | no | no | sí |
-| Usuarios | `GET/POST/PATCH /users` | no | no | sí |
+| Ajustes (índice) | — | no | sí | sí |
+| Ajustes › Negocio (`ajustes/negocio`) | `GET/PATCH /gimnasio/ajustes` | no | no | sí |
+| Ajustes › Paquetes (`ajustes/paquetes`) | `GET/POST /gimnasio/paquetes`, `PATCH /:id`, `PUT /orden` | no | sí | sí |
+| Ajustes › Usuarios (`ajustes/usuarios`) | `GET/POST/PATCH /users` | no | no | sí |
+| Disciplinas (desde Clases y Ajustes › Negocio) | `GET/POST /gimnasio/disciplinas`, `PATCH/DELETE /:id` | no | sí | sí |
 
 - **Paquetes:** no se borran, se ocultan. Precio mínimo $10, al menos un método de pago, vigencia fija de 30 días, un solo «Más elegido». La **clase suelta es un paquete normal**. La **clase de prueba** es una sola por gimnasio, siempre 1 clase, solo tarjeta y una por persona, con precio obligatorio; un paquete no puede volverse ni dejar de ser la prueba.
 - **Disciplinas:** no se quita una con clases por venir. Quitarla la marca (`eliminadaAt`): las clases pasadas conservan su nombre.
@@ -30,7 +33,7 @@ El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** 
 - **Series:** al crear una clase repetida se elige la duración (1 semana, 2 semanas, 1 mes o 2 meses; por defecto 1 semana), contada en fechas de calendario desde la fecha de inicio: 7 o 14 días, o hasta un día antes del mismo día del mes siguiente o del subsiguiente (si ese día no existe, hasta fin de mes). Al guardar se crean **todas** sus clases; ningún proceso crea clases después. Si no queda ninguna (los días elegidos ya pasaron), se rechaza. Llave única (serie, fecha original). Editar y cancelar van en fila por negocio (advisory lock).
 - **Clases cargadas:** la pantalla Clases muestra hasta qué fecha hay clases por venir sin cancelar (`cargadasHasta`), o avisa que no hay ninguna.
 - **«Esta y las siguientes»:** parte la serie. Las anteriores no cambian; de las siguientes, las canceladas y las editadas «solo esta» conservan sus datos. No cambia días ni fecha final (se cancela la serie y se crea otra).
-- **Ajustes:** nombre, color de marca y horas de anticipación para cancelar (1, 2, 4, 6, 12, 24 o 48; 12 por defecto; `Tenant.horasCancelacionGimnasio`). Las horas solo se guardan.
+- **Ajustes › Negocio:** nombre, color de marca y horas de anticipación para cancelar (1, 2, 4, 6, 12, 24 o 48; 12 por defecto; `Tenant.horasCancelacionGimnasio`). Las horas solo se guardan.
 - **Usuarios:** el Dueño crea Operador o Gerente con contraseña temporal (no se envía correo) y los desactiva. Un solo Dueño: la API rechaza crear o ascender a otro.
 
 ### Antes de crear el primer gimnasio real

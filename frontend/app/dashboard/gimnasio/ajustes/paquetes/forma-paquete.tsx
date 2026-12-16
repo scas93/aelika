@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import type { PaqueteGimnasio, PaqueteGimnasioPayload } from "@/lib/api";
-import { Campo, ErrorBanner, Interruptor, Nota, Opcion, mensajeDe } from "../ui";
-import Button from "../../_components/Button";
-import SidePanel from "../../_components/SidePanel";
+import { Campo, ErrorBanner, Interruptor, Nota, Opcion, mensajeDe } from "../../ui";
+import Button from "../../../_components/Button";
+import SidePanel from "../../../_components/SidePanel";
 
 const entero = (t: string) => (/^\d+$/.test(t.trim()) && Number(t) > 0 ? Number(t) : null);
 

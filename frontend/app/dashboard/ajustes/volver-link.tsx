@@ -5,9 +5,10 @@ import Link from "next/link";
 // ya existía en el panel. Un solo componente compartido por las 7 subrutas
 // de /dashboard/ajustes/* para que la colocación y el estilo sean idénticos
 // en todas, en vez de repetir el mismo JSX 7 veces.
-export default function VolverAjustesLink() {
+/** `href`: el índice de Ajustes al que regresa (el gimnasio tiene el suyo). */
+export default function VolverAjustesLink({ href = "/dashboard/ajustes" }: { href?: string }) {
   return (
-    <Link href="/dashboard/ajustes" className="text-sm font-semibold text-admin-ink-soft hover:text-admin-ink">
+    <Link href={href} className="text-sm font-semibold text-admin-ink-soft hover:text-admin-ink">
       ← Volver a Ajustes
     </Link>
   );

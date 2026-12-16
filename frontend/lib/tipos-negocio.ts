@@ -31,6 +31,9 @@ export const RUTAS_PANEL_GIMNASIO: readonly string[] = [
   "/dashboard/gimnasio/paquetes",
   "/dashboard/gimnasio/disciplinas",
   "/dashboard/gimnasio/ajustes",
+  "/dashboard/gimnasio/ajustes/negocio",
+  "/dashboard/gimnasio/ajustes/paquetes",
+  "/dashboard/gimnasio/ajustes/usuarios",
   "/dashboard/gimnasio/usuarios",
 ];
 

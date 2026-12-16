@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import FormaPaquete, { erroresDePaquete } from "./paquetes/forma-paquete";
+import FormaPaquete, { erroresDePaquete } from "./ajustes/paquetes/forma-paquete";
 import ClasesPage from "./clases/page";
 import FormaClase from "./clases/forma-clase";
 import { fechaLarga, listaDias } from "./modelo";

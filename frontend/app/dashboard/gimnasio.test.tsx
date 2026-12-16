@@ -11,7 +11,8 @@ vi.mock("@/lib/session-context", () => ({
   useSession: () => ({ user: usuario, token: "t", logout: vi.fn() }),
   SessionProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  redirect: (await original<typeof import("next/navigation")>()).redirect,
   usePathname: () => ruta,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useParams: () => ({}),
@@ -28,10 +29,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const { default: Layout } = await import("./layout");
 const { default: InicioPage } = await import("./page");
 const { default: CatalogoPage } = await import("./catalogo/page");
-const { default: PaquetesPage } = await import("./gimnasio/paquetes/page");
+const { default: PaquetesPage } = await import("./gimnasio/ajustes/paquetes/page");
 const { default: ClasesPage } = await import("./gimnasio/clases/page");
-const { default: AjustesGimPage } = await import("./gimnasio/ajustes/page");
-const { default: UsuariosPage } = await import("./gimnasio/usuarios/page");
+const { default: AjustesGimPage } = await import("./gimnasio/ajustes/negocio/page");
+const { default: IndiceAjustesPage } = await import("./gimnasio/ajustes/page");
+const { default: UsuariosPage } = await import("./gimnasio/ajustes/usuarios/page");
 
 const ROLES: Role[] = ["OPERADOR", "GERENTE", "DUENO"];
 const comoGimnasio = (rol: Role) => {
@@ -47,8 +49,8 @@ afterEach(cleanup);
 describe("panel de un gimnasio", () => {
   const MENU: Record<Role, string[]> = {
     OPERADOR: ["Hoy"],
-    GERENTE: ["Hoy", "Clases", "Paquetes"],
-    DUENO: ["Hoy", "Clases", "Paquetes", "Ajustes", "Usuarios"],
+    GERENTE: ["Hoy", "Clases", "Ajustes"],
+    DUENO: ["Hoy", "Clases", "Ajustes"],
   };
   it.each(ROLES)("%s: ve solo su menú, en computadora y en teléfono", (rol) => {
     expect(getNavItems(rol, "GIMNASIO").map((i) => i.label)).toEqual(MENU[rol]);
@@ -72,6 +74,7 @@ describe("panel de un gimnasio", () => {
   it.each([
     ["OPERADOR", PaquetesPage],
     ["OPERADOR", ClasesPage],
+    ["OPERADOR", IndiceAjustesPage],
     ["GERENTE", AjustesGimPage],
     ["GERENTE", UsuariosPage],
   ] as const)("%s no monta la pantalla que no le toca ni pide sus datos", (rol, Pagina) => {
@@ -79,6 +82,22 @@ describe("panel de un gimnasio", () => {
     render(<Pagina />);
     expect(screen.getByText("No tienes permiso para ver esta sección.")).toBeTruthy();
     expect(llamadasApi).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["GERENTE", ["Paquetes"]],
+    ["DUENO", ["Negocio", "Paquetes", "Usuarios"]],
+  ] as const)("%s: en Ajustes ve solo sus submódulos", (rol, submodulos) => {
+    comoGimnasio(rol);
+    render(<IndiceAjustesPage />);
+    const tarjetas = screen.getAllByRole("link");
+    expect(tarjetas.map((a) => a.getAttribute("href"))).toEqual(submodulos.map((s) => `/dashboard/gimnasio/ajustes/${s.toLowerCase()}`));
+    expect(llamadasApi).not.toHaveBeenCalled();
+  });
+
+  it.each(["paquetes", "usuarios"])("la ruta anterior de %s lleva a su lugar en Ajustes", async (seccion) => {
+    const { default: Anterior } = await import(`./gimnasio/${seccion}/page`);
+    expect(() => Anterior()).toThrow(expect.objectContaining({ digest: expect.stringContaining(`/dashboard/gimnasio/ajustes/${seccion}`) }));
   });
 
   it("un negocio de menudeo no abre las pantallas del gimnasio", () => {

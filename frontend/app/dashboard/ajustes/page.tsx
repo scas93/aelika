@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useSession } from "@/lib/session-context";
 import { ALL_NAV_ITEMS, etiquetaNav, moduloActivo } from "../nav-items";
-import Card from "../_components/Card";
+import GruposAjustes from "../_components/GruposAjustes";
 import { mensajeSinAcceso, puedeVerAjustes, puedeVerSubmodulo } from "./acceso";
 import { conTipoConocido } from "../_components/TipoNoHabilitado";
 
@@ -86,43 +85,22 @@ function AjustesPage() {
     .filter((grupo) => grupo.hrefs.length > 0);
 
   return (
-    <div className="flex flex-col gap-7">
-      {grupos.map((grupo) => (
-        <section key={grupo.titulo} className="flex flex-col gap-3">
-          <h2 className="text-xs font-extrabold uppercase tracking-wide text-admin-ink-soft">{grupo.titulo}</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {grupo.hrefs.map((href) => {
-              const item = ALL_NAV_ITEMS.find((navItem) => navItem.href === href);
-              if (!item) return null;
-              const Icon = item.icon;
-              return (
-                <Link key={href} href={href}>
-                  <Card className="flex items-center gap-3 transition hover:shadow-md" padding={16}>
-                    {/* Monocromático (bg-admin-bg + ink-soft), sin chip de
-                        color individual por sección — mismo criterio que el
-                        sidebar tras el rediseño a fondo claro (ver
-                        nav-items.ts, que ya no trae iconBg/iconColor). */}
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-admin-control)] bg-admin-bg text-admin-ink-soft">
-                      <Icon size={22} />
-                    </span>
-                    <div className="flex min-w-0 flex-col">
-                      <span className="text-sm font-bold text-admin-ink">{etiquetaNav(item, user.tenant.tipoStorefront)}</span>
-                      <span className="truncate text-xs text-admin-ink-soft">
-                        {esB2b && href === "/dashboard/ajustes/pagos"
-                          ? DESCRIPCION_PAGOS_B2B
-                          : esB2c && href === "/dashboard/ajustes/dias-sin-entrega"
-                            ? DESCRIPCION_DIAS_CERRADOS
-                            : DESCRIPCIONES[href]}
-                      </span>
-                    </div>
-                  </Card>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      ))}
-    </div>
+    <GruposAjustes
+      grupos={grupos.map((grupo) => ({
+        titulo: grupo.titulo,
+        tarjetas: grupo.hrefs.flatMap((href) => {
+          const item = ALL_NAV_ITEMS.find((navItem) => navItem.href === href);
+          if (!item) return [];
+          const descripcion =
+            esB2b && href === "/dashboard/ajustes/pagos"
+              ? DESCRIPCION_PAGOS_B2B
+              : esB2c && href === "/dashboard/ajustes/dias-sin-entrega"
+                ? DESCRIPCION_DIAS_CERRADOS
+                : DESCRIPCIONES[href];
+          return [{ href, label: etiquetaNav(item, user.tenant.tipoStorefront), descripcion, icon: item.icon }];
+        }),
+      }))}
+    />
   );
 }
 
