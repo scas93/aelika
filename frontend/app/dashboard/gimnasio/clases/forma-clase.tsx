@@ -72,7 +72,9 @@ export default function FormaClase({
   const [fecha, setFecha] = useState(clase?.fecha ?? fechaInicial);
   const [hora, setHora] = useState(clase?.hora ?? "");
   const [repetir, setRepetir] = useState(false);
-  const [dias, setDias] = useState<number[]>([]);
+  // `null` = no ha elegido días a mano: el marcado es el de la fecha de inicio y la sigue.
+  const [diasElegidos, setDiasElegidos] = useState<number[] | null>(null);
+  const dias = diasElegidos ?? (fecha ? [diaIso(fecha)] : []);
   const [periodo, setPeriodo] = useState<PeriodoSerie>("UNA_SEMANA");
   const [cancelando, setCancelando] = useState(false);
   const [intento, setIntento] = useState(false);
@@ -220,10 +222,7 @@ export default function FormaClase({
             etiqueta="Repetir clase"
             ayuda="Se crea la misma clase cada semana."
             activo={repetir}
-            onCambio={(v) => {
-              setRepetir(v);
-              if (v && dias.length === 0 && fecha) setDias([diaIso(fecha)]);
-            }}
+            onCambio={setRepetir}
           />
         )}
         {repetir && (
@@ -233,10 +232,11 @@ export default function FormaClase({
               {DIAS.map((d) => (
                 <Button
                   key={d.n}
+                  type="button"
                   variant={dias.includes(d.n) ? "primary" : "secondary"}
                   size="tabla"
                   aria-pressed={dias.includes(d.n)}
-                  onClick={() => setDias((v) => (v.includes(d.n) ? v.filter((x) => x !== d.n) : [...v, d.n]))}
+                  onClick={() => setDiasElegidos(dias.includes(d.n) ? dias.filter((x) => x !== d.n) : [...dias, d.n])}
                 >
                   {d.corto}
                 </Button>

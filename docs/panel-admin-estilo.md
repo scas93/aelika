@@ -22,6 +22,7 @@ Solo dos, en `globals.css`: `--control-barra` 40 px y `--control-tabla` 32 px (e
 - `barra` = fila de controles de la página (selector de periodo, buscador, Filtros, exportar, Imprimir todo, Nuevo pedido, Hoy/Esta semana), campos de formulario (`input.admin-input`/`select.admin-input` miden 40 px) y botones de envío de formularios/modales.
 - `tabla` = botones dentro de tablas y paneles (Entregada, Confirmar pedido, ⋯, Editar, Ver cliente, Marcar pagado, paginación).
 - `Button` solo tiene `size="barra"|"tabla"` (xs/sm → tabla, md/lg → barra, por compatibilidad). Los botones de solo ícono (`BotonExportar`, `MenuAcciones`) son cuadrados con la altura de su grupo. **No usar alturas sueltas** (`h-8`, `py-1.5`…) en controles.
+- `Button` **no pone `type`**: dentro de un `<form>`, un botón sin `type` envía el formulario. Todo botón de opción, selección o acción secundaria dentro de un formulario lleva `type="button"`; solo el de guardar lleva `type="submit"`.
 - Botones: `secondary` = borde neutro, fondo blanco, texto oscuro (también `xs`, 20 px, con ícono: «Editar», «Ver cliente», «Marcar pagado»); `primary` es el único relleno de color. En teléfono todo botón mide ≥ 40 px.
 
 ## Encabezado de página y fila de controles

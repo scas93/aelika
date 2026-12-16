@@ -74,7 +74,7 @@ function Forma({ inicial, token }: { inicial: AjustesGimnasio; token: string }) 
         <p className={TEXTO_SUAVE}>Horas de anticipación para cancelar</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Horas de anticipación para cancelar">
           {HORAS.map((h) => (
-            <Button key={h} variant={v.horasCancelacion === h ? "primary" : "secondary"} size="tabla" aria-pressed={v.horasCancelacion === h} onClick={() => cambiar({ horasCancelacion: h })}>
+            <Button key={h} type="button" variant={v.horasCancelacion === h ? "primary" : "secondary"} size="tabla" aria-pressed={v.horasCancelacion === h} onClick={() => cambiar({ horasCancelacion: h })}>
               {h}
             </Button>
           ))}
