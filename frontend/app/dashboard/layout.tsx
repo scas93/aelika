@@ -8,7 +8,6 @@ import AlertaSinAviso from "./_components/AlertaSinAviso";
 import { PageHeader } from "./_components/PageHeader";
 import { SeccionNoHabilitada, TipoNoHabilitado } from "./_components/TipoNoHabilitado";
 import { PREFIJO_PANEL_GIMNASIO, RUTAS_PANEL_GIMNASIO, TIPO_GIMNASIO, esTipoConocido } from "@/lib/tipos-negocio";
-import PanelGimnasio from "./gimnasio/panel";
 
 // Teléfono (< 768 px): la barra lateral se oculta y arriba queda una barra fija con ☰ y el nombre del negocio; ☰ abre el menú
 // completo encima del contenido.
@@ -49,10 +48,8 @@ function PanelDelNegocio({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // El gimnasio tiene su propio armazón y estilo; el resto del panel no cambia.
-  if (esGimnasio) return <PanelGimnasio>{rutaCerrada ? <SeccionNoHabilitada /> : children}</PanelGimnasio>;
-  // Las pantallas del gimnasio no existen para los demás tipos.
-  const ajena = (pathname ?? "").startsWith(PREFIJO_PANEL_GIMNASIO);
+  // El gimnasio usa este mismo armazón, con su menú. Sus pantallas no existen para los demás tipos.
+  const ajena = !esGimnasio && (pathname ?? "").startsWith(PREFIJO_PANEL_GIMNASIO);
 
   return (
         <div className="flex min-h-screen w-full bg-admin-bg font-admin">
@@ -61,12 +58,13 @@ function PanelDelNegocio({ children }: { children: React.ReactNode }) {
           <div className="flex min-w-0 flex-1 flex-col">
             <BarraMovil onAbrirMenu={() => setSidebarOpen(true)} />
             <main className="mx-auto w-full max-w-[920px] flex-1 p-4 max-md:pt-[4.5rem] md:p-8">
-              {ajena ? (
+              {ajena || rutaCerrada ? (
                 <SeccionNoHabilitada />
               ) : (
                 <>
                   <PageHeader />
-                  <AlertaSinAviso />
+                  {/* El aviso «sin canal de pedidos» es de comercio. */}
+                  {!esGimnasio && <AlertaSinAviso />}
                   {children}
                 </>
               )}

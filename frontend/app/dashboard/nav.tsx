@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/lib/session-context";
@@ -84,11 +84,16 @@ export default function DashboardNav({ open, onClose }: DashboardNavProps) {
         </div>
 
         <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
-          {items.map((item) =>
+          {items.map((item, i) =>
             item.children ? (
               <NavGroup key={item.href} item={item} pathname={pathname} />
             ) : (
-              <NavLink key={item.href} item={item} active={pathname === item.href} />
+              <Fragment key={item.href}>
+                {item.grupo && items[i - 1]?.grupo !== item.grupo && (
+                  <p className="px-3 pt-3 text-xs font-bold uppercase tracking-wide text-admin-ink-soft">{item.grupo}</p>
+                )}
+                <NavLink item={item} active={pathname === item.href} />
+              </Fragment>
             ),
           )}
         </nav>

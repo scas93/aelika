@@ -5,9 +5,12 @@ import Link from "next/link";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { fetchClasesGimnasio, fetchDisciplinas, type ClaseGimnasio } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { useEsMovil } from "@/lib/use-es-movil";
 import { ESTADO_CLASE, diaCorto, diaYMes, fechaLarga, sumarDias } from "../modelo";
-import { ErrorBanner, Pill, SoloRoles, useCarga } from "../ui";
+import { ENLACE, ErrorBanner, Nota, SoloRoles, TEXTO_SUAVE, useCarga } from "../ui";
+import Badge from "../../_components/Badge";
+import Button from "../../_components/Button";
+import Card from "../../_components/Card";
+import Table from "../../_components/Table";
 import FormaClase from "./forma-clase";
 
 export default function ClasesPage() {
@@ -22,7 +25,6 @@ const editable = (c: ClaseGimnasio) => c.estado === "PROXIMA" || c.estado === "L
 
 function Clases() {
   const { token } = useSession();
-  const esMovil = useEsMovil();
   // undefined = la semana que empieza hoy (la fecha la da la API, en hora de Ciudad de México).
   const [desde, setDesde] = useState<string | undefined>(undefined);
   const [dia, setDia] = useState<string | null>(null);
@@ -30,7 +32,7 @@ function Clases() {
   const disciplinas = useCarga(useCallback(() => fetchDisciplinas(token), [token]));
   const [forma, setForma] = useState<ClaseGimnasio | "nueva" | null>(null);
 
-  if (!datos) return error ? <ErrorBanner texto={error} /> : <p className="gym-sub">Cargando...</p>;
+  if (!datos) return error ? <ErrorBanner texto={error} /> : <p className={TEXTO_SUAVE}>Cargando...</p>;
 
   const semana = Array.from({ length: 7 }, (_, i) => sumarDias(datos.desde, i));
   const elegido = dia && semana.includes(dia) ? dia : semana[0];
@@ -40,104 +42,90 @@ function Clases() {
     setDia(null);
   };
 
-  const estado = (c: ClaseGimnasio) => <Pill color={ESTADO_CLASE[c.estado].color}>{ESTADO_CLASE[c.estado].texto}</Pill>;
+  const estado = (c: ClaseGimnasio) => <Badge variant={ESTADO_CLASE[c.estado].variante}>{ESTADO_CLASE[c.estado].texto}</Badge>;
   const accion = (c: ClaseGimnasio) =>
     editable(c) && (
-      <button type="button" className="gym-btn gym-btn--sec gym-btn--sm" aria-label={`Editar ${c.disciplina} de las ${c.hora}`} onClick={() => setForma(c)}>
+      <Button variant="secondary" size="tabla" aria-label={`Editar ${c.disciplina} de las ${c.hora}`} onClick={() => setForma(c)}>
         Editar
-      </button>
+      </Button>
     );
 
   return (
-    <>
-      <div className="gym-fila">
-        <Link className="gym-link" href="/dashboard/gimnasio/disciplinas">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <Link className={ENLACE} href="/dashboard/gimnasio/disciplinas">
           Administrar disciplinas
         </Link>
-        <button type="button" className="gym-btn" onClick={() => setForma("nueva")}>
+        <Button size="barra" onClick={() => setForma("nueva")}>
           Nueva clase
-        </button>
+        </Button>
       </div>
 
       {datos.cargadasHasta ? (
-        <p className="gym-sub">Clases cargadas hasta el {diaYMes(datos.cargadasHasta)}</p>
+        <p className={TEXTO_SUAVE}>Clases cargadas hasta el {diaYMes(datos.cargadasHasta)}</p>
       ) : (
-        <p className="gym-banner" role="status">
-          <b>No hay clases por venir</b>
-          <span>Carga más con «Nueva clase».</span>
-        </p>
+        <Nota titulo="No hay clases por venir">Carga más con «Nueva clase».</Nota>
       )}
 
-      <div className="gym-semana">
-        <button type="button" className="gym-icono" aria-label="Semana anterior" onClick={() => irA(-7)}>
-          <IconChevronLeft size={18} />
-        </button>
-        <div className="gym-dias">
+      <div className="flex items-center gap-1">
+        <Button variant="secondary" size="barra" className="!px-2" aria-label="Semana anterior" onClick={() => irA(-7)}>
+          <IconChevronLeft size={16} />
+        </Button>
+        <div className="grid min-w-0 flex-1 grid-cols-7 gap-1">
           {semana.map((f) => (
-            <button key={f} type="button" className="gym-dia" aria-pressed={f === elegido} aria-label={fechaLarga(f)} onClick={() => setDia(f)}>
-              {f === datos.hoy ? "Hoy" : diaCorto(f)}
-              <b>{Number(f.slice(8))}</b>
-            </button>
+            <Button
+              key={f}
+              variant={f === elegido ? "primary" : "secondary"}
+              size="barra"
+              className="min-w-0 flex-col !gap-0 !px-0 !text-xs leading-tight"
+              aria-pressed={f === elegido}
+              aria-label={fechaLarga(f)}
+              onClick={() => setDia(f)}
+            >
+              <span className="font-medium">{f === datos.hoy ? "Hoy" : diaCorto(f)}</span>
+              <span>{Number(f.slice(8))}</span>
+            </Button>
           ))}
         </div>
-        <button type="button" className="gym-icono" aria-label="Semana siguiente" onClick={() => irA(7)}>
-          <IconChevronRight size={18} />
-        </button>
+        <Button variant="secondary" size="barra" className="!px-2" aria-label="Semana siguiente" onClick={() => irA(7)}>
+          <IconChevronRight size={16} />
+        </Button>
       </div>
-      <p className="gym-sub">{fechaLarga(elegido)}</p>
+      <p className={TEXTO_SUAVE}>{fechaLarga(elegido)}</p>
       <ErrorBanner texto={error} />
 
       {delDia.length === 0 ? (
-        <div className="gym-vacio">
-          <h2>No hay clases este día</h2>
-          <p>Agrega una clase suelta o una que se repita cada semana.</p>
-        </div>
-      ) : esMovil ? (
-        <ul className="gym-lista">
-          {delDia.map((c) => (
-            <li key={c.id}>
-              <span>
-                <b>
-                  {c.hora} · {c.disciplina}
-                </b>
-                <small>
-                  Instructor {c.instructor} · {c.ocupados} de {c.cupo}
-                </small>
-                {estado(c)}
-              </span>
-              {accion(c)}
-            </li>
-          ))}
-        </ul>
+        <Card className="flex flex-col items-center gap-2 text-center">
+          <h2 className="text-base font-bold text-admin-ink">No hay clases este día</h2>
+          <p className={TEXTO_SUAVE}>Agrega una clase suelta o una que se repita cada semana.</p>
+        </Card>
       ) : (
-        <div className="gym-tablewrap">
-          <table className="gym-table">
-            <thead>
-              <tr>
-                <th>Hora</th><th>Clase</th><th>Instructor</th><th>Lugares</th><th>Estado</th><th />
-              </tr>
-            </thead>
-            <tbody>
-              {delDia.map((c) => (
-                <tr key={c.id}>
-                  <td className="num">
-                    {c.hora} a {c.horaFin}
-                  </td>
-                  <td>
-                    <b>{c.disciplina}</b>
-                    {c.serie && <small>Se repite</small>}
-                  </td>
-                  <td>{c.instructor}</td>
-                  <td className="num">
-                    {c.ocupados} de {c.cupo}
-                  </td>
-                  <td>{estado(c)}</td>
-                  <td>{accion(c)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table
+          data={delDia}
+          rowKey={(c) => c.id}
+          columns={[
+            { key: "hora", header: "Hora", compact: true, movil: true, render: (c) => <>{c.hora}<span className="max-md:hidden"> a {c.horaFin}</span></> },
+            {
+              key: "clase",
+              header: "Clase",
+              movil: true,
+              render: (c) => (
+                <>
+                  <span className="block font-semibold">{c.disciplina}</span>
+                  {c.serie && <span className={`block ${TEXTO_SUAVE} max-md:hidden`}>Se repite</span>}
+                  <span className={`block ${TEXTO_SUAVE} md:hidden`}>
+                    Instructor {c.instructor} · {c.ocupados} de {c.cupo}
+                  </span>
+                  <span className="mt-1 block md:hidden">{estado(c)}</span>
+                </>
+              ),
+            },
+            { key: "instructor", header: "Instructor", render: (c) => c.instructor },
+            { key: "lugares", header: "Lugares", render: (c) => `${c.ocupados} de ${c.cupo}` },
+            { key: "estado", header: "Estado", render: estado },
+            { key: "accion", header: "", compact: true, movil: true, align: "right", render: accion },
+          ]}
+        />
       )}
 
       {forma && disciplinas.datos && (
@@ -152,6 +140,6 @@ function Clases() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

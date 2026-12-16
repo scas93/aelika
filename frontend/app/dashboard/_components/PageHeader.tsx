@@ -2,14 +2,16 @@
 
 import { usePathname } from "next/navigation";
 import { useSession } from "@/lib/session-context";
-import { ALL_NAV_ITEMS, buscarPorHref, etiquetaNav } from "../nav-items";
+import { ALL_NAV_ITEMS, TITULOS_GIMNASIO, buscarPorHref, etiquetaNav } from "../nav-items";
+import { TIPO_GIMNASIO } from "@/lib/tipos-negocio";
 
 // Encabezado de página DENTRO del área de contenido: solo el título. Todos los controles de la página (selector de periodo,
 // buscador, Filtros, exportar, crear…) van en UNA fila debajo, la barra de controles (BarraBusqueda).
 export function PageHeader() {
   const pathname = usePathname();
   const { user } = useSession();
-  const current = buscarPorHref(ALL_NAV_ITEMS, pathname ?? "");
+  const items = user.tenant.tipoStorefront === TIPO_GIMNASIO ? [...TITULOS_GIMNASIO, ...ALL_NAV_ITEMS] : ALL_NAV_ITEMS;
+  const current = buscarPorHref(items, pathname ?? "");
   const title = current ? etiquetaNav(current, user.tenant.tipoStorefront) : "Aelika";
 
   return (

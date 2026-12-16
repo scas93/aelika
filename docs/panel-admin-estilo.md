@@ -1,6 +1,6 @@
 # Panel administrativo: estilo y convenciones de frontend
 
-Aplica a `/dashboard/*` y `/login`. **No aplica a `/tienda/[slug]`** (tiene su propia paleta, ver [pedidos-b2c.md](pedidos-b2c.md)). Componentes compartidos en `frontend/app/dashboard/_components/`.
+Aplica a `/dashboard/*` y `/login`. **No aplica a `/tienda/[slug]`** (tiene su propia paleta, ver [pedidos-b2c.md](pedidos-b2c.md)). Componentes compartidos en `frontend/app/dashboard/_components/`. El panel de gimnasio usa estos mismos componentes (ver [gimnasio.md](gimnasio.md)): no tiene estilo propio.
 
 ## Shell y colores
 

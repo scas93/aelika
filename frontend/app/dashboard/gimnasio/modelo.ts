@@ -1,10 +1,8 @@
+import type { BadgeVariant } from "../_components/Badge";
 import type { ClaseGimnasio, EstadoClase, PaqueteGimnasio, Role } from "@/lib/api";
 
 /** En el gimnasio el rol interno DUENO se muestra como «Dueño» (en el resto del panel es «Admin»). */
 export const ROL_GIMNASIO: Record<Role, string> = { DUENO: "Dueño", GERENTE: "Gerente", OPERADOR: "Operador" };
-
-export const iniciales = (nombre: string) =>
-  nombre.trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join("");
 
 // Las fechas "YYYY-MM-DD" son de calendario: se formatean en UTC para que el navegador no las mueva de día.
 const fechaUTC = (fecha: string) => new Date(`${fecha}T12:00:00Z`);
@@ -47,12 +45,12 @@ export const textoSerie = (serie: NonNullable<ClaseGimnasio["serie"]>) =>
 /** «5 de enero». */
 export const diaYMes = (fecha: string) => formato({ day: "numeric", month: "long" }).format(fechaUTC(fecha));
 
-export const ESTADO_CLASE: Record<EstadoClase, { texto: string; color: string }> = {
-  PROXIMA: { texto: "Próxima", color: "blue" },
-  EN_CURSO: { texto: "En curso", color: "success" },
-  LLENA: { texto: "Llena", color: "violet" },
-  TERMINADA: { texto: "Terminada", color: "neutral" },
-  CANCELADA: { texto: "Cancelada", color: "pink" },
+export const ESTADO_CLASE: Record<EstadoClase, { texto: string; variante: BadgeVariant }> = {
+  PROXIMA: { texto: "Próxima", variante: "neutro" },
+  EN_CURSO: { texto: "En curso", variante: "info" },
+  LLENA: { texto: "Llena", variante: "advertencia" },
+  TERMINADA: { texto: "Terminada", variante: "exito" },
+  CANCELADA: { texto: "Cancelada", variante: "peligro" },
 };
 
 export const dinero = (precio: string) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(precio));

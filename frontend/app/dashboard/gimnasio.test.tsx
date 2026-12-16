@@ -54,10 +54,11 @@ describe("panel de un gimnasio", () => {
     expect(getNavItems(rol, "GIMNASIO").map((i) => i.label)).toEqual(MENU[rol]);
     comoGimnasio(rol);
     render(<Layout><p>x</p></Layout>);
-    const lateral = screen.getByRole("navigation", { name: "Menú" });
-    expect([...lateral.querySelectorAll("a")].map((a) => a.textContent)).toEqual(MENU[rol]);
-    const pestanas = screen.queryByRole("navigation", { name: "Secciones" });
-    expect(pestanas ? [...pestanas.querySelectorAll("a")].map((a) => a.textContent) : null).toEqual(rol === "OPERADOR" ? null : ["Hoy", "Clases", "Más"]);
+    // El mismo menú lateral del resto del panel (en teléfono es un cajón): es la única navegación, sin barra inferior.
+    const menus = screen.getAllByRole("navigation");
+    expect(menus).toHaveLength(1);
+    expect([...menus[0].querySelectorAll("a")].map((a) => a.textContent)).toEqual(MENU[rol]);
+    expect(screen.getByRole("button", { name: "Abrir menú" })).toBeTruthy();
     expect(destinoPorDefectoTrasLogin("GIMNASIO", rol)).toBe("/dashboard");
   });
 

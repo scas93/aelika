@@ -3,7 +3,10 @@
 import { useCallback, useState } from "react";
 import { crearDisciplina, fetchDisciplinas, quitarDisciplina, renombrarDisciplina, type Disciplina } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { Campo, Dialogo, ErrorBanner, SoloRoles, mensajeDe, useCarga } from "../ui";
+import { Campo, ErrorBanner, SoloRoles, TEXTO_SUAVE, mensajeDe, useCarga } from "../ui";
+import Button from "../../_components/Button";
+import Card from "../../_components/Card";
+import Modal from "../../_components/Modal";
 
 export default function DisciplinasPage() {
   return (
@@ -34,35 +37,39 @@ function Disciplinas() {
   }
 
   return (
-    <>
-      <p className="gym-sub">Son las que eliges al crear una clase. Para quitar una, primero cambia sus clases a otra disciplina.</p>
+    <div className="flex flex-col gap-4">
+      <p className={TEXTO_SUAVE}>Son las que eliges al crear una clase. Para quitar una, primero cambia sus clases a otra disciplina.</p>
       <ErrorBanner texto={error} />
       {datos && datos.length > 0 && (
-        <ul className="gym-lista">
-          {datos.map((d) => (
-            <li key={d.id}>
-              <span>
-                <b>{d.nombre}</b>
-                <small>
-                  En {d.clases} {d.clases === 1 ? "clase" : "clases"} por venir
-                </small>
-              </span>
-              <button type="button" className="gym-btn gym-btn--sec gym-btn--sm" aria-label={`Editar ${d.nombre}`} onClick={() => setEditando(d)}>
-                Editar
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Card padding={0} className="overflow-hidden">
+          <ul className="divide-y divide-admin-border">
+            {datos.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold text-admin-ink">{d.nombre}</span>
+                  <span className={`block ${TEXTO_SUAVE}`}>
+                    En {d.clases} {d.clases === 1 ? "clase" : "clases"} por venir
+                  </span>
+                </span>
+                <Button variant="secondary" size="tabla" aria-label={`Editar ${d.nombre}`} onClick={() => setEditando(d)}>
+                  Editar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
-      <form onSubmit={agregar} className="gym-panel">
-        <h2>Agregar</h2>
-        <Campo etiqueta="Nueva disciplina" error={errorNueva ?? undefined}>
-          <input value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder="Ej. TRX" maxLength={60} />
-        </Campo>
-        <button type="submit" className="gym-btn">
-          Agregar disciplina
-        </button>
-      </form>
+      <Card>
+        <form onSubmit={agregar} className="flex flex-col items-start gap-3">
+          <h2 className="text-base font-bold text-admin-ink">Agregar</h2>
+          <div className="w-full">
+            <Campo etiqueta="Nueva disciplina" error={errorNueva ?? undefined}>
+              <input className="admin-input" value={nueva} onChange={(e) => setNueva(e.target.value)} placeholder="Ej. TRX" maxLength={60} />
+            </Campo>
+          </div>
+          <Button type="submit">Agregar disciplina</Button>
+        </form>
+      </Card>
       {editando && (
         <Editar
           disciplina={editando}
@@ -74,7 +81,7 @@ function Disciplinas() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -90,24 +97,25 @@ function Editar({ disciplina, token, onClose, onListo }: { disciplina: Disciplin
     }
   };
   return (
-    <Dialogo
-      titulo="Editar disciplina"
+    <Modal
+      open
+      title="Editar disciplina"
       onClose={onClose}
-      pie={
+      footer={
         <>
-          <button type="button" className="gym-btn gym-btn--sec" onClick={() => ejecutar(() => quitarDisciplina(token, disciplina.id))}>
+          <Button variant="danger" onClick={() => ejecutar(() => quitarDisciplina(token, disciplina.id))}>
             Quitar
-          </button>
-          <button type="button" className="gym-btn" disabled={!nombre.trim()} onClick={() => ejecutar(() => renombrarDisciplina(token, disciplina.id, nombre.trim()))}>
+          </Button>
+          <Button disabled={!nombre.trim()} onClick={() => ejecutar(() => renombrarDisciplina(token, disciplina.id, nombre.trim()))}>
             Guardar cambios
-          </button>
+          </Button>
         </>
       }
     >
       <Campo etiqueta="Nombre">
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} />
+        <input className="admin-input" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} />
       </Campo>
       <ErrorBanner texto={error} />
-    </Dialogo>
+    </Modal>
   );
 }

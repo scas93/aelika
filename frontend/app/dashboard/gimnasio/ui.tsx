@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { IconX } from "@tabler/icons-react";
+import Aviso from "../_components/Aviso";
+import ToggleSwitch from "../_components/ToggleSwitch";
 import { ApiError, type Role } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
 
@@ -30,30 +31,11 @@ export function useCarga<T>(pedir: () => Promise<T>) {
 /** La pantalla solo se monta (y pide datos) para los roles indicados; la API aplica la misma regla. */
 export function SoloRoles({ roles, children }: { roles: Role[]; children: React.ReactNode }) {
   const { user } = useSession();
-  if (!roles.includes(user.rol)) return <p className="gym-sub">No tienes permiso para ver esta sección.</p>;
+  if (!roles.includes(user.rol)) return <p className="text-sm text-admin-ink-soft">No tienes permiso para ver esta sección.</p>;
   return <>{children}</>;
 }
 
-export function Dialogo({ titulo, onClose, children, pie }: { titulo: string; onClose: () => void; children: React.ReactNode; pie: React.ReactNode }) {
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", alTeclear);
-    return () => window.removeEventListener("keydown", alTeclear);
-  }, [onClose]);
-  return (
-    <div className="gym-scrim">
-      <div className="gym-dialog" role="dialog" aria-modal="true" aria-label={titulo}>
-        <h2>{titulo}</h2>
-        <button type="button" className="gym-icono gym-dialog__x" aria-label="Cerrar" onClick={onClose}>
-          <IconX size={18} />
-        </button>
-        {children}
-        <div className="gym-dialog__foot">{pie}</div>
-      </div>
-    </div>
-  );
-}
-
+/** Etiqueta, control, ayuda y error de un campo. El control lleva la clase `admin-input` del panel. */
 export function Campo({
   etiqueta,
   opcional,
@@ -68,13 +50,17 @@ export function Campo({
   children: React.ReactNode;
 }) {
   return (
-    <label className="gym-field" data-error={error ? "" : undefined}>
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-admin-ink">
       <span>
         {etiqueta}
-        {opcional && <small>Opcional</small>}
+        {opcional && <span className="ml-1.5 font-normal text-admin-ink-soft">Opcional</span>}
       </span>
       {children}
-      {error ? <span className="gym-err">{error}</span> : ayuda && <span className="gym-hint">{ayuda}</span>}
+      {error ? (
+        <span className="font-normal text-red-600">{error}</span>
+      ) : (
+        ayuda && <span className="text-xs font-normal text-admin-ink-soft">{ayuda}</span>
+      )}
     </label>
   );
 }
@@ -93,24 +79,42 @@ export function Interruptor({
   deshabilitado?: boolean;
 }) {
   return (
-    <label className="gym-switch">
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-sm font-semibold text-admin-ink">
+        {etiqueta}
+        {ayuda && <span className="block text-xs font-normal text-admin-ink-soft">{ayuda}</span>}
+      </span>
+      <ToggleSwitch checked={activo} onChange={() => onCambio(!activo)} label={etiqueta} disabled={deshabilitado} />
+    </div>
+  );
+}
+
+/** Casilla u opción con su explicación debajo. */
+export function Opcion({ etiqueta, ayuda, ...input }: { etiqueta: string; ayuda?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="flex items-start gap-2 text-sm font-semibold text-admin-ink">
+      <input className="mt-1" {...input} />
       <span>
         {etiqueta}
-        {ayuda && <small>{ayuda}</small>}
+        {ayuda && <span className="block text-xs font-normal text-admin-ink-soft">{ayuda}</span>}
       </span>
-      <input type="checkbox" role="switch" checked={activo} disabled={deshabilitado} onChange={(e) => onCambio(e.target.checked)} />
     </label>
   );
 }
 
-export function Pill({ color = "neutral", children }: { color?: string; children: React.ReactNode }) {
-  return <span className={`gym-pill gym-pill--${color}`}>{children}</span>;
+/** Aviso informativo con título. */
+export function Nota({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <Aviso>
+      <span className="block font-bold">{titulo}</span>
+      {children}
+    </Aviso>
+  );
 }
 
 export function ErrorBanner({ texto }: { texto: string | null }) {
-  return texto ? (
-    <p className="gym-banner gym-banner--error" role="alert">
-      {texto}
-    </p>
-  ) : null;
+  return texto ? <Aviso tono="rojo">{texto}</Aviso> : null;
 }
+
+export const TEXTO_SUAVE = "text-sm text-admin-ink-soft";
+export const ENLACE = "text-sm font-semibold text-admin-accent-dark underline-offset-2 hover:underline";

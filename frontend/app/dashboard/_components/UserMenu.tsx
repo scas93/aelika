@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { IconChevronDown, IconKey, IconLogout } from "@tabler/icons-react";
 import { useSession } from "@/lib/session-context";
 import { ROLE_LABEL } from "@/lib/roles";
+import { TIPO_GIMNASIO } from "@/lib/tipos-negocio";
+import { ROL_GIMNASIO } from "../gimnasio/modelo";
 
 // Bloque superior de la barra lateral: logo y nombre del negocio, y debajo el rol y el nombre del usuario con una flecha (el rol va primero para que se vea aunque el nombre se recorte). Al hacer clic se
 // abre el menú del usuario (cambiar contraseña, cerrar sesión), que se despliega hacia abajo. Un solo bloque para todos los tenants.
@@ -52,7 +54,7 @@ export default function UserMenu({ onCerrarDrawer }: { onCerrarDrawer?: () => vo
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-semibold text-admin-ink">{user.tenant.nombre}</span>
           <span className="truncate text-[13px] text-admin-ink-soft">
-            {ROLE_LABEL[user.rol]} · {user.nombre}
+            {(user.tenant.tipoStorefront === TIPO_GIMNASIO ? ROL_GIMNASIO : ROLE_LABEL)[user.rol]} · {user.nombre}
           </span>
         </span>
         <IconChevronDown size={16} className={`shrink-0 text-admin-ink-soft transition-transform ${open ? "rotate-180" : ""}`} />

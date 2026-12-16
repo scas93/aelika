@@ -45,6 +45,8 @@ export interface NavItem {
   // página propia detrás de su `href` (ver /dashboard/notificaciones,
   // que solo redirige al primer hijo).
   children?: NavItem[];
+  /** Encabezado que se pinta antes del primer elemento de cada grupo (menú del gimnasio). */
+  grupo?: string;
 }
 
 // Single source of truth for both the sidebar (role-filtered) and the
@@ -176,13 +178,16 @@ export function moduloActivo(modulosDesactivados: string[] | undefined, modulo: 
 }
 
 /** Menú de un gimnasio (ver docs/gimnasio.md). El Operador solo ve «Hoy»; Ajustes y Usuarios son del Dueño. */
-export const NAV_GIMNASIO: (NavItem & { roles: Role[]; grupo?: "Negocio"; descripcion?: string })[] = [
+export const NAV_GIMNASIO: (NavItem & { roles: Role[] })[] = [
   { href: "/dashboard", label: "Hoy", icon: IconHome, roles: ["OPERADOR", "GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/clases", label: "Clases", icon: IconCalendar, roles: ["GERENTE", "DUENO"] },
-  { href: "/dashboard/gimnasio/paquetes", label: "Paquetes", icon: IconPackage, roles: ["GERENTE", "DUENO"], descripcion: "Precios, métodos de pago y límites" },
-  { href: "/dashboard/gimnasio/ajustes", label: "Ajustes", icon: IconSettings, roles: ["DUENO"], grupo: "Negocio", descripcion: "Nombre, marca y cancelaciones" },
-  { href: "/dashboard/gimnasio/usuarios", label: "Usuarios", icon: IconUsers, roles: ["DUENO"], grupo: "Negocio", descripcion: "Operadores, gerentes y dueño" },
+  { href: "/dashboard/gimnasio/paquetes", label: "Paquetes", icon: IconPackage, roles: ["GERENTE", "DUENO"] },
+  { href: "/dashboard/gimnasio/ajustes", label: "Ajustes", icon: IconSettings, roles: ["DUENO"], grupo: "Negocio" },
+  { href: "/dashboard/gimnasio/usuarios", label: "Usuarios", icon: IconUsers, roles: ["DUENO"], grupo: "Negocio" },
 ];
+
+/** Títulos del encabezado en un gimnasio: su menú y las pantallas que no están en él. */
+export const TITULOS_GIMNASIO: NavItem[] = [...NAV_GIMNASIO, { href: "/dashboard/gimnasio/disciplinas", label: "Disciplinas", icon: IconCalendar }];
 
 export function navGimnasio(rol: Role) {
   return NAV_GIMNASIO.filter((item) => item.roles.includes(rol));

@@ -5,7 +5,12 @@ import { createUser, fetchUsers, updateUser, type Role, type TeamUser } from "@/
 import { useSession } from "@/lib/session-context";
 import { ordenarEquipo } from "../../ajustes/equipo/equipo-modelo";
 import { ROL_GIMNASIO } from "../modelo";
-import { Campo, Dialogo, ErrorBanner, Pill, SoloRoles, mensajeDe, useCarga } from "../ui";
+import { Campo, ENLACE, ErrorBanner, SoloRoles, TEXTO_SUAVE, mensajeDe, useCarga } from "../ui";
+import Badge from "../../_components/Badge";
+import Button from "../../_components/Button";
+import Card from "../../_components/Card";
+import MenuAcciones from "../../_components/MenuAcciones";
+import Modal from "../../_components/Modal";
 
 export default function UsuariosGimnasioPage() {
   return (
@@ -29,44 +34,47 @@ function Usuarios() {
   const cerrar = () => setAbierto(null);
 
   return (
-    <>
-      <div className="gym-fila">
-        <p className="gym-sub">Las personas que entran a este panel.</p>
-        <button type="button" className="gym-btn" onClick={() => setAbierto({ tipo: "alta" })}>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className={TEXTO_SUAVE}>Las personas que entran a este panel.</p>
+        <Button size="barra" className="shrink-0" onClick={() => setAbierto({ tipo: "alta" })}>
           Agregar usuario
-        </button>
+        </Button>
       </div>
       <ErrorBanner texto={error} />
       {!datos ? (
-        !error && <p className="gym-sub">Cargando...</p>
+        !error && <p className={TEXTO_SUAVE}>Cargando...</p>
       ) : (
-        <ul className="gym-lista">
-          {ordenarEquipo(datos).map((p) => (
-            <li key={p.id} style={{ flexWrap: "wrap" }}>
-              <span>
-                <b>{p.nombre}</b>
-                <small>{p.email}</small>
-              </span>
-              <span className="gym-fila">
-                <Pill>{ROL_GIMNASIO[p.rol]}</Pill>
-                {!p.activo && <Pill color="pink">Desactivado</Pill>}
-                {p.id !== user.id && p.rol !== "DUENO" && (
-                  <>
-                    <button type="button" className="gym-btn gym-btn--sec gym-btn--sm" onClick={() => setAbierto({ tipo: "rol", persona: p })}>
-                      Cambiar rol
-                    </button>
-                    <button type="button" className="gym-btn gym-btn--sec gym-btn--sm" onClick={() => setAbierto({ tipo: "estado", persona: p })}>
-                      {p.activo ? "Desactivar" : "Reactivar"}
-                    </button>
-                  </>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Card padding={0} className="overflow-hidden">
+          <ul className="divide-y divide-admin-border">
+            {ordenarEquipo(datos).map((p) => (
+              <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                <span className={`min-w-0 flex-1 ${p.activo ? "" : "opacity-50"}`}>
+                  <span className="block truncate text-[15px] font-semibold text-admin-ink">{p.nombre}</span>
+                  <span className={`block truncate ${TEXTO_SUAVE}`}>{p.email}</span>
+                </span>
+                <span className="flex flex-wrap justify-end gap-2">
+                  <Badge>{ROL_GIMNASIO[p.rol]}</Badge>
+                  {!p.activo && <Badge>Desactivado</Badge>}
+                </span>
+                <span className="flex w-8 shrink-0 justify-center">
+                  {p.id !== user.id && p.rol !== "DUENO" && (
+                    <MenuAcciones
+                      label={`Acciones de ${p.nombre}`}
+                      acciones={[
+                        { label: "Cambiar rol", onClick: () => setAbierto({ tipo: "rol", persona: p }) },
+                        { label: p.activo ? "Desactivar" : "Reactivar", onClick: () => setAbierto({ tipo: "estado", persona: p }) },
+                      ]}
+                    />
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
-      <section className="gym-panel">
-        <h2>Qué puede hacer cada rol</h2>
+      <Card className="flex flex-col gap-2 text-sm text-admin-ink">
+        <h2 className="text-base font-bold">Qué puede hacer cada rol</h2>
         <p>
           <b>Operador.</b> Recepción. Ve «Hoy» con las clases del día.
         </p>
@@ -76,7 +84,7 @@ function Usuarios() {
         <p>
           <b>Dueño.</b> Es el administrador: ve todo, incluidos Ajustes y Usuarios.
         </p>
-      </section>
+      </Card>
 
       {abierto?.tipo === "alta" && (
         <Alta
@@ -101,27 +109,22 @@ function Usuarios() {
         />
       )}
       {abierto?.tipo === "clave" && (
-        <Dialogo
-          titulo="Usuario creado"
+        <Modal
+          open
+          title="Usuario creado"
           onClose={cerrar}
-          pie={
-            <button type="button" className="gym-btn" onClick={cerrar}>
-              Entendido
-            </button>
-          }
+          footer={<Button onClick={cerrar}>Entendido</Button>}
         >
-          <p>
-            Comparte esta contraseña temporal con <b>{abierto.email}</b>. No se volverá a mostrar. Puede cambiarla desde «Cambiar contraseña».
+          <p className={TEXTO_SUAVE}>
+            Comparte esta contraseña temporal con <b className="text-admin-ink">{abierto.email}</b>. No se volverá a mostrar. Puede cambiarla desde «Cambiar contraseña».
           </p>
-          <p className="gym-banner">
-            <b style={{ fontFamily: "ui-monospace, monospace" }}>{abierto.clave}</b>
-          </p>
-          <button type="button" className="gym-link" onClick={() => void navigator.clipboard.writeText(abierto.clave)}>
+          <p className="rounded-[var(--radius-admin-control)] border border-admin-border px-3 py-2 font-mono text-sm text-admin-ink">{abierto.clave}</p>
+          <button type="button" className={`self-start ${ENLACE}`} onClick={() => void navigator.clipboard.writeText(abierto.clave)}>
             Copiar contraseña
           </button>
-        </Dialogo>
+        </Modal>
       )}
-    </>
+    </div>
   );
 }
 
@@ -148,30 +151,31 @@ function Alta({ token, onClose, onCreado }: { token: string; onClose: () => void
   }
 
   return (
-    <Dialogo
-      titulo="Agregar usuario"
+    <Modal
+      open
+      title="Agregar usuario"
       onClose={onClose}
-      pie={
+      footer={
         <>
-          <button type="button" className="gym-btn gym-btn--sec" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancelar
-          </button>
-          <button type="submit" form="forma-usuario" className="gym-btn" disabled={guardando || nombre.trim().length < 2 || !email.trim()}>
+          </Button>
+          <Button type="submit" form="forma-usuario" disabled={guardando || nombre.trim().length < 2 || !email.trim()}>
             Crear usuario
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="gym-sub">Al crearlo te mostramos una contraseña temporal para que se la compartas. No se envía ningún correo.</p>
-      <form id="forma-usuario" onSubmit={crear} style={{ display: "contents" }}>
+      <p className={TEXTO_SUAVE}>Al crearlo te mostramos una contraseña temporal para que se la compartas. No se envía ningún correo.</p>
+      <form id="forma-usuario" onSubmit={crear} className="flex flex-col gap-3">
         <Campo etiqueta="Nombre">
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Ana Pérez" maxLength={120} />
+          <input className="admin-input" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Ana Pérez" maxLength={120} />
         </Campo>
         <Campo etiqueta="Correo">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ana@correo.com" />
+          <input className="admin-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ana@correo.com" />
         </Campo>
         <Campo etiqueta="Rol">
-          <select value={rol} onChange={(e) => setRol(e.target.value as Role)}>
+          <select className="admin-input" value={rol} onChange={(e) => setRol(e.target.value as Role)}>
             {ROLES_ASIGNABLES.map((r) => (
               <option key={r} value={r}>
                 {ROL_GIMNASIO[r]}
@@ -181,7 +185,7 @@ function Alta({ token, onClose, onCreado }: { token: string; onClose: () => void
         </Campo>
         <ErrorBanner texto={error} />
       </form>
-    </Dialogo>
+    </Modal>
   );
 }
 
@@ -213,21 +217,22 @@ function Cambio({
   }
 
   return (
-    <Dialogo
-      titulo={titulo}
+    <Modal
+      open
+      title={titulo}
       onClose={onClose}
-      pie={
+      footer={
         <>
-          <button type="button" className="gym-btn gym-btn--sec" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Volver
-          </button>
-          <button type="button" className="gym-btn" onClick={confirmar}>
+          </Button>
+          <Button variant={!cambioRol && persona.activo ? "danger" : "primary"} onClick={confirmar}>
             {cambioRol ? `Cambiar a ${ROL_GIMNASIO[nuevoRol]}` : persona.activo ? "Desactivar" : "Reactivar"}
-          </button>
+          </Button>
         </>
       }
     >
-      <p>
+      <p className={TEXTO_SUAVE}>
         {cambioRol
           ? `${persona.nombre} hoy es ${ROL_GIMNASIO[persona.rol]}.`
           : persona.activo
@@ -235,6 +240,6 @@ function Cambio({
             : `${persona.nombre} podrá volver a entrar al panel.`}
       </p>
       <ErrorBanner texto={error} />
-    </Dialogo>
+    </Modal>
   );
 }

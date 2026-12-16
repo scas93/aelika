@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   cancelarClaseGimnasio,
   crearClaseGimnasio,
@@ -13,7 +13,10 @@ import {
 } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
 import { DIAS, diaIso, fechaLarga, listaDias, textoSerie } from "../modelo";
-import { Campo, Dialogo, ErrorBanner, Interruptor, mensajeDe } from "../ui";
+import { Campo, ENLACE, ErrorBanner, Interruptor, Opcion, TEXTO_SUAVE, mensajeDe } from "../ui";
+import Button from "../../_components/Button";
+import Modal from "../../_components/Modal";
+import SidePanel from "../../_components/SidePanel";
 
 const PERIODOS: { valor: PeriodoSerie; texto: string }[] = [
   { valor: "UNA_SEMANA", texto: "1 semana" },
@@ -26,24 +29,24 @@ const entero = (t: string) => /^\d+$/.test(t.trim()) && Number(t) > 0;
 
 function Alcance({ clase, valor, onCambio }: { clase: ClaseGimnasio; valor: AlcanceClase; onCambio: (a: AlcanceClase) => void }) {
   return (
-    <fieldset style={{ display: "contents" }}>
-      <label className="gym-check">
-        <input type="radio" name="alcance" checked={valor === "SOLO"} onChange={() => onCambio("SOLO")} />
-        <span>
-          Solo esta clase
-          <small>
-            {fechaLarga(clase.fecha)} · {clase.hora}
-          </small>
-        </span>
-      </label>
-      <label className="gym-check">
-        <input type="radio" name="alcance" checked={valor === "SIGUIENTES"} onChange={() => onCambio("SIGUIENTES")} />
-        <span>
-          Esta y las siguientes
-          <small>{textoSerie(clase.serie!)}</small>
-        </span>
-      </label>
+    <fieldset className="flex flex-col gap-2">
+      <Opcion type="radio" name="alcance" checked={valor === "SOLO"} onChange={() => onCambio("SOLO")} etiqueta="Solo esta clase" ayuda={`${fechaLarga(clase.fecha)} · ${clase.hora}`} />
+      <Opcion type="radio" name="alcance" checked={valor === "SIGUIENTES"} onChange={() => onCambio("SIGUIENTES")} etiqueta="Esta y las siguientes" ayuda={textoSerie(clase.serie!)} />
     </fieldset>
+  );
+}
+
+function SinDisciplinas({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  return (
+    <Modal
+      open
+      title="Nueva clase"
+      onClose={onClose}
+      footer={<Button onClick={() => router.push("/dashboard/gimnasio/disciplinas")}>Administrar disciplinas</Button>}
+    >
+      <p className="text-sm text-admin-ink">Primero agrega al menos una disciplina: cada clase lleva una.</p>
+    </Modal>
   );
 }
 
@@ -121,70 +124,60 @@ export default function FormaClase({
 
   if (clase && cancelando) {
     return (
-      <Dialogo
-        titulo="¿Cancelar esta clase?"
+      <Modal
+        open
+        title="¿Cancelar esta clase?"
         onClose={onClose}
-        pie={
+        footer={
           <>
-            <button type="button" className="gym-btn gym-btn--sec" onClick={() => setCancelando(false)}>
+            <Button variant="secondary" onClick={() => setCancelando(false)}>
               Mantener clase
-            </button>
-            <button type="button" className="gym-btn" disabled={guardando} onClick={() => ejecutar(() => cancelarClaseGimnasio(token, clase.id, alcance), "No se pudo cancelar la clase")}>
+            </Button>
+            <Button variant="danger" disabled={guardando} onClick={() => ejecutar(() => cancelarClaseGimnasio(token, clase.id, alcance), "No se pudo cancelar la clase")}>
               Cancelar clase
-            </button>
+            </Button>
           </>
         }
       >
-        <p className="gym-sub">
+        <p className={TEXTO_SUAVE}>
           {clase.disciplina} · {fechaLarga(clase.fecha)} · {clase.hora}
         </p>
         {clase.serie && <Alcance clase={clase} valor={alcance} onCambio={setAlcance} />}
-        <p>
+        <p className="text-sm text-admin-ink">
           {enSerie
-            ? "Esta clase y las siguientes de la serie quedan marcadas como canceladas y la serie deja de crear clases. Las anteriores no cambian."
+            ? "Esta clase y las siguientes de la serie quedan marcadas como canceladas. Las anteriores no cambian."
             : "La clase queda marcada como cancelada."}{" "}
           No se puede reactivar.
         </p>
         <ErrorBanner texto={error} />
-      </Dialogo>
+      </Modal>
     );
   }
 
   if (!clase && disciplinas.length === 0) {
-    return (
-      <Dialogo
-        titulo="Nueva clase"
-        onClose={onClose}
-        pie={
-          <Link className="gym-btn" href="/dashboard/gimnasio/disciplinas">
-            Administrar disciplinas
-          </Link>
-        }
-      >
-        <p>Primero agrega al menos una disciplina: cada clase lleva una.</p>
-      </Dialogo>
-    );
+    return <SinDisciplinas onClose={onClose} />;
   }
 
   return (
-    <Dialogo
-      titulo={clase ? "Editar clase" : "Nueva clase"}
+    <SidePanel
+      open
+      title={clase ? "Editar clase" : "Nueva clase"}
       onClose={onClose}
-      pie={
+      footer={
         <>
-          <button type="button" className="gym-btn gym-btn--sec" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancelar
-          </button>
-          <button type="submit" form="forma-clase" className="gym-btn" disabled={guardando}>
+          </Button>
+          <Button type="submit" form="forma-clase" disabled={guardando}>
             {clase ? "Guardar cambios" : "Guardar clase"}
-          </button>
+          </Button>
         </>
       }
     >
-      <form id="forma-clase" onSubmit={guardar} noValidate style={{ display: "contents" }}>
+      <form id="forma-clase" onSubmit={guardar} noValidate className="flex flex-col gap-4">
         {clase?.serie && (
           <>
-            <b>Aplicar cambios a</b>
+            <span className="text-sm font-bold text-admin-ink">Aplicar cambios a</span>
             <Alcance
               clase={clase}
               valor={alcance}
@@ -196,10 +189,10 @@ export default function FormaClase({
           </>
         )}
         <Campo etiqueta="Nombre del instructor" error={ver("instructor")}>
-          <input value={instructor} onChange={(e) => setInstructor(e.target.value)} placeholder="Ej. Diego Ramírez" maxLength={80} />
+          <input className="admin-input" value={instructor} onChange={(e) => setInstructor(e.target.value)} placeholder="Ej. Diego Ramírez" maxLength={80} />
         </Campo>
         <Campo etiqueta="Disciplina" error={ver("disciplina")}>
-          <select value={disciplinaId} onChange={(e) => setDisciplinaId(e.target.value)}>
+          <select className="admin-input" value={disciplinaId} onChange={(e) => setDisciplinaId(e.target.value)}>
             <option value="">Elige una disciplina</option>
             {opciones.map((d) => (
               <option key={d.id} value={d.id}>
@@ -208,18 +201,18 @@ export default function FormaClase({
             ))}
           </select>
         </Campo>
-        <div className="gym-dos">
+        <div className="grid grid-cols-2 items-start gap-3 max-md:grid-cols-1">
           <Campo etiqueta="Cupo" ayuda="Personas que pueden reservar." error={ver("cupo")}>
-            <input value={cupo} onChange={(e) => setCupo(e.target.value)} inputMode="numeric" placeholder="14" />
+            <input className="admin-input" value={cupo} onChange={(e) => setCupo(e.target.value)} inputMode="numeric" placeholder="14" />
           </Campo>
           <Campo etiqueta="Duración" ayuda="En minutos." error={ver("duracion")}>
-            <input value={duracion} onChange={(e) => setDuracion(e.target.value)} inputMode="numeric" placeholder="50" />
+            <input className="admin-input" value={duracion} onChange={(e) => setDuracion(e.target.value)} inputMode="numeric" placeholder="50" />
           </Campo>
           <Campo etiqueta="Fecha de inicio" ayuda={enSerie ? "Para cambiar días o fechas, cancela la serie y crea otra." : undefined} error={ver("fecha")}>
-            <input type="date" value={fecha} disabled={enSerie} onChange={(e) => setFecha(e.target.value)} />
+            <input className="admin-input" type="date" value={fecha} disabled={enSerie} onChange={(e) => setFecha(e.target.value)} />
           </Campo>
           <Campo etiqueta="Hora de inicio" ayuda="Hora de Ciudad de México." error={ver("hora")}>
-            <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+            <input className="admin-input" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
           </Campo>
         </div>
         {!clase && (
@@ -235,27 +228,27 @@ export default function FormaClase({
         )}
         {repetir && (
           <>
-            <b>Se repite los días</b>
-            <div className="gym-chips">
+            <span className="text-sm font-semibold text-admin-ink">Se repite los días</span>
+            <div className="flex flex-wrap gap-2">
               {DIAS.map((d) => (
-                <button
+                <Button
                   key={d.n}
-                  type="button"
-                  className="gym-chip"
+                  variant={dias.includes(d.n) ? "primary" : "secondary"}
+                  size="tabla"
                   aria-pressed={dias.includes(d.n)}
                   onClick={() => setDias((v) => (v.includes(d.n) ? v.filter((x) => x !== d.n) : [...v, d.n]))}
                 >
                   {d.corto}
-                </button>
+                </Button>
               ))}
             </div>
             {ver("dias") ? (
-              <span className="gym-err">{ver("dias")}</span>
+              <span className="text-sm text-red-600">{ver("dias")}</span>
             ) : (
-              dias.length > 0 && <span className="gym-hint">Se repite cada semana, {listaDias(dias)}.</span>
+              dias.length > 0 && <span className="text-xs text-admin-ink-soft">Se repite cada semana, {listaDias(dias)}.</span>
             )}
             <Campo etiqueta="Repetir durante" ayuda="Desde la fecha de inicio. Todas las clases se crean al guardar.">
-              <select value={periodo} onChange={(e) => setPeriodo(e.target.value as PeriodoSerie)}>
+              <select className="admin-input" value={periodo} onChange={(e) => setPeriodo(e.target.value as PeriodoSerie)}>
                 {PERIODOS.map((p) => (
                   <option key={p.valor} value={p.valor}>
                     {p.texto}
@@ -267,11 +260,11 @@ export default function FormaClase({
         )}
         <ErrorBanner texto={error} />
         {clase && (
-          <button type="button" className="gym-link" onClick={() => setCancelando(true)}>
+          <button type="button" className={`self-start ${ENLACE}`} onClick={() => setCancelando(true)}>
             Cancelar esta clase
           </button>
         )}
       </form>
-    </Dialogo>
+    </SidePanel>
   );
 }

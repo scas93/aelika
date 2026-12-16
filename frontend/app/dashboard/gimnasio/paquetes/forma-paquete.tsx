@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { PaqueteGimnasio, PaqueteGimnasioPayload } from "@/lib/api";
-import { Campo, Dialogo, ErrorBanner, Interruptor, mensajeDe } from "../ui";
+import { Campo, ErrorBanner, Interruptor, Nota, Opcion, mensajeDe } from "../ui";
+import Button from "../../_components/Button";
+import SidePanel from "../../_components/SidePanel";
 
 const entero = (t: string) => (/^\d+$/.test(t.trim()) && Number(t) > 0 ? Number(t) : null);
 
@@ -82,79 +84,55 @@ export default function FormaPaquete({
   }
 
   return (
-    <Dialogo
-      titulo={paquete ? "Editar paquete" : "Nuevo paquete"}
+    <SidePanel
+      open
+      title={paquete ? "Editar paquete" : "Nuevo paquete"}
       onClose={onClose}
-      pie={
+      footer={
         <>
-          <button type="button" className="gym-btn gym-btn--sec" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Cancelar
-          </button>
-          <button type="submit" form="forma-paquete" className="gym-btn" disabled={guardando}>
+          </Button>
+          <Button type="submit" form="forma-paquete" disabled={guardando}>
             Guardar paquete
-          </button>
+          </Button>
         </>
       }
     >
-      <form id="forma-paquete" onSubmit={guardar} noValidate style={{ display: "contents" }}>
+      <form id="forma-paquete" onSubmit={guardar} noValidate className="flex flex-col gap-4">
         {!paquete && !hayPrueba && (
           <Interruptor etiqueta="Clase de prueba" ayuda="1 clase, solo con tarjeta y una por persona." activo={prueba} onCambio={setPrueba} />
         )}
-        {prueba && (
-          <p className="gym-banner">
-            <b>Clase de prueba</b>
-            <span>Siempre es 1 clase, se paga solo con tarjeta y es una por persona. El precio es obligatorio.</span>
-          </p>
-        )}
+        {prueba && <Nota titulo="Clase de prueba">Siempre es 1 clase, se paga solo con tarjeta y es una por persona. El precio es obligatorio.</Nota>}
         <Campo etiqueta="Nombre" error={errores.nombre}>
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Paquete 20 clases" maxLength={80} />
+          <input className="admin-input" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Paquete 20 clases" maxLength={80} />
         </Campo>
-        <div className="gym-dos">
+        <div className="grid grid-cols-2 items-start gap-3 max-md:grid-cols-1">
           <Campo etiqueta="Número de clases" error={errores.clases}>
-            <input value={v.ilimitadas ? "" : v.clases} disabled={prueba || ilimitadas} onChange={(e) => setClases(e.target.value)} inputMode="numeric" placeholder="20" />
+            <input className="admin-input min-w-0" value={v.ilimitadas ? "" : v.clases} disabled={prueba || ilimitadas} onChange={(e) => setClases(e.target.value)} inputMode="numeric" placeholder="20" />
           </Campo>
           <Campo etiqueta="Precio" ayuda="Mínimo $10.00." error={errores.precio}>
-            <span className="gym-affix">
-              <i>$</i>
-              <input value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" placeholder="0.00" />
+            <span className="flex items-center gap-2">
+              <span className="text-admin-ink-soft">$</span>
+              <input className="admin-input w-full min-w-0" value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" placeholder="0.00" />
             </span>
           </Campo>
         </div>
         {!prueba && (
-          <label className="gym-check">
-            <input type="checkbox" checked={ilimitadas} onChange={(e) => setIlimitadas(e.target.checked)} />
-            <span>
-              Clases ilimitadas<small>Se ignora el número de clases.</small>
-            </span>
-          </label>
+          <Opcion type="checkbox" checked={ilimitadas} onChange={(e) => setIlimitadas(e.target.checked)} etiqueta="Clases ilimitadas" ayuda="Se ignora el número de clases." />
         )}
-        <span className="gym-field">
-          <span>Métodos de pago</span>
-        </span>
-        <label className="gym-check">
-          <input type="checkbox" checked={v.tarjeta} disabled={prueba} onChange={(e) => setTarjeta(e.target.checked)} />
-          <span>
-            Tarjeta<small>Se cobra en la tienda</small>
-          </span>
-        </label>
-        <label className="gym-check">
-          <input type="checkbox" checked={v.efectivo} disabled={prueba} onChange={(e) => setEfectivo(e.target.checked)} />
-          <span>
-            Efectivo<small>Lo registra recepción</small>
-          </span>
-        </label>
-        {errores.metodos && <span className="gym-err">{errores.metodos}</span>}
+        <span className="text-sm font-semibold text-admin-ink">Métodos de pago</span>
+        <Opcion type="checkbox" checked={v.tarjeta} disabled={prueba} onChange={(e) => setTarjeta(e.target.checked)} etiqueta="Tarjeta" ayuda="Se cobra en la tienda" />
+        <Opcion type="checkbox" checked={v.efectivo} disabled={prueba} onChange={(e) => setEfectivo(e.target.checked)} etiqueta="Efectivo" ayuda="Lo registra recepción" />
+        {errores.metodos && <span className="text-sm text-red-600">{errores.metodos}</span>}
         <Campo etiqueta="Límite por persona" opcional ayuda="Cuántas veces puede comprarlo una persona. Vacío es sin límite." error={errores.limite}>
-          <input value={v.limite} disabled={prueba} onChange={(e) => setLimite(e.target.value)} inputMode="numeric" placeholder="Sin límite" />
+          <input className="admin-input" value={v.limite} disabled={prueba} onChange={(e) => setLimite(e.target.value)} inputMode="numeric" placeholder="Sin límite" />
         </Campo>
         <Interruptor etiqueta="Visible en la tienda" activo={visible} onCambio={setVisible} />
         <Interruptor etiqueta="Más elegido" ayuda="Solo un paquete puede llevar la marca." activo={masElegido} onCambio={setMasElegido} />
-        <p className="gym-banner">
-          <b>Vigencia fija de 30 días</b>
-          <span>Todos los paquetes duran 30 días desde que se activan y no se renuevan solos.</span>
-        </p>
+        <Nota titulo="Vigencia fija de 30 días">Todos los paquetes duran 30 días desde que se activan y no se renuevan solos.</Nota>
         <ErrorBanner texto={error} />
       </form>
-    </Dialogo>
+    </SidePanel>
   );
 }

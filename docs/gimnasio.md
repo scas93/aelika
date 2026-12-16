@@ -13,7 +13,7 @@ Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 
 
 ## Panel del gimnasio (etapa 1)
 
-Armazón y estilo propios (`frontend/app/dashboard/gimnasio/`, todo el CSS bajo `.gym`); el resto del panel no cambia. El rol `DUENO` se muestra como «Dueño». En teléfono, pestañas Hoy, Clases y Más (el Operador no tiene barra inferior).
+El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** ([panel-admin-estilo.md](panel-admin-estilo.md)); **no usa el estilo visual nuevo del diseño de pantallas**, que sirve solo de referencia de estructura y contenido. Las etapas siguientes se construyen con estos mismos componentes (`app/dashboard/_components/`). En `app/dashboard/gimnasio/` solo viven sus pantallas y lo que no es visual (`ui.tsx`: carga de datos, permisos y bloques de formulario con las clases del panel). El menú es `NAV_GIMNASIO` (`nav-items.ts`) en la barra lateral de siempre, con el encabezado «Negocio»; en teléfono es el cajón de ☰, sin barra inferior. El rol `DUENO` se muestra como «Dueño».
 
 | Pantalla (web) | API | Operador | Gerente | Dueño |
 |---|---|---|---|---|

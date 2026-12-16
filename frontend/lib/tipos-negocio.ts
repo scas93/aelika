@@ -32,7 +32,6 @@ export const RUTAS_PANEL_GIMNASIO: readonly string[] = [
   "/dashboard/gimnasio/disciplinas",
   "/dashboard/gimnasio/ajustes",
   "/dashboard/gimnasio/usuarios",
-  "/dashboard/gimnasio/mas",
 ];
 
 /** `code` con el que la API rechaza (403) a un negocio de tipo no soportado. Solo este código marca el tipo de la sesión como desconocido. */

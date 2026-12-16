@@ -4,15 +4,14 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { fetchAjustesGimnasio, guardarAjustesGimnasio, type AjustesGimnasio } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { Campo, ErrorBanner, SoloRoles, mensajeDe, useCarga } from "../ui";
+import { Campo, ENLACE, ErrorBanner, Nota, SoloRoles, TEXTO_SUAVE, mensajeDe, useCarga } from "../ui";
+import Aviso from "../../_components/Aviso";
+import Button from "../../_components/Button";
+import Card from "../../_components/Card";
+import SelectorColor from "@/components/marca/selector-color";
+import { colorDeMarca } from "@/lib/marca";
 
 const HORAS = [1, 2, 4, 6, 12, 24, 48];
-const COLORES = [
-  { valor: "AZUL", texto: "Azul", css: "var(--brand-blue)" },
-  { valor: "VIOLETA", texto: "Violeta", css: "var(--brand-violet)" },
-  { valor: "ROSA", texto: "Rosa", css: "var(--brand-pink)" },
-  { valor: "TINTA", texto: "Tinta", css: "var(--ink)" },
-] as const;
 
 export default function AjustesGimnasioPage() {
   return (
@@ -25,7 +24,7 @@ export default function AjustesGimnasioPage() {
 function Ajustes() {
   const { token } = useSession();
   const { datos, error } = useCarga(useCallback(() => fetchAjustesGimnasio(token), [token]));
-  if (!datos) return error ? <ErrorBanner texto={error} /> : <p className="gym-sub">Cargando...</p>;
+  if (!datos) return error ? <ErrorBanner texto={error} /> : <p className={TEXTO_SUAVE}>Cargando...</p>;
   return <Forma inicial={datos} token={token} />;
 }
 
@@ -53,56 +52,46 @@ function Forma({ inicial, token }: { inicial: AjustesGimnasio; token: string }) 
   }
 
   return (
-    <form onSubmit={guardar} style={{ display: "contents" }} noValidate>
-      <section className="gym-panel">
-        <h2>Gimnasio</h2>
+    <form onSubmit={guardar} className="flex flex-col gap-4" noValidate>
+      <Card className="flex flex-col gap-3">
+        <h2 className="text-base font-bold text-admin-ink">Gimnasio</h2>
         <Campo etiqueta="Nombre">
-          <input value={v.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} maxLength={120} />
+          <input className="admin-input" value={v.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} maxLength={120} />
         </Campo>
-      </section>
-      <section className="gym-panel">
-        <h2>Marca</h2>
-        <p className="gym-sub">Es el color que ven tus socios en la tienda.</p>
-        <div className="gym-colores" role="group" aria-label="Color de tu tienda">
-          {COLORES.map((c) => (
-            <button key={c.valor} type="button" className="gym-color" aria-pressed={v.colorMarca === c.valor} onClick={() => cambiar({ colorMarca: c.valor })}>
-              <i style={{ background: c.css }} />
-              {c.texto}
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="gym-panel">
-        <h2>Cancelaciones</h2>
-        <p className="gym-sub">Horas de anticipación para cancelar</p>
-        <div className="gym-chips" role="group" aria-label="Horas de anticipación para cancelar">
+      </Card>
+      <Card className="flex flex-col items-start gap-3 text-admin-ink">
+        <h2 className="text-base font-bold">Marca</h2>
+        <p className={TEXTO_SUAVE}>Es el color que ven tus socios en la tienda.</p>
+        <SelectorColor valor={colorDeMarca(v.colorMarca)} onChange={(c) => cambiar({ colorMarca: c })} />
+      </Card>
+      <Card className="flex flex-col gap-3">
+        <h2 className="text-base font-bold text-admin-ink">Cancelaciones</h2>
+        <p className={TEXTO_SUAVE}>Horas de anticipación para cancelar</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Horas de anticipación para cancelar">
           {HORAS.map((h) => (
-            <button key={h} type="button" className="gym-chip" aria-pressed={v.horasCancelacion === h} onClick={() => cambiar({ horasCancelacion: h })}>
+            <Button key={h} variant={v.horasCancelacion === h ? "primary" : "secondary"} size="tabla" aria-pressed={v.horasCancelacion === h} onClick={() => cambiar({ horasCancelacion: h })}>
               {h}
-            </button>
+            </Button>
           ))}
         </div>
-        <p className="gym-banner">
-          <b>Con {horas} o más se devuelve la clase</b>
-          <span>
-            Quien cancele con {horas} o más antes de su clase recupera la clase en su paquete. Con menos tiempo, la pierde. Se aplicará
-            cuando existan las reservaciones.
-          </span>
-        </p>
-      </section>
-      {aviso && <p className={`gym-banner ${aviso.ok ? "gym-banner--ok" : "gym-banner--error"}`} role="status">{aviso.texto}</p>}
+        <Nota titulo={`Con ${horas} o más se devuelve la clase`}>
+          Quien cancele con {horas} o más antes de su clase recupera la clase en su paquete. Con menos tiempo, la pierde. Se aplicará
+          cuando existan las reservaciones.
+        </Nota>
+      </Card>
+      {aviso && (aviso.ok ? <Aviso>{aviso.texto}</Aviso> : <ErrorBanner texto={aviso.texto} />)}
       <div>
-        <button type="submit" className="gym-btn" disabled={guardando || v.nombre.trim().length < 2}>
+        <Button type="submit" disabled={guardando || v.nombre.trim().length < 2}>
           Guardar cambios
-        </button>
+        </Button>
       </div>
-      <section className="gym-panel">
-        <h2>Disciplinas</h2>
-        <p className="gym-sub">Las que eliges al crear una clase.</p>
-        <Link className="gym-link" href="/dashboard/gimnasio/disciplinas">
+      <Card className="flex flex-col items-start gap-2">
+        <h2 className="text-base font-bold text-admin-ink">Disciplinas</h2>
+        <p className={TEXTO_SUAVE}>Las que eliges al crear una clase.</p>
+        <Link className={ENLACE} href="/dashboard/gimnasio/disciplinas">
           Administrar disciplinas
         </Link>
-      </section>
+      </Card>
     </form>
   );
 }
