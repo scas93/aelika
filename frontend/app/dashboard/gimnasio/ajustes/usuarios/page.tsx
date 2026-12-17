@@ -81,10 +81,10 @@ function Usuarios() {
       <Card className="flex flex-col gap-2 text-sm text-admin-ink">
         <h2 className="text-base font-bold">Qué puede hacer cada rol</h2>
         <p>
-          <b>Operador.</b> Recepción. Ve «Hoy» con las clases del día.
+          <b>Operador.</b> Recepción. Ve «Hoy» y «Socios»: agrega socios y registra compras.
         </p>
         <p>
-          <b>Gerente.</b> Además administra clases, disciplinas y paquetes. No entra a Ajustes ni a Usuarios.
+          <b>Gerente.</b> Además administra clases y disciplinas, corrige socios y deshace o anula compras. Entra a Ajustes solo para los Paquetes; no entra a Usuarios.
         </p>
         <p>
           <b>Dueño.</b> Es el administrador: ve todo, incluidos Ajustes y Usuarios.
