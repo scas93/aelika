@@ -2,6 +2,7 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -75,6 +76,11 @@ export class CrearClaseDto extends DatosClaseDto {
       'Elige cuánto tiempo se repite: 1 semana, 2 semanas, 1 mes o 2 meses.',
   })
   periodo?: Periodo;
+
+  /** «Ya hay una clase a esa hora, ¿crear otra?»: la pantalla lo manda en true al confirmar. */
+  @IsOptional()
+  @IsBoolean()
+  confirmarMismaHora?: boolean;
 }
 
 export class EditarClaseDto extends DatosClaseDto {
@@ -85,6 +91,11 @@ export class EditarClaseDto extends DatosClaseDto {
   @IsOptional()
   @Matches(FECHA, { message: MSG_FECHA })
   fecha?: string;
+
+  /** Cambiar día u hora con reservaciones pide confirmar (se vuelven «cancelación libre»). */
+  @IsOptional()
+  @IsBoolean()
+  confirmarReservaciones?: boolean;
 }
 
 export class CancelarClaseDto {

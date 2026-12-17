@@ -13,10 +13,12 @@ import { SoloGimnasioGuard } from './solo-gimnasio.guard';
 import {
   ComprasController,
   PaquetesVendiblesController,
+  ReservacionesController,
   SociosController,
 } from './recepcion.controller';
 import { SociosService } from './socios.service';
 import { ComprasService } from './compras.service';
+import { ReservacionesService } from './reservaciones.service';
 
 @Module({
   controllers: [
@@ -28,6 +30,7 @@ import { ComprasService } from './compras.service';
     SociosController,
     ComprasController,
     PaquetesVendiblesController,
+    ReservacionesController,
   ],
   providers: [
     PaquetesService,
@@ -35,6 +38,7 @@ import { ComprasService } from './compras.service';
     ClasesService,
     SociosService,
     ComprasService,
+    ReservacionesService,
     SoloGimnasioGuard,
   ],
 })

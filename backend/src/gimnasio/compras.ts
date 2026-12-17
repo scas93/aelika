@@ -23,6 +23,8 @@ export interface CompraBase {
   clasesTotales: number | null;
   clasesUsadas: number;
   confirmadaAt: Date;
+  /** Etapa 3a: fin de vigencia ampliado por clases canceladas por el gimnasio (día incluido). Aparte de `vigenciaDias`. */
+  extendidaHasta?: string | null;
 }
 
 export type EstadoCompra =
@@ -35,9 +37,25 @@ export type EstadoSocio =
 export const finDia = (inicioDia: string, vigenciaDias: number) =>
   sumarDiasFecha(inicioDia, vigenciaDias - 1);
 
+/**
+ * Último día (incluido) con la ampliación: el mayor entre el fin normal y `extendidaHasta`. Es el que usan «vencida», «Por vencer»,
+ * «empieza como máximo el …» de la cola y la vigencia que ve el socio.
+ */
+export const finEfectivo = (
+  c: Pick<CompraBase, 'vigenciaDias' | 'extendidaHasta'> & {
+    inicioDia: string;
+  },
+) => {
+  const base = finDia(c.inicioDia, c.vigenciaDias);
+  return c.extendidaHasta && c.extendidaHasta > base ? c.extendidaHasta : base;
+};
+
 /** Primer instante en que ya está vencido: las 00:00 de Ciudad de México del día siguiente al último día. */
-export const venceAt = (inicioDia: string, vigenciaDias: number) =>
-  instanteEnMexico(sumarDiasFecha(inicioDia, vigenciaDias), '00:00');
+export const venceAt = (inicioDia: string, vigenciaDias: number, extendidaHasta?: string | null) =>
+  instanteEnMexico(
+    sumarDiasFecha(finEfectivo({ inicioDia, vigenciaDias, extendidaHasta }), 1),
+    '00:00',
+  );
 
 export const agotada = (c: Pick<CompraBase, 'clasesTotales' | 'clasesUsadas'>) =>
   c.clasesTotales !== null && c.clasesUsadas >= c.clasesTotales;
@@ -61,8 +79,13 @@ export interface VistaCompra {
 }
 
 export interface Resolucion {
-  /** La que está vigente (aunque ya no tenga clases). */
+  /**
+   * La que se muestra y se cobra primero: la vigente más antigua con clases; si ninguna tiene, la vigente más reciente
+   * (aunque ya no tenga clases).
+   */
   activa: (CompraBase & { inicioDia: string }) | null;
+  /** Todas las vigentes (empezaron y no han vencido), de la más antigua a la más reciente. */
+  vigentes: (CompraBase & { inicioDia: string })[];
   enCola: CompraBase | null;
   /** La última que empezó, vigente o vencida (para mostrar algo del socio vencido). */
   ultima: (CompraBase & { inicioDia: string }) | null;
@@ -96,19 +119,22 @@ export function resolverCompras(
     );
   let enCola = confirmadas.find((c) => c.inicioDia === null) ?? null;
   const vencida = (c: CompraBase & { inicioDia: string }) =>
-    ahora >= venceAt(c.inicioDia, c.vigenciaDias);
+    ahora >= venceAt(c.inicioDia, c.vigenciaDias, c.extendidaHasta);
 
-  // La cola empieza cuando el activo vence o se agota, lo que pase primero.
+  // La cola empieza cuando ya no queda un paquete vigente con clases: todos vencieron o se agotaron, lo que pase primero.
   let promocion: Resolucion['promocion'] = null;
   if (enCola) {
-    const previa = iniciadas[iniciadas.length - 1] ?? null;
+    const vigentesAhora = iniciadas.filter((c) => !vencida(c));
     let inicio: string | null = null;
-    if (!previa) inicio = hoy;
-    // Venció: empieza el día siguiente a su último día (aunque ya haya pasado).
-    else if (vencida(previa))
-      inicio = sumarDiasFecha(finDia(previa.inicioDia, previa.vigenciaDias), 1);
-    // Se agotó antes de vencer: empieza hoy.
-    else if (agotada(previa)) inicio = hoy;
+    if (iniciadas.length === 0) inicio = hoy;
+    // Venció el último: empieza el día siguiente a su último día (con la ampliación), aunque ya haya pasado.
+    else if (vigentesAhora.length === 0)
+      inicio = sumarDiasFecha(
+        iniciadas.map((c) => finEfectivo(c)).sort().at(-1)!,
+        1,
+      );
+    // Todos los vigentes se agotaron antes de vencer: empieza hoy.
+    else if (vigentesAhora.every(agotada)) inicio = hoy;
     if (inicio !== null) {
       promocion = { id: enCola.id, inicioDia: inicio };
       iniciadas = [...iniciadas, { ...enCola, inicioDia: inicio }];
@@ -117,7 +143,8 @@ export function resolverCompras(
   }
 
   const vigentes = iniciadas.filter((c) => !vencida(c));
-  const activa = vigentes[vigentes.length - 1] ?? null;
+  const activa =
+    vigentes.find((c) => !agotada(c)) ?? vigentes[vigentes.length - 1] ?? null;
   const hayVencidas = iniciadas.some(vencida);
 
   const estadoDe = (id: string): VistaCompra | null => {
@@ -130,25 +157,33 @@ export function resolverCompras(
     const inicio = iniciadas.find((x) => x.id === id)?.inicioDia ?? null;
     if (inicio === null)
       return { id, estado: 'EN_COLA', inicioDia: null, finDia: null };
-    const fin = finDia(inicio, c.vigenciaDias);
+    const fin = finEfectivo({ ...c, inicioDia: inicio });
     return {
       id,
-      estado: ahora >= venceAt(inicio, c.vigenciaDias) ? 'VENCIDA' : 'CONFIRMADA',
+      estado:
+        ahora >= venceAt(inicio, c.vigenciaDias, c.extendidaHasta)
+          ? 'VENCIDA'
+          : 'CONFIRMADA',
       inicioDia: inicio,
       finDia: fin,
     };
   };
 
   const ultima = iniciadas[iniciadas.length - 1] ?? null;
-  return { activa, enCola, ultima, hayVencidas, promocion, estadoDe };
+  return { activa, vigentes, enCola, ultima, hayVencidas, promocion, estadoDe };
 }
 
 /** Estado del socio, calculado. Prioridad dentro de una compra: Vencido, Sin clases, Por vencer, Activo. */
-export function estadoDelSocio(res: Resolucion, ahora: Date): EstadoSocio {
+export function estadoDelSocio(
+  res: Resolucion,
+  ahora: Date,
+  /** Etapa 3a: «Sin clases» solo si el saldo es 0 y no le quedan reservaciones por venir. */
+  tieneReservasPorVenir = false,
+): EstadoSocio {
   const { activa } = res;
   if (activa) {
-    if (agotada(activa)) return 'SIN_CLASES';
-    const fin = finDia(activa.inicioDia, activa.vigenciaDias);
+    if (agotada(activa) && !tieneReservasPorVenir) return 'SIN_CLASES';
+    const fin = finEfectivo(activa);
     return diasRestantes(fin, fechaEnMexico(ahora)) <= DIAS_POR_VENCER
       ? 'POR_VENCER'
       : 'ACTIVO';
@@ -164,7 +199,7 @@ export type Decision =
  * vigente y con clases: queda en cola; si ya hay una en cola, se rechaza.
  */
 export function decidirCompra(res: Resolucion, ahora: Date): Decision {
-  const usable = res.activa !== null && !agotada(res.activa);
+  const usable = res.vigentes.some((c) => !agotada(c));
   if (!usable) return { tipo: 'ACTIVAR', inicioDia: fechaEnMexico(ahora) };
   return res.enCola ? { tipo: 'RECHAZAR' } : { tipo: 'COLA' };
 }

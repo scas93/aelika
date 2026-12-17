@@ -11,7 +11,8 @@ import { fechaEnMexico } from '../common/horario';
 import { aDate } from './series';
 import { exigirTelefonoGimnasio } from './telefono';
 import { RegistrarCompraDto } from './dto/recepcion.dto';
-import { decidirCompra, resolverCompras } from './compras';
+import { agotada, decidirCompra, resolverCompras } from './compras';
+import { bloquearFilasDeClase, liquidarDelSocio } from './liquidacion';
 import {
   PRISMA_UNIQUE,
   aBase,
@@ -192,15 +193,47 @@ export class ComprasService {
       const inicial = await tx.compraPaquete.findFirst({ where: { id } });
       if (!inicial) throw new NotFoundException('Compra no encontrada');
       await bloquearSocio(tx, user.tenantId, inicial.socioId);
+      // Lo que el gimnasio canceló y quedó sin liquidar se cierra antes: así no cuenta como reservación activa.
+      await liquidarDelSocio(tx, user.tenantId, inicial.socioId, ahora);
       const filas = await alDia(tx, inicial.socioId, ahora);
       const compra = filas.find((c) => c.id === id)!;
       if (compra.estado !== 'CONFIRMADA')
         throw new ConflictException(MSG_YA_CERRADA(compra.estado));
       if (nuevo === 'DESHECHA' && compra.clasesUsadas > 0)
         throw new ConflictException(MSG_USADA);
-      // Cuando existan reservaciones: deshacer exige que no tenga ninguna; anular cancela las futuras (etapa 3).
+      // Deshacer lo bloquea cualquier reservación activa (también con Ilimitado: no hay saldo, cuentan las reservaciones);
+      // las canceladas con devolución no estorban. Anular cancela las futuras y libera sus lugares, sin devolver la clase.
+      const activas = await tx.reservacion.findMany({
+        where: { compraId: id, estado: 'ACTIVA' },
+        include: { clase: { select: { inicio: true } } },
+        orderBy: { claseId: 'asc' },
+      });
+      if (nuevo === 'DESHECHA' && activas.length > 0)
+        throw new ConflictException(MSG_USADA);
+      if (nuevo === 'ANULADA') {
+        const futuras = activas.filter((r) => r.clase.inicio > ahora);
+        await bloquearFilasDeClase(
+          tx,
+          user.tenantId,
+          futuras.map((r) => r.claseId),
+        );
+        for (const r of futuras) {
+          await tx.reservacion.update({
+            where: { id: r.id },
+            data: {
+              estado: 'CANCELADA',
+              resultado: 'COMPRA_ANULADA',
+              canceladaAt: ahora,
+              canceladaPorId: user.sub,
+            },
+          });
+          await tx.clase.updateMany({
+            where: { id: r.claseId, ocupados: { gt: 0 } },
+            data: { ocupados: { decrement: 1 } },
+          });
+        }
+      }
       const res = resolverCompras(filas.map(aBase), ahora);
-      const eraLaActiva = res.activa?.id === id;
       await tx.compraPaquete.update({
         where: { id },
         data: {
@@ -210,8 +243,12 @@ export class ComprasService {
           motivo,
         },
       });
-      // Si era la activa y hay una en cola, esta empieza en ese momento (su día 1 es hoy).
-      if (eraLaActiva && res.enCola) {
+      // Si ya no queda un paquete vigente con clases y hay uno en cola, este empieza en ese momento (su día 1 es hoy).
+      const restantes = resolverCompras(
+        filas.filter((c) => c.id !== id).map(aBase),
+        ahora,
+      );
+      if (res.enCola && restantes.vigentes.every(agotada)) {
         await tx.compraPaquete.update({
           where: { id: res.enCola.id },
           data: { inicioDia: aDate(fechaEnMexico(ahora)) },

@@ -20,12 +20,22 @@ import {
   ultimoDia,
 } from './series';
 import { Alcance, CrearClaseDto, EditarClaseDto } from './dto/clase.dto';
+import { bloquearSocio } from './recepcion-vista';
+import {
+  bloquearFilasDeClase,
+  liquidarDelSocio,
+  sociosPendientes,
+} from './liquidacion';
 
 export const MSG_YA_PASO =
   'Esta clase ya empezó o ya pasó: no se puede cambiar.';
 export const MSG_CANCELADA = 'Esta clase está cancelada.';
 export const MSG_FECHA_PASADA =
   'Elige una fecha y hora que todavía no hayan pasado.';
+export const MSG_MISMA_HORA = 'Ya hay una clase a esa hora, ¿crear otra?';
+
+const conflicto = (code: string, message: string, extra: object = {}) =>
+  new ConflictException({ statusCode: 409, message, code, ...extra });
 
 const INCLUIR = {
   disciplina: { select: { nombre: true } },
@@ -78,7 +88,7 @@ export class ClasesService {
   constructor(private readonly tenantPrisma: TenantPrismaService) {}
 
   /** Las clases de `dias` días de calendario a partir de `desde` (hora de Ciudad de México). */
-  async listar(desde: string, dias: number) {
+  async listar(desde: string, dias: number, conReservaciones = false) {
     const filas = await this.tenantPrisma.client.clase.findMany({
       where: {
         inicio: {
@@ -90,6 +100,9 @@ export class ClasesService {
       orderBy: [{ inicio: 'asc' }, { createdAt: 'asc' }],
     });
     const ahora = new Date();
+    const reservadas = conReservaciones
+      ? await this.reservadasPor(filas.map((c) => c.id))
+      : new Map<string, { id: string; socioId: string; socio: string }[]>();
     const serieIds = [
       ...new Set(filas.map((c) => c.serieId).filter((x): x is string => !!x)),
     ];
@@ -111,10 +124,28 @@ export class ClasesService {
       hoy: fechaEnMexico(ahora),
       desde,
       cargadasHasta: ultima ? fechaEnMexico(ultima.inicio) : null,
-      clases: filas.map((c) =>
-        aClase(c, ahora, c.serieId ? (ultimaDe.get(c.serieId) ?? null) : null),
-      ),
+      clases: filas.map((c) => ({
+        ...aClase(c, ahora, c.serieId ? (ultimaDe.get(c.serieId) ?? null) : null),
+        ...(conReservaciones ? { reservaciones: reservadas.get(c.id) ?? [] } : {}),
+      })),
     };
+  }
+
+  /** Quién tiene lugar en cada clase (solo las reservaciones activas), para «Hoy». */
+  private async reservadasPor(claseIds: string[]) {
+    const mapa = new Map<string, { id: string; socioId: string; socio: string }[]>();
+    if (claseIds.length === 0) return mapa;
+    const filas = await this.tenantPrisma.client.reservacion.findMany({
+      where: { claseId: { in: claseIds }, estado: 'ACTIVA' },
+      include: { socio: { select: { nombre: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const r of filas) {
+      const lista = mapa.get(r.claseId) ?? [];
+      lista.push({ id: r.id, socioId: r.socioId, socio: r.socio.nombre });
+      mapa.set(r.claseId, lista);
+    }
+    return mapa;
   }
 
   async crear(tenantId: string, dto: CrearClaseDto) {
@@ -131,6 +162,8 @@ export class ClasesService {
     if (!dto.dias) {
       const inicio = instanteEnMexico(dto.fecha, dto.hora);
       if (inicio <= ahora) throw new BadRequestException(MSG_FECHA_PASADA);
+      if (!dto.confirmarMismaHora)
+        await this.avisarMismaHora(dto.disciplinaId, [inicio]);
       await this.tenantPrisma.client.clase.create({
         data: { ...datos, inicio } as never,
       });
@@ -152,6 +185,11 @@ export class ClasesService {
         'Con esos días y esa duración no queda ninguna clase. Revisa los días.',
       );
     }
+    if (!dto.confirmarMismaHora)
+      await this.avisarMismaHora(
+        dto.disciplinaId,
+        fechas.map((f) => instanteEnMexico(f, dto.hora)),
+      );
     // La serie y todas sus clases se crean juntas; después no se genera ninguna.
     await this.tenantPrisma.client.$transaction(async (tx) => {
       const serie = await tx.serieClase.create({
@@ -187,6 +225,25 @@ export class ClasesService {
 
     await this.tenantPrisma.client.$transaction(async (tx) => {
       await bloquearClases(tx, tenantId);
+      // Las filas que se van a tocar se bloquean (por id) antes de leer `ocupados`: una reservación a la vez no se pierde ni deja
+      // el cupo por debajo de los lugares ocupados.
+      const previa = await tx.clase.findFirst({ where: { id } });
+      if (!previa) throw new NotFoundException('Clase no encontrada');
+      const afectadas =
+        dto.alcance === 'SIGUIENTES' && previa.serieId && previa.fechaSerie
+          ? await tx.clase.findMany({
+              where: {
+                serieId: previa.serieId,
+                fechaSerie: { gte: previa.fechaSerie },
+              },
+              select: { id: true },
+            })
+          : [{ id }];
+      await bloquearFilasDeClase(
+        tx,
+        tenantId,
+        afectadas.map((c) => c.id),
+      );
       const clase = await this.claseEditable(tx, id, dto.alcance, ahora);
       const fechaActual = fechaEnMexico(clase.inicio);
 
@@ -196,6 +253,8 @@ export class ClasesService {
         const inicio = instanteEnMexico(fecha, dto.hora);
         if (inicio <= ahora) throw new BadRequestException(MSG_FECHA_PASADA);
         this.exigirCupo(dto.cupo, clase.ocupados);
+        if (inicio.getTime() !== clase.inicio.getTime())
+          await this.pasarAReservacionLibre(tx, [clase.id], dto);
         await tx.clase.update({
           where: { id },
           data: { ...cambios, inicio, excepcion: clase.serieId !== null },
@@ -226,6 +285,17 @@ export class ClasesService {
           c.id === id || (c.inicio > ahora && !c.canceladaAt && !c.excepcion),
       );
       for (const c of aCambiar) this.exigirCupo(dto.cupo, c.ocupados);
+      // Las que cambian de hora llevan a sus reservaciones a «cancelación libre» (con confirmación).
+      const cambiaHora = aCambiar.filter((c) => {
+        const enSuSerie = aFecha(c.fechaSerie!);
+        const dia = c.id === id ? fechaActual : enSuSerie;
+        return instanteEnMexico(dia, dto.hora).getTime() !== c.inicio.getTime();
+      });
+      await this.pasarAReservacionLibre(
+        tx,
+        cambiaHora.map((c) => c.id),
+        dto,
+      );
 
       // Parte la serie: la anterior termina un día antes; si no le quedaría nada antes, se edita ella misma.
       let serieId = serie.id;
@@ -268,15 +338,88 @@ export class ClasesService {
     return { ok: true };
   }
 
-  /** Cancelar solo marca: todavía no hay reservaciones que devolver ni avisos que mandar. */
+  /** Aviso (no bloquea): ya hay una clase de la misma disciplina a esa hora. Se repite con `confirmarMismaHora`. */
+  private async avisarMismaHora(disciplinaId: string, inicios: Date[]) {
+    const iguales = await this.tenantPrisma.client.clase.count({
+      where: { disciplinaId, canceladaAt: null, inicio: { in: inicios } },
+    });
+    if (iguales > 0)
+      throw conflicto('CLASE_MISMA_HORA', MSG_MISMA_HORA, { clases: iguales });
+  }
+
+  /**
+   * Cambiar el día o la hora de clases con reservaciones pide confirmar (409 con cuántas hay); ya confirmado, cada una queda como
+   * «cancelación libre»: se puede cancelar hasta que empiece la clase y siempre devuelve la clase. Cambiar instructor, disciplina,
+   * cupo o duración no las toca.
+   */
+  private async pasarAReservacionLibre(
+    tx: Prisma.TransactionClient,
+    claseIds: string[],
+    dto: EditarClaseDto,
+  ) {
+    if (claseIds.length === 0) return;
+    const donde = { claseId: { in: claseIds }, estado: 'ACTIVA' as const };
+    const n = await tx.reservacion.count({ where: donde });
+    if (n === 0) return;
+    if (!dto.confirmarReservaciones)
+      throw conflicto(
+        'CAMBIO_CON_RESERVACIONES',
+        `Esta clase tiene ${n} ${n === 1 ? 'reservación' : 'reservaciones'}. Si cambias el día o la hora, ${n === 1 ? 'queda' : 'quedan'} como cancelación libre: ${n === 1 ? 'la persona puede cancelarla' : 'las personas pueden cancelarlas'} sin perder la clase.`,
+        { reservaciones: n },
+      );
+    await tx.reservacion.updateMany({
+      where: donde,
+      data: { cancelacionLibre: true },
+    });
+  }
+
+  /**
+   * Cancelar la clase (solo esta, o esta y las siguientes): primero se marca (todo o nada); después, socio por socio, cada
+   * reservación se cancela, la clase vuelve a su paquete y la vigencia se amplía. Si el proceso se corta a la mitad, repetir la
+   * cancelación completa lo que falte sin devolver ni ampliar dos veces.
+   */
   async cancelar(tenantId: string, id: string, alcance: Alcance) {
     const ahora = new Date();
-    await this.tenantPrisma.client.$transaction(async (tx) => {
+    const ids = await this.tenantPrisma.client.$transaction(async (tx) => {
       await bloquearClases(tx, tenantId);
+      const existente = await tx.clase.findFirst({ where: { id } });
+      if (!existente) throw new NotFoundException('Clase no encontrada');
+      // Repetir una cancelación que se cortó: ya está cancelada, pero quedan reservaciones por liquidar.
+      if (existente.canceladaAt) {
+        const mismas =
+          alcance === 'SIGUIENTES' && existente.serieId && existente.fechaSerie
+            ? (
+                await tx.clase.findMany({
+                  where: {
+                    serieId: existente.serieId,
+                    fechaSerie: { gte: existente.fechaSerie },
+                    canceladaAt: { not: null },
+                  },
+                  select: { id: true },
+                })
+              ).map((c) => c.id)
+            : [id];
+        if ((await sociosPendientes(tx, mismas)).length === 0)
+          throw new ConflictException(MSG_CANCELADA);
+        return mismas;
+      }
+      const afectadas =
+        alcance === 'SIGUIENTES' && existente.serieId && existente.fechaSerie
+          ? (
+              await tx.clase.findMany({
+                where: {
+                  serieId: existente.serieId,
+                  fechaSerie: { gte: existente.fechaSerie },
+                },
+                select: { id: true },
+              })
+            ).map((c) => c.id)
+          : [id];
+      await bloquearFilasDeClase(tx, tenantId, afectadas);
       const clase = await this.claseEditable(tx, id, alcance, ahora);
       if (alcance === 'SOLO') {
         await tx.clase.update({ where: { id }, data: { canceladaAt: ahora } });
-        return;
+        return [id];
       }
       // La serie termina antes de esta fecha; las anteriores no se tocan.
       await tx.serieClase.update({
@@ -285,17 +428,39 @@ export class ClasesService {
           fechaFin: aDate(sumarDiasFecha(aFecha(clase.fechaSerie!), -1)),
         },
       });
-      await tx.clase.updateMany({
+      const aCancelar = await tx.clase.findMany({
         where: {
           serieId: clase.serieId!,
           fechaSerie: { gte: clase.fechaSerie! },
           inicio: { gt: ahora },
           canceladaAt: null,
         },
+        select: { id: true },
+      });
+      await tx.clase.updateMany({
+        where: { id: { in: aCancelar.map((c) => c.id) } },
         data: { canceladaAt: ahora },
       });
+      return aCancelar.map((c) => c.id);
     });
-    return { ok: true };
+    const devueltas = await this.liquidarClases(tenantId, ids);
+    return { ok: true, devueltas };
+  }
+
+  /** Liquida, socio por socio y cada uno en su propia transacción, las reservaciones de esas clases ya canceladas. */
+  async liquidarClases(tenantId: string, claseIds: string[]) {
+    const socios = await sociosPendientes(
+      this.tenantPrisma.client as unknown as Prisma.TransactionClient,
+      claseIds,
+    );
+    let total = 0;
+    for (const socioId of socios) {
+      total += await this.tenantPrisma.client.$transaction(async (tx) => {
+        await bloquearSocio(tx, tenantId, socioId);
+        return liquidarDelSocio(tx, tenantId, socioId, new Date());
+      });
+    }
+    return total;
   }
 
   private async claseEditable(

@@ -1,12 +1,15 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { TenantPrismaService } from '../prisma/tenant-prisma.service';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
 import { fechaEnMexico } from '../common/horario';
 import { exigirTelefonoGimnasio } from './telefono';
+import { ReservacionesService } from './reservaciones.service';
+import { liquidarDelSocio } from './liquidacion';
 import { DatosSocioDto } from './dto/recepcion.dto';
 import {
   PRISMA_UNIQUE,
@@ -31,7 +34,12 @@ export const aSocio = (s: Pick<SocioGimnasioModel, 'id' | 'nombre' | 'telefono'>
 
 @Injectable()
 export class SociosService {
-  constructor(private readonly tenantPrisma: TenantPrismaService) {}
+  private readonly logger = new Logger(SociosService.name);
+
+  constructor(
+    private readonly tenantPrisma: TenantPrismaService,
+    private readonly reservaciones: ReservacionesService,
+  ) {}
 
   /** Lista con búsqueda por nombre o teléfono y paginación. El estado de cada socio se calcula en el momento. */
   async listar(q: string | undefined, pagina: number) {
@@ -61,6 +69,22 @@ export class SociosService {
         })
       : [];
     const ahora = new Date();
+    // «Sin clases» solo si el saldo es 0 y no le quedan reservaciones por venir.
+    const conReservas = new Set(
+      filas.length
+        ? (
+            await db.reservacion.findMany({
+              where: {
+                socioId: { in: filas.map((f) => f.id) },
+                estado: 'ACTIVA',
+                clase: { inicio: { gt: ahora }, canceladaAt: null },
+              },
+              select: { socioId: true },
+              distinct: ['socioId'],
+            })
+          ).map((r) => r.socioId)
+        : [],
+    );
     return {
       total,
       pagina: actual,
@@ -68,15 +92,41 @@ export class SociosService {
       paginas,
       socios: filas.map((s) => {
         const suyas = compras.filter((c) => c.socioId === s.id);
-        const { res, estado } = estadoYResolucion(suyas, ahora);
+        const { res, estado } = estadoYResolucion(
+          suyas,
+          ahora,
+          conReservas.has(s.id),
+        );
         return { ...aSocio(s), estado, paquete: aPaqueteActual(res, suyas) };
       }),
     };
   }
 
   /** Detalle: paquete activo, paquete en cola e historial de compras. */
-  async obtener(id: string) {
+  async obtener(tenantId: string, id: string) {
     const db = this.tenantPrisma.client;
+    // Si el gimnasio canceló una clase y quedó algo sin liquidar, se completa antes de mostrar al socio.
+    const pendientes = await db.reservacion.count({
+      where: {
+        socioId: id,
+        estado: 'ACTIVA',
+        clase: { canceladaAt: { not: null } },
+      },
+    });
+    if (pendientes > 0) {
+      // Completar la liquidación es un bonus: si falla, la ficha se muestra igual y se reintenta en la
+      // siguiente lectura o al reservar, cancelar, Deshacer o Anular.
+      try {
+        await db.$transaction(async (tx) => {
+          await bloquearSocio(tx, tenantId, id);
+          await liquidarDelSocio(tx, tenantId, id, new Date());
+        });
+      } catch (e) {
+        this.logger.warn(
+          `Liquidación pendiente no completada (socio ${id}): ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
     const socio = await db.socioGimnasio.findFirst({ where: { id } });
     if (!socio) throw new NotFoundException('Socio no encontrado');
     const compras = await db.compraPaquete.findMany({
@@ -98,7 +148,18 @@ export class SociosService {
       : [];
     const nombres: NombresDeUsuario = new Map(usuarios.map((u) => [u.id, u.nombre]));
     const ahora = new Date();
-    const { res, estado } = estadoYResolucion(compras, ahora);
+    const porVenir = await this.reservaciones.tienePorVenir(db, id, ahora);
+    const { res, estado } = estadoYResolucion(compras, ahora, porVenir);
+    const tenant = await db.tenant.findUniqueOrThrow({
+      where: { id: tenantId },
+      select: { horasCancelacionGimnasio: true },
+    });
+    const reservaciones = await this.reservaciones.delSocio(
+      db,
+      id,
+      ahora,
+      tenant.horasCancelacionGimnasio,
+    );
     const vista = (c: (typeof compras)[number]) => aCompraVista(c, res, nombres);
     return {
       ...aSocio(socio),
@@ -107,6 +168,7 @@ export class SociosService {
       activa: res.activa ? vista(compras.find((c) => c.id === res.activa!.id)!) : null,
       enCola: res.enCola ? vista(compras.find((c) => c.id === res.enCola!.id)!) : null,
       compras: compras.map(vista),
+      reservaciones,
     };
   }
 

@@ -181,6 +181,12 @@ export class TenantPrismaService {
           compraPaquete: {
             $allOperations: tenantScopedQuery(tenantId),
           },
+          reservacion: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
+          movimientoClases: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
         },
       }) as unknown as PrismaService;
     }

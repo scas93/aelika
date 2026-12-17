@@ -30,10 +30,10 @@ vi.mock("@/lib/api", async (original) => ({
 const compra = (extra: Partial<CompraPaqueteVista> = {}): CompraPaqueteVista => ({
   id: "c1", paquete: "Paquete 8 clases", precio: "890.00", clasesTotales: 8, clasesUsadas: 0, clasesRestantes: 8, vigenciaDias: 30,
   estado: "CONFIRMADA", inicioDia: "2026-12-07", finDia: "2027-01-05", empiezaComoMaximoEl: null, confirmadaEl: "2026-12-07", confirmadaHora: "10:00",
-  confirmadaPor: "Rosa", cierre: null, ...extra,
+  confirmadaPor: "Rosa", cierre: null, vigenciaExtendidaHasta: null, ...extra,
 });
 const detalle = (extra: Partial<DetalleSocio> = {}): DetalleSocio => ({
-  id: "s1", nombre: "Ana Pérez", telefono: "5512345678", creadoEl: "2026-12-01", estado: "ACTIVO", activa: compra(), enCola: null, compras: [compra()], ...extra,
+  id: "s1", nombre: "Ana Pérez", telefono: "5512345678", creadoEl: "2026-12-01", estado: "ACTIVO", activa: compra(), enCola: null, compras: [compra()], reservaciones: [], ...extra,
 });
 const vendibles = [
   { id: "p1", nombre: "Paquete 8 clases", clases: 8, precio: "890.00", vigenciaDias: 30 },
@@ -108,13 +108,13 @@ describe("detalle de un socio", () => {
     anular: screen.queryByRole("button", { name: /Anular/ }),
   });
 
-  it("el Operador ve el socio y registra compras, pero no corrige, deshace ni anula; no hay reservaciones", async () => {
+  it("el Operador ve el socio, registra compras y reserva, pero no corrige, deshace ni anula", async () => {
     render(<SocioPage />);
     expect(await screen.findByText("Ana Pérez")).toBeTruthy();
     expect(Object.values(botones())).toEqual([null, null, null]);
     expect(screen.getAllByRole("button", { name: "Registrar compra" }).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/reservaci/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Reservar clase/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Reservar clase/ })).toBeTruthy();
+    expect(screen.getByText("Todavía no tiene reservaciones.")).toBeTruthy();
     expect(screen.getAllByText("Del 7 de diciembre de 2026 al 5 de enero de 2027").length).toBeGreaterThan(0);
   });
 

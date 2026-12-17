@@ -14,6 +14,9 @@ import type { JwtPayload } from '../common/types/jwt-payload.type';
 import { RutaDeGimnasio } from './solo-gimnasio.guard';
 import { SociosService } from './socios.service';
 import { ComprasService } from './compras.service';
+import { ReservacionesService } from './reservaciones.service';
+import { CancelarReservacionDto, ReservarDto } from './dto/reservacion.dto';
+import { fechaEnMexico } from '../common/horario';
 import {
   DatosSocioDto,
   MotivoDto,
@@ -38,8 +41,8 @@ export class SociosController {
   }
 
   @Get(':id')
-  obtener(@Param('id') id: string) {
-    return this.socios.obtener(id);
+  obtener(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.socios.obtener(user.tenantId, id);
   }
 
   @Roles(Role.DUENO, Role.GERENTE)
@@ -96,5 +99,48 @@ export class PaquetesVendiblesController {
   @Get()
   listar() {
     return this.compras.vendibles();
+  }
+}
+
+/**
+ * Reservaciones (los 3 roles): reservar por un socio y cancelar. La agenda es de solo lectura para el Operador: ve las clases
+ * que puede reservar, pero no las edita ni las cancela. Devolver una clase tardía es solo de Gerente y Dueño (lo valida el servicio).
+ */
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE, Role.OPERADOR)
+@Controller('gimnasio')
+export class ReservacionesController {
+  constructor(private readonly reservaciones: ReservacionesService) {}
+
+  /** Hoy y 7 días más. `desde` y `dias` solo acortan esa ventana. */
+  @Get('agenda')
+  agenda(
+    @Query('desde') desde?: string,
+    @Query('dias') dias?: string,
+    @Query('socioId') socioId?: string,
+  ) {
+    const valida =
+      desde &&
+      /^\d{4}-\d{2}-\d{2}$/.test(desde) &&
+      !Number.isNaN(Date.parse(`${desde}T00:00:00Z`));
+    return this.reservaciones.agenda(
+      valida ? desde : fechaEnMexico(),
+      Number.parseInt(dias ?? '8', 10) || 8,
+      socioId,
+    );
+  }
+
+  @Post('reservaciones')
+  reservar(@CurrentUser() user: JwtPayload, @Body() dto: ReservarDto) {
+    return this.reservaciones.reservar(user, dto);
+  }
+
+  @Post('reservaciones/:id/cancelar')
+  cancelar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: CancelarReservacionDto,
+  ) {
+    return this.reservaciones.cancelar(user, id, dto);
   }
 }

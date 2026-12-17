@@ -132,8 +132,8 @@ model Tenant {
   // Reglas de entrega del menudeo (B2C), por negocio. Horas de anticipación mínima entre el pedido y la hora de
   // entrega elegida (0 = sin regla; el margen base de 15 min siempre aplica), una por método, y cuántos días hacia
   // adelante puede agendar el cliente (0 = solo hoy). Ver backend/src/common/horario.ts (validarEntregaProgramada).
-  anticipacionPickupMinutos      Int                @default(0)
-  anticipacionDomicilioMinutos   Int                @default(0)
+  anticipacionPickupMinutos    Int                @default(0)
+  anticipacionDomicilioMinutos Int                @default(0)
   diasMaxAgendarPickup         Int                @default(0)
   diasMaxAgendarDomicilio      Int                @default(0)
   ubicacion                    String?
@@ -235,54 +235,57 @@ model Tenant {
   createdAt                    DateTime           @default(now())
   updatedAt                    DateTime           @updatedAt
 
-  plan                      PlanAelika? @relation(fields: [planId], references: [id], onDelete: Restrict)
-  users                     User[]
-  categories                Category[]
-  products                  Product[]
-  promotions                Promotion[]
-  orders                    Order[]
-  orderItems                OrderItem[]
-  detallesB2c               DetalleB2C[]
-  detallesB2b               DetalleB2B[]
-  entregas                  Entrega[]
-  entregaItems              EntregaItem[]
-  puntosEnvio               PuntoEnvio[]
-  diasSinEntrega            DiaSinEntrega[]
-  pedidosB2bReferencias     PedidoB2bReferencia[]
-  modifierGroups            ModifierGroup[]
-  modifierOptions           ModifierOption[]
-  orderItemModifiers        OrderItemModifier[]
-  payments                  Payment[]
-  pedidosB2b                PedidoB2b[]
-  pedidoB2bItems            PedidoB2bItem[]
-  pedidoB2bItemsDia         PedidoB2bItemDia[]
-  pedidoB2bCodigosDescuento PedidoB2bCodigoDescuento[]
-  notificacionCanalConfigs  NotificacionCanalConfig[]
-  notificacionEventoConfigs NotificacionEventoConfig[]
-  clientes                  Cliente[]
-  sesionesPortal            SesionPortal[]
-  clienteTelefonos          ClienteTelefono[]
-  reglas                    Regla[]
-  reglaEnvioLogs            ReglaEnvioLog[]
-  avisosInternosEnvios      AvisoInternoEnvio[]
-  resumenSemanalEnvios      ResumenSemanalEnvio[]
+  plan                        PlanAelika?                  @relation(fields: [planId], references: [id], onDelete: Restrict)
+  users                       User[]
+  categories                  Category[]
+  products                    Product[]
+  promotions                  Promotion[]
+  orders                      Order[]
+  orderItems                  OrderItem[]
+  detallesB2c                 DetalleB2C[]
+  detallesB2b                 DetalleB2B[]
+  entregas                    Entrega[]
+  entregaItems                EntregaItem[]
+  puntosEnvio                 PuntoEnvio[]
+  diasSinEntrega              DiaSinEntrega[]
+  pedidosB2bReferencias       PedidoB2bReferencia[]
+  modifierGroups              ModifierGroup[]
+  modifierOptions             ModifierOption[]
+  orderItemModifiers          OrderItemModifier[]
+  payments                    Payment[]
+  pedidosB2b                  PedidoB2b[]
+  pedidoB2bItems              PedidoB2bItem[]
+  pedidoB2bItemsDia           PedidoB2bItemDia[]
+  pedidoB2bCodigosDescuento   PedidoB2bCodigoDescuento[]
+  notificacionCanalConfigs    NotificacionCanalConfig[]
+  notificacionEventoConfigs   NotificacionEventoConfig[]
+  clientes                    Cliente[]
+  sesionesPortal              SesionPortal[]
+  clienteTelefonos            ClienteTelefono[]
+  reglas                      Regla[]
+  reglaEnvioLogs              ReglaEnvioLog[]
+  avisosInternosEnvios        AvisoInternoEnvio[]
+  resumenSemanalEnvios        ResumenSemanalEnvio[]
   resumenSemanalClienteEnvios ResumenSemanalClienteEnvio[]
-  entregaConfirmadaEnvios   EntregaConfirmadaEnvio[]
-  reglaClienteEstados       ReglaClienteEstado[]
-  detallesReserva           DetalleReserva[]
-  loyaltyCards              LoyaltyCard[]
-  loyaltyVisits             LoyaltyVisit[]
-  loyaltyRedemptions        LoyaltyRedemption[]
+  entregaConfirmadaEnvios     EntregaConfirmadaEnvio[]
+  reglaClienteEstados         ReglaClienteEstado[]
+  detallesReserva             DetalleReserva[]
+  loyaltyCards                LoyaltyCard[]
+  loyaltyVisits               LoyaltyVisit[]
+  loyaltyRedemptions          LoyaltyRedemption[]
 
   // Solo gimnasio: horas de anticipación para cancelar una reservación (se usa a partir de la etapa 3).
-  horasCancelacionGimnasio     Int                @default(12)
-  paquetes                     Paquete[]
-  disciplinas                  Disciplina[]
-  seriesClases                 SerieClase[]
-  clases                       Clase[]
-  sociosGimnasio               SocioGimnasio[]
-  comprasPaquete               CompraPaquete[]
-  correccionesSocio            SocioCorreccion[]
+  horasCancelacionGimnasio Int                @default(12)
+  paquetes                 Paquete[]
+  disciplinas              Disciplina[]
+  seriesClases             SerieClase[]
+  clases                   Clase[]
+  sociosGimnasio           SocioGimnasio[]
+  comprasPaquete           CompraPaquete[]
+  correccionesSocio        SocioCorreccion[]
+  reservaciones            Reservacion[]
+  movimientosClases        MovimientoClases[]
+
   @@map("tenants")
 }
 
@@ -551,8 +554,8 @@ model NotificacionCanalConfig {
   createdAt DateTime              @default(now())
   updatedAt DateTime              @updatedAt
 
-  tenant  Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  eventos NotificacionEventoConfig[]
+  tenant               Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  eventos              NotificacionEventoConfig[]
   avisosInternosEnvios AvisoInternoEnvio[]
 
   @@unique([tenantId, tipo])
@@ -600,11 +603,11 @@ enum TipoOrden {
 }
 
 model Order {
-  id                    String           @id @default(uuid())
-  tenantId              String
-  folio                 String
-  clienteNombre         String
-  clienteTelefono       String
+  id                     String           @id @default(uuid())
+  tenantId               String
+  folio                  String
+  clienteNombre          String
+  clienteTelefono        String
   // Correo general del cliente, opcional — distinto de facturaCorreo (que
   // solo existe si el tenant tiene facturación activa y el cliente la pidió
   // para ESE pedido). Este es el campo de correo "de siempre", capturado en
@@ -612,7 +615,7 @@ model Order {
   // facturación — pensado como destinatario principal de las notificaciones
   // de audiencia Cliente (ver OrdersService.avanzar). facturaCorreo queda
   // como respaldo para pedidos que sí tengan ese dato pero no este.
-  clienteCorreo         String?
+  clienteCorreo          String?
   // FK formal hacia Cliente — desde Módulo 2. Siempre presente: la crea/
   // resuelve ClientesService.sincronizarDesdePedido en la misma transacción
   // que el pedido (ver PublicService.createOrder), nunca queda huérfano tras
@@ -620,66 +623,66 @@ model Order {
   // siendo el snapshot al momento del pedido — no se leen de Cliente en
   // tiempo de consulta, esta FK es solo para poder navegar/agrupar por
   // cliente (ver architecture.md §5).
-  clienteId             String
-  notas                 String?
+  clienteId              String
+  notas                  String?
   // DEPRECADO (Etapa 1): vive en DetalleB2C. Desde la Etapa 1b-a YA NO SE ESCRIBE ni se
   // lee (las órdenes nuevas quedan con el default/null); la Etapa 1b-b borra estas
   // columnas — NO quitarlas del schema antes: migrate dev generaría un DROP.
-  horaRecogidaTipo      HoraRecogidaTipo @default(LO_ANTES_POSIBLE)
+  horaRecogidaTipo       HoraRecogidaTipo @default(LO_ANTES_POSIBLE)
   // "HH:mm", same-day only (no date picker yet). Only set when
   // horaRecogidaTipo = HORA_ESPECIFICA; null otherwise. Meaningless (and
   // ignored) when metodoEntrega = DOMICILIO — see PublicService.
-  horaRecogida          String?
+  horaRecogida           String?
   // Etapa 2: nullable porque una orden B2B no tiene método de pago (se cobra a crédito, confirmación
   // manual). Una CHECK en la base garantiza que las órdenes B2C nunca queden en null (migración
   // etapa2_ordenes_b2b); Prisma no la modela. El default se conserva para no cambiar nada del flujo B2C.
-  metodoPago            MetodoPago?      @default(EFECTIVO)
+  metodoPago             MetodoPago?      @default(EFECTIVO)
   // See EstadoPago. Only meaningful for TARJETA — EFECTIVO/TRANSFERENCIA
   // are created as PAGADO and never transition.
-  estadoPago            EstadoPago       @default(PAGADO)
+  estadoPago             EstadoPago       @default(PAGADO)
   // Set only for metodoPago = TARJETA, right after the PaymentIntent is
   // created (same request, second write — see PublicService.createOrder).
   // Unique so the webhook can look up the order by PaymentIntent id.
-  stripePaymentIntentId String?          @unique
+  stripePaymentIntentId  String?          @unique
   // Huella SHA-256 del "intento de compra" (solo TARJETA; null en el resto y en todo pedido
   // anterior a la Parte B1, que por eso nunca se reutiliza). Ver common/huella-checkout.ts.
-  huellaCheckout        String?
+  huellaCheckout         String?
   // Set only when estadoPago = REEMBOLSADO, right after stripe.refunds.create
   // succeeds — see OrdersService.reembolsar. No webhook confirms this in v1;
   // the Stripe API response itself is the confirmation.
-  stripeRefundId        String?
+  stripeRefundId         String?
   // DEPRECADO (Etapa 1; sin escribirse desde 1b-a — las órdenes nuevas quedan con el default): vive en DetalleB2C — se elimina en 1b-b.
-  metodoEntrega         MetodoEntrega    @default(RECOGER)
+  metodoEntrega          MetodoEntrega    @default(RECOGER)
   // Required (and validated as belonging to this tenant + activo) only when
   // metodoEntrega = DOMICILIO; null for RECOGER. onDelete: Restrict — unlike
   // OrderItem.productId there's no snapshot of the zone's nombre/direccion on
   // Order, so deleting a PuntoEnvio referenced by orders is blocked (409, see
   // PuntosEnvioService) rather than silently orphaning that history.
-  puntoEnvioId          String?
+  puntoEnvioId           String?
   // Customer's actual delivery address — required only when metodoEntrega =
   // DOMICILIO (see PublicService.resolverDireccionEntrega), null for RECOGER.
   // Distinct from PuntoEnvio.direccion, which is the zone's own fixed
   // address, not the customer's.
   // DEPRECADO (Etapa 1; sin escribirse desde 1b-a): direccion* viven en DetalleB2C — se eliminan en 1b-b.
-  direccionCalle        String?
-  direccionNumero       String?
-  direccionColonia      String?
-  direccionReferencias  String?
+  direccionCalle         String?
+  direccionNumero        String?
+  direccionColonia       String?
+  direccionReferencias   String?
   // Factura (CFDI-style) fields. Whether they're required at all depends on
   // Tenant.facturacionModo at the time of the order — see PublicService.
-  requiereFactura       Boolean          @default(false)
-  facturaRazonSocial    String?
-  facturaRfc            String?
-  facturaRegimenFiscal  String?
-  facturaUsoCfdi        String?
-  facturaCodigoPostal   String?
-  facturaCorreo         String?
-  estadoPedido          EstadoPedido     @default(PENDIENTE_CONFIRMACION)
+  requiereFactura        Boolean          @default(false)
+  facturaRazonSocial     String?
+  facturaRfc             String?
+  facturaRegimenFiscal   String?
+  facturaUsoCfdi         String?
+  facturaCodigoPostal    String?
+  facturaCorreo          String?
+  estadoPedido           EstadoPedido     @default(PENDIENTE_CONFIRMACION)
   // Etapa 2: cancelación como flag ortogonal a estadoPedido (mismo criterio que tuvo PedidoB2b.cancelado:
   // no es un estado más de la secuencia). B2C nunca la usa (sin cancelación en MVP) y no la expone en su API
   // (ver aRespuestaOrder). La escribe el módulo B2B.
-  cancelado             Boolean          @default(false)
-  canceladoAt           DateTime?
+  cancelado              Boolean          @default(false)
+  canceladoAt            DateTime?
   // Fase 4 · 4f: marca «Modificado por el cliente» (solo B2B). Se enciende con la hora cuando el cliente modifica el
   // pedido desde el portal (cantidades, entregas o nota) y se apaga al volver a confirmar o con «Marcar como revisado»
   // en el panel. null = sin marca. Nunca la escribe el panel al editar.
@@ -687,18 +690,18 @@ model Order {
   // Etapa 1: tipo de orden. NOT NULL con DEFAULT 'B2C' en la BD (y aquí) hasta la
   // Etapa 1b, para que el contenedor anterior —que no lo escribe— siga creando
   // órdenes durante un despliegue/reversa. El código nuevo lo escribe explícito.
-  tipo                  TipoOrden        @default(B2C)
-  canalOrigen           CanalOrigen      @default(WEB)
+  tipo                   TipoOrden        @default(B2C)
+  canalOrigen            CanalOrigen      @default(WEB)
   // Sum of every discount applied at checkout (combos + descuento_producto).
-  descuentoTotal        Decimal          @default(0) @db.Decimal(10, 2)
+  descuentoTotal         Decimal          @default(0) @db.Decimal(10, 2)
   // Human-readable summary of what was applied, e.g. "Combo Pizza+Refresco x1".
   // DEPRECADO (Etapa 1; sin escribirse desde 1b-a): vive en DetalleB2C — se elimina en 1b-b.
-  notasDescuento        String?
-  total                 Decimal          @db.Decimal(10, 2)
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  notasDescuento         String?
+  total                  Decimal          @db.Decimal(10, 2)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
-  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant               Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   // Restrict, no Cascade/SetNull — mismo criterio que PuntoEnvio arriba
   // (requerida, sin forma de dejarla nula) pero por el motivo contrario: acá
   // SÍ hay snapshot (clienteNombre/clienteTelefono en este mismo modelo), así
@@ -706,26 +709,26 @@ model Order {
   // clienteId es NOT NULL y Prisma no permite SetNull sobre una relación
   // requerida — Cascade borraría pedidos reales si algún día existe un
   // borrado de Cliente, lo cual no debe pasar silenciosamente.
-  cliente    Cliente     @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  cliente              Cliente              @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   // DEPRECADO (Etapa 1; sin escribirse desde 1b-a): relación por la columna vieja puntoEnvioId. Se mantiene
   // (junto con su FK Restrict) hasta la Etapa 1b-b, junto a DetalleB2C.puntoEnvio.
-  puntoEnvio PuntoEnvio? @relation(fields: [puntoEnvioId], references: [id], onDelete: Restrict)
+  puntoEnvio           PuntoEnvio?          @relation(fields: [puntoEnvioId], references: [id], onDelete: Restrict)
   // Detalle exclusivo de B2C (1:1). OJO con el casing: el MODELO es `DetalleB2C`
   // (cliente Prisma: prisma.detalleB2C, clave en TenantPrismaService) y esta
   // RELACIÓN se llama `detalleB2c` (include: { detalleB2c: true }).
   // Opcional a nivel de tipos: una orden creada por el contenedor anterior (antes
   // de la Etapa 1b) puede no tenerlo — ver aRespuestaOrder (respaldo de lectura).
-  detalleB2c DetalleB2C?
+  detalleB2c           DetalleB2C?
   // Etapa 2: detalle exclusivo de B2B (1:1) y entregas (1:N). Mismo cuidado de casing que detalleB2c.
-  detalleB2b DetalleB2B?
+  detalleB2b           DetalleB2B?
   // Reserva de hotel (tipo RESERVA, 1:1). Mismo cuidado de casing que detalleB2c.
-  detalleReserva DetalleReserva?
-  reglaEnvioLogs ReglaEnvioLog[]
+  detalleReserva       DetalleReserva?
+  reglaEnvioLogs       ReglaEnvioLog[]
   avisosInternosEnvios AvisoInternoEnvio[]
-  referenciaB2b PedidoB2bReferencia?
-  entregas   Entrega[]
-  items      OrderItem[]
-  payments   Payment[]
+  referenciaB2b        PedidoB2bReferencia?
+  entregas             Entrega[]
+  items                OrderItem[]
+  payments             Payment[]
 
   // folio is short and human-facing (read over the phone/counter). Etapa 2: único por (tenant, tipo) —
   // B2C y B2B llevan secuencias independientes (un tenant puede tener ambos tipos de orden).
@@ -903,9 +906,9 @@ model Entrega {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  estadoCambiadoPor User?         @relation(fields: [estadoCambiadoPorId], references: [id], onDelete: SetNull)
+  tenant            Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order             Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  estadoCambiadoPor User?                   @relation(fields: [estadoCambiadoPorId], references: [id], onDelete: SetNull)
   items             EntregaItem[]
   confirmacionEnvio EntregaConfirmadaEnvio?
 
@@ -1335,41 +1338,41 @@ model Cliente {
 
   // --- Solo clientes B2B (NULL en B2C). Los da de alta un admin; ver docs/diseno-operacion.md ---
   // {Tenant.slug}-{slug del cliente}. Único por negocio; no se edita después de crearlo.
-  codigo              String?
-  direccion           String?
+  codigo                   String?
+  direccion                String?
   // % sobre el total del pedido; NULL o 0 = sin descuento. Se snapshotea en el pedido al crearlo.
-  descuentoPorcentaje Decimal?            @db.Decimal(5, 2)
+  descuentoPorcentaje      Decimal?            @db.Decimal(5, 2)
   // Modalidad de cobro del cliente (obligatoria en la aplicación para todo cliente B2B; sigue nullable en la base hasta que
   // se confirme la migración de datos). Ya NO hereda del negocio: los pedidos nuevos usan siempre esta.
-  modalidadPago       PedidoB2bModoCobro?
+  modalidadPago            PedidoB2bModoCobro?
   // Baja lógica: no puede pedir ni entrar; sus pedidos activos siguen y el historial se conserva.
-  bajaAt              DateTime?
+  bajaAt                   DateTime?
   // Pedido favorito del cliente en el portal (Fase 4, 4d): UNO por cliente. Plantilla por día de la semana, sin precios:
   // { guardadoAt, lineas: [{ productId, nombre, dias: { LUNES: 3, ... } }] }. Lo comparten todos los teléfonos autorizados.
-  favoritoB2b         Json?
+  favoritoB2b              Json?
   // Último acceso al portal como cliente activo (OTP verificado, cambio de cliente o sesión reanudada, máx. 1 vez por hora).
   // null = sin dato; sin relleno retroactivo. Observabilidad del Dueño: no se expone en la API.
-  ultimoAccesoAt      DateTime?
+  ultimoAccesoAt           DateTime?
   // Resumen semanal por correo para ESTE cliente B2B (dato propio, capturado a propósito: NO es Cliente.correo, que es ambiguo).
   // El interruptor solo puede estar encendido con correo. `resumenSemanalActivadoAt` = cuándo se encendió por última vez (la
   // activación nunca es retroactiva: si fue después del lunes 10:00 CDMX, ese lunes no se envía).
-  resumenSemanalActivo       Boolean   @default(false)
-  resumenSemanalCorreo       String?
-  resumenSemanalActivadoAt   DateTime?
+  resumenSemanalActivo     Boolean             @default(false)
+  resumenSemanalCorreo     String?
+  resumenSemanalActivadoAt DateTime?
   // «Entrega confirmada» por correo: interruptor PROPIO del cliente, independiente del resumen semanal (apagado por defecto, también
   // para clientes existentes). Usa el mismo correo (`resumenSemanalCorreo`); no puede estar encendido sin él.
-  entregaConfirmadaActivo    Boolean   @default(false)
+  entregaConfirmadaActivo  Boolean             @default(false)
 
-  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  resumenSemanalEnvios ResumenSemanalClienteEnvio[]
+  tenant                  Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  resumenSemanalEnvios    ResumenSemanalClienteEnvio[]
   entregaConfirmadaEnvios EntregaConfirmadaEnvio[]
-  telefonos      ClienteTelefono[]
-  sesionesPortal SesionPortal[]
-  orders         Order[]
-  pedidosB2b     PedidoB2b[]
-  reglaEnvioLogs ReglaEnvioLog[]
-  reglaEstados   ReglaClienteEstado[]
-  loyaltyCard    LoyaltyCard?
+  telefonos               ClienteTelefono[]
+  sesionesPortal          SesionPortal[]
+  orders                  Order[]
+  pedidosB2b              PedidoB2b[]
+  reglaEnvioLogs          ReglaEnvioLog[]
+  reglaEstados            ReglaClienteEstado[]
+  loyaltyCard             LoyaltyCard?
 
   @@unique([tenantId, canal, telefono])
   @@unique([tenantId, codigo])
@@ -1733,19 +1736,19 @@ enum ReglaEnvioEstado {
 // Regla (que además es opcional/SetNull, ver abajo) — mismo principio que
 // OrderItem denormalizando tenantId desde Order.
 model ReglaEnvioLog {
-  id        String                @id @default(uuid())
-  tenantId  String
-  clienteId String
-  reglaId   String?
-  categoria ReglaMensajeCategoria
-  estado    ReglaEnvioEstado      @default(EN_CURSO)
-  createdAt DateTime              @default(now())
+  id           String                @id @default(uuid())
+  tenantId     String
+  clienteId    String
+  reglaId      String?
+  categoria    ReglaMensajeCategoria
+  estado       ReglaEnvioEstado      @default(EN_CURSO)
+  createdAt    DateTime              @default(now())
   // Reserva (Order RESERVA) que originó el envío; null en el resto de los triggers. Un envío por (regla, reserva).
-  orderId   String?
+  orderId      String?
   // Lunes de la «semana siguiente» a la que se refiere el envío (solo RECORDATORIO_SEMANAL_PEDIDO); null en el resto.
   // Con @@unique([reglaId, clienteId, semanaInicio]) es un envío por (regla, cliente, semana): Postgres trata los NULL como
   // distintos, así que los demás triggers no chocan nunca. La fila se crea ANTES del POST, así que también es la reserva.
-  semanaInicio DateTime? @db.Date
+  semanaInicio DateTime?             @db.Date
 
   tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   cliente Cliente @relation(fields: [clienteId], references: [id], onDelete: Cascade)
@@ -1756,11 +1759,11 @@ model ReglaEnvioLog {
   regla   Regla?  @relation(fields: [reglaId], references: [id], onDelete: SetNull)
   order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
+  @@unique([reglaId, clienteId, semanaInicio])
   // El candado de frecuencia consulta exactamente esta combinación en cada
   // evaluación de regla Marketing — ver ReglaCandadoService.
   @@index([tenantId, clienteId, categoria, createdAt])
   @@index([reglaId, orderId])
-  @@unique([reglaId, clienteId, semanaInicio])
   @@map("regla_envio_logs")
 }
 
@@ -1925,7 +1928,6 @@ model EntregaConfirmadaEnvio {
   @@map("entrega_confirmada_envios")
 }
 
-
 // ---------------------------------------------------------------------------------------------------------------------------
 // Plataforma (operador de Aelika). Sin tenantId: es información de Aelika, no de un negocio; solo la toca el módulo `plataforma/`
 // con PrismaService crudo (nunca TenantPrismaService).
@@ -2054,23 +2056,25 @@ model SerieClase {
 /// `fechaSerie` es la fecha que le tocaba en su serie y no cambia aunque la clase se mueva: con la llave única
 /// (serieId, fechaSerie) una serie nunca tiene dos clases el mismo día. `excepcion`: editada «solo esta»; conserva sus datos.
 model Clase {
-  id              String      @id @default(uuid())
+  id              String             @id @default(uuid())
   tenantId        String
   disciplinaId    String
   serieId         String?
-  fechaSerie      DateTime?   @db.Date
+  fechaSerie      DateTime?          @db.Date
   inicio          DateTime
   duracionMinutos Int
   cupo            Int
-  ocupados        Int         @default(0)
+  ocupados        Int                @default(0)
   instructor      String
-  excepcion       Boolean     @default(false)
+  excepcion       Boolean            @default(false)
   canceladaAt     DateTime?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  tenant          Tenant      @relation(fields: [tenantId], references: [id])
-  disciplina      Disciplina  @relation(fields: [disciplinaId], references: [id])
-  serie           SerieClase? @relation(fields: [serieId], references: [id])
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  tenant          Tenant             @relation(fields: [tenantId], references: [id])
+  disciplina      Disciplina         @relation(fields: [disciplinaId], references: [id])
+  serie           SerieClase?        @relation(fields: [serieId], references: [id])
+  reservaciones   Reservacion[]
+  movimientos     MovimientoClases[]
 
   @@unique([serieId, fechaSerie])
   @@index([tenantId, inicio])
@@ -2080,17 +2084,19 @@ model Clase {
 /// Gimnasio, etapa 2 (Recepción). Un socio es una persona identificada por su teléfono de 10 dígitos (único por gimnasio).
 /// Registro propio del gimnasio: no es un `Cliente` de menudeo. El estado del socio se calcula, nunca se guarda.
 model SocioGimnasio {
-  id           String            @id @default(uuid())
-  tenantId     String
-  nombre       String
+  id            String             @id @default(uuid())
+  tenantId      String
+  nombre        String
   /// Siempre 10 dígitos (validador propio del gimnasio, sin prefijo).
-  telefono     String
-  creadoPorId  String
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  tenant       Tenant            @relation(fields: [tenantId], references: [id])
-  compras      CompraPaquete[]
-  correcciones SocioCorreccion[]
+  telefono      String
+  creadoPorId   String
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  tenant        Tenant             @relation(fields: [tenantId], references: [id])
+  compras       CompraPaquete[]
+  correcciones  SocioCorreccion[]
+  reservaciones Reservacion[]
+  movimientos   MovimientoClases[]
 
   @@unique([tenantId, telefono])
   @@index([tenantId, nombre])
@@ -2153,11 +2159,95 @@ model CompraPaquete {
   cerradaAt       DateTime?
   cerradaPorId    String?
   motivo          String?
+  /// Etapa 3a: fin de vigencia ampliado por clases canceladas por el gimnasio (día incluido). Se guarda aparte: los `vigenciaDias` no cambian.
+  extendidaHasta  DateTime?           @db.Date
   tenant          Tenant              @relation(fields: [tenantId], references: [id])
   socio           SocioGimnasio       @relation(fields: [socioId], references: [id])
+  reservaciones   Reservacion[]
+  movimientos     MovimientoClases[]
 
   @@unique([tenantId, llave])
   @@index([tenantId, socioId, confirmadaAt])
   @@index([tenantId, paqueteId, socioId])
   @@map("compras_paquete")
+}
+
+/// Gimnasio, etapa 3a. Una reservación guarda la clase, el socio y el paquete al que se le cobró la clase.
+/// Una sola fila por (clase, socio): si cancela y vuelve a reservar se reutiliza la fila; el historial vive en `movimientos_clases`.
+enum EstadoReservacion {
+  ACTIVA
+  CANCELADA
+}
+
+/// Cómo terminó una reservación cancelada: clase devuelta, perdida (cancelación tardía), cancelada por el gimnasio o por anular la compra.
+enum ResultadoReservacion {
+  DEVUELTA
+  PERDIDA
+  CLASE_CANCELADA
+  COMPRA_ANULADA
+}
+
+enum TipoMovimientoClases {
+  DESCUENTO
+  DEVOLUCION
+  EXTENSION
+}
+
+model Reservacion {
+  id               String                @id @default(uuid())
+  tenantId         String
+  claseId          String
+  socioId          String
+  /// Paquete al que se le cobró la clase (y al que vuelve si se devuelve).
+  compraId         String
+  /// Llave del intento: reenviarla no crea otra reservación.
+  llave            String
+  estado           EstadoReservacion     @default(ACTIVA)
+  /// Se pone al cambiar día u hora de la clase: se puede cancelar hasta que empiece y siempre devuelve la clase.
+  cancelacionLibre Boolean               @default(false)
+  creadaPorId      String
+  createdAt        DateTime              @default(now())
+  canceladaAt      DateTime?
+  canceladaPorId   String?
+  resultado        ResultadoReservacion?
+  /// Motivo cuando Gerente o Dueño devuelve una clase tardía.
+  motivo           String?
+  tenant           Tenant                @relation(fields: [tenantId], references: [id])
+  clase            Clase                 @relation(fields: [claseId], references: [id])
+  socio            SocioGimnasio         @relation(fields: [socioId], references: [id])
+  compra           CompraPaquete         @relation(fields: [compraId], references: [id])
+  movimientos      MovimientoClases[]
+
+  @@unique([claseId, socioId])
+  @@unique([tenantId, llave])
+  @@index([tenantId, socioId, estado])
+  @@index([tenantId, compraId, estado])
+  @@map("reservaciones")
+}
+
+/// Bitácora de saldo y vigencia: cada clase descontada, devuelta o vigencia extendida, con quién y por qué.
+/// La devolución es idempotente porque solo ocurre al pasar la reservación de ACTIVA a CANCELADA, bajo el candado del socio.
+model MovimientoClases {
+  id             String               @id @default(uuid())
+  tenantId       String
+  socioId        String
+  compraId       String
+  reservacionId  String?
+  claseId        String?
+  tipo           TipoMovimientoClases
+  cantidad       Int                  @default(1)
+  /// Solo EXTENSION: nuevo fin de vigencia.
+  extendidaHasta DateTime?            @db.Date
+  motivo         String?
+  porId          String?
+  createdAt      DateTime             @default(now())
+  tenant         Tenant               @relation(fields: [tenantId], references: [id])
+  socio          SocioGimnasio        @relation(fields: [socioId], references: [id])
+  compra         CompraPaquete        @relation(fields: [compraId], references: [id])
+  reservacion    Reservacion?         @relation(fields: [reservacionId], references: [id])
+  clase          Clase?               @relation(fields: [claseId], references: [id])
+
+  @@index([tenantId, socioId, createdAt])
+  @@index([tenantId, compraId])
+  @@map("movimientos_clases")
 }

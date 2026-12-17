@@ -80,8 +80,8 @@ function Forma({ inicial, token }: { inicial: AjustesGimnasio; token: string }) 
           ))}
         </div>
         <Nota titulo={`Con ${horas} o más se devuelve la clase`}>
-          Quien cancele con {horas} o más antes de su clase recupera la clase en su paquete. Con menos tiempo, la pierde. Se aplicará
-          cuando existan las reservaciones.
+          Quien cancele con {horas} o más antes de su clase recupera la clase en su paquete. Con menos tiempo, la pierde. Un Gerente
+          o el Dueño pueden devolverla de todos modos, con un motivo.
         </Nota>
       </Card>
       {aviso && (aviso.ok ? <Aviso>{aviso.texto}</Aviso> : <ErrorBanner texto={aviso.texto} />)}

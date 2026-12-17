@@ -1,5 +1,5 @@
 import type { BadgeVariant } from "../_components/Badge";
-import type { ClaseGimnasio, EstadoClase, EstadoCompraPaquete, EstadoSocio, PaqueteGimnasio, Role } from "@/lib/api";
+import type { ClaseGimnasio, EstadoClase, EstadoCompraPaquete, EstadoReservacion, EstadoSocio, PaqueteGimnasio, Role } from "@/lib/api";
 
 /** En el gimnasio el rol interno DUENO se muestra como «Dueño» (en el resto del panel es «Admin»). */
 export const ROL_GIMNASIO: Record<Role, string> = { DUENO: "Dueño", GERENTE: "Gerente", OPERADOR: "Operador" };
@@ -87,6 +87,18 @@ export const ESTADO_COMPRA: Record<EstadoCompraPaquete, { texto: string; variant
 
 export const clasesTexto = (restantes: number | null, ilimitado = restantes === null) =>
   ilimitado ? "Ilimitadas" : `${restantes} ${restantes === 1 ? "clase" : "clases"}`;
+
+/** «1 clase restante», «5 clases restantes», «Ilimitadas». */
+export const restantesTexto = (restantes: number | null, ilimitado = restantes === null) =>
+  ilimitado ? "Ilimitadas" : `${restantes} ${restantes === 1 ? "clase restante" : "clases restantes"}`;
+
+export const ESTADO_RESERVACION: Record<EstadoReservacion, { texto: string; variante: BadgeVariant }> = {
+  ACTIVA: { texto: "Reservada", variante: "exito" },
+  CANCELADA_DEVUELTA: { texto: "Cancelada, clase devuelta", variante: "neutro" },
+  CANCELADA_PERDIDA: { texto: "Cancelada, clase perdida", variante: "advertencia" },
+  CLASE_CANCELADA: { texto: "Clase cancelada, clase devuelta", variante: "neutro" },
+  COMPRA_ANULADA: { texto: "Compra anulada", variante: "peligro" },
+};
 
 export const MSG_TELEFONO = "Escribe un teléfono mexicano de 10 dígitos. Puedes usar espacios, guiones, paréntesis y el prefijo +52 o 52.";
 

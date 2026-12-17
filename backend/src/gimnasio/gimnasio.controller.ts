@@ -37,7 +37,7 @@ export class HoyController {
 
   @Get()
   obtener() {
-    return this.clases.listar(fechaEnMexico(), 1);
+    return this.clases.listar(fechaEnMexico(), 1, true);
   }
 }
 

@@ -12,6 +12,7 @@ import Button from "../../_components/Button";
 import Card from "../../_components/Card";
 import Table from "../../_components/Table";
 import FormaClase from "./forma-clase";
+import ReservarClase from "../socios/reservar-clase";
 
 export default function ClasesPage() {
   return (
@@ -31,6 +32,7 @@ function Clases() {
   const { datos, error, cargar } = useCarga(useCallback(() => fetchClasesGimnasio(token, desde), [token, desde]));
   const disciplinas = useCarga(useCallback(() => fetchDisciplinas(token), [token]));
   const [forma, setForma] = useState<ClaseGimnasio | "nueva" | null>(null);
+  const [reservando, setReservando] = useState<ClaseGimnasio | null>(null);
 
   if (!datos) return error ? <ErrorBanner texto={error} /> : <p className={TEXTO_SUAVE}>Cargando...</p>;
 
@@ -45,9 +47,16 @@ function Clases() {
   const estado = (c: ClaseGimnasio) => <Badge variant={ESTADO_CLASE[c.estado].variante}>{ESTADO_CLASE[c.estado].texto}</Badge>;
   const accion = (c: ClaseGimnasio) =>
     editable(c) && (
-      <Button variant="secondary" size="tabla" aria-label={`Editar ${c.disciplina} de las ${c.hora}`} onClick={() => setForma(c)}>
-        Editar
-      </Button>
+      <span className="flex justify-end gap-2">
+        {c.estado === "PROXIMA" && (
+          <Button variant="secondary" size="tabla" aria-label={`Reservar ${c.disciplina} de las ${c.hora}`} onClick={() => setReservando(c)}>
+            Reservar
+          </Button>
+        )}
+        <Button variant="secondary" size="tabla" aria-label={`Editar ${c.disciplina} de las ${c.hora}`} onClick={() => setForma(c)}>
+          Editar
+        </Button>
+      </span>
     );
 
   return (
@@ -112,22 +121,24 @@ function Clases() {
               render: (c) => (
                 <>
                   <span className="block font-semibold">{c.disciplina}</span>
-                  {c.serie && <span className={`block ${TEXTO_SUAVE} max-md:hidden`}>Se repite</span>}
-                  <span className={`block ${TEXTO_SUAVE} md:hidden`}>
-                    Instructor {c.instructor} · {c.ocupados} de {c.cupo}
+                  <span className={`block ${TEXTO_SUAVE}`}>
+                    Instructor {c.instructor}
+                    {c.serie && " · Se repite"}
+                  </span>
+                  <span className={`block ${TEXTO_SUAVE}`}>
+                    {c.ocupados} de {c.cupo} lugares
                   </span>
                   <span className="mt-1 block md:hidden">{estado(c)}</span>
                 </>
               ),
             },
-            { key: "instructor", header: "Instructor", render: (c) => c.instructor },
-            { key: "lugares", header: "Lugares", render: (c) => `${c.ocupados} de ${c.cupo}` },
             { key: "estado", header: "Estado", render: estado },
             { key: "accion", header: "", compact: true, movil: true, align: "right", render: accion },
           ]}
         />
       )}
 
+      {reservando && <ReservarClase claseInicial={reservando} onClose={() => setReservando(null)} onReservada={() => void cargar()} />}
       {forma && disciplinas.datos && (
         <FormaClase
           clase={forma === "nueva" ? null : forma}

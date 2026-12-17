@@ -3018,6 +3018,8 @@ export interface ClaseGimnasio {
   /** `dias`: 1 = lunes … 7 = domingo. */
   /** `hasta`: fecha de la última clase de la serie que no está cancelada; null = no queda ninguna. */
   serie: { dias: number[]; hasta: string | null } | null;
+  /** Solo en «Hoy»: quién tiene lugar. */
+  reservaciones?: { id: string; socioId: string; socio: string }[];
 }
 
 export interface SemanaClases {
@@ -3091,10 +3093,31 @@ export interface CompraPaqueteVista {
   finDia: string | null;
   /** Solo en cola: no hay fecha fija, puede empezar antes si el activo se agota. */
   empiezaComoMaximoEl: string | null;
+  /** Fin de vigencia ampliado por clases canceladas por el gimnasio; null = sin ampliación. */
+  vigenciaExtendidaHasta: string | null;
   confirmadaEl: string;
   confirmadaHora: string;
   confirmadaPor: string | null;
   cierre: { fecha: string; motivo: string | null; por: string | null } | null;
+}
+
+export type EstadoReservacion = "ACTIVA" | "CANCELADA_DEVUELTA" | "CANCELADA_PERDIDA" | "CLASE_CANCELADA" | "COMPRA_ANULADA";
+
+export interface ReservacionDeSocio {
+  id: string;
+  claseId: string;
+  disciplina: string;
+  instructor: string;
+  fecha: string;
+  hora: string;
+  paquete: string;
+  estado: EstadoReservacion;
+  cancelacionLibre: boolean;
+  puedeCancelar: boolean;
+  /** Si se cancelara ahora, ¿la clase vuelve al paquete? */
+  devolveria: boolean;
+  horasCancelacion: number;
+  motivo: string | null;
 }
 
 export interface DetalleSocio extends SocioGimnasio {
@@ -3103,6 +3126,26 @@ export interface DetalleSocio extends SocioGimnasio {
   activa: CompraPaqueteVista | null;
   enCola: CompraPaqueteVista | null;
   compras: CompraPaqueteVista[];
+  reservaciones: ReservacionDeSocio[];
+}
+
+export interface AgendaGimnasio {
+  hoy: string;
+  /** Último día que se puede reservar. */
+  hasta: string;
+  clases: (ClaseGimnasio & { reservadaPorSocio: boolean })[];
+}
+
+export interface ReservacionHecha {
+  id: string;
+  claseId: string;
+  socioId: string;
+  disciplina: string;
+  fecha: string;
+  hora: string;
+  estado: EstadoReservacion;
+  paquete: string;
+  clasesRestantes: number | null;
 }
 
 export interface PaqueteVendible {
@@ -3139,12 +3182,18 @@ export const anularCompra = (token: string, id: string, motivo: string) =>
 export const fetchGimnasioHoy = (token: string) => request<SemanaClases>("/gimnasio/hoy", { headers: authHeaders(token) });
 export const fetchClasesGimnasio = (token: string, desde?: string) =>
   request<SemanaClases>(`/gimnasio/clases${desde ? `?desde=${desde}` : ""}`, { headers: authHeaders(token) });
-export const crearClaseGimnasio = (token: string, datos: DatosClase & { fecha: string; dias?: number[]; periodo?: PeriodoSerie }) =>
+export const fetchAgendaGimnasio = (token: string, socioId?: string) =>
+  request<AgendaGimnasio>(`/gimnasio/agenda${socioId ? `?socioId=${socioId}` : ""}`, { headers: authHeaders(token) });
+export const reservarClase = (token: string, datos: { socioId: string; claseId: string; llave: string }) =>
+  request<{ reservacion: ReservacionHecha; reutilizada: boolean }>("/gimnasio/reservaciones", conCuerpo(token, "POST", datos));
+export const cancelarReservacion = (token: string, id: string, datos: { devolver?: boolean; motivo?: string } = {}) =>
+  request<{ reservacion: ReservacionHecha; devuelta: boolean; indulto: boolean }>(`/gimnasio/reservaciones/${id}/cancelar`, conCuerpo(token, "POST", datos));
+export const crearClaseGimnasio = (token: string, datos: DatosClase & { fecha: string; dias?: number[]; periodo?: PeriodoSerie; confirmarMismaHora?: boolean }) =>
   request<{ creadas: number }>("/gimnasio/clases", conCuerpo(token, "POST", datos));
-export const editarClaseGimnasio = (token: string, id: string, datos: DatosClase & { alcance: AlcanceClase; fecha?: string }) =>
+export const editarClaseGimnasio = (token: string, id: string, datos: DatosClase & { alcance: AlcanceClase; fecha?: string; confirmarReservaciones?: boolean }) =>
   request<{ ok: true }>(`/gimnasio/clases/${id}`, conCuerpo(token, "PATCH", datos));
 export const cancelarClaseGimnasio = (token: string, id: string, alcance: AlcanceClase) =>
-  request<{ ok: true }>(`/gimnasio/clases/${id}/cancelar`, conCuerpo(token, "POST", { alcance }));
+  request<{ ok: true; devueltas: number }>(`/gimnasio/clases/${id}/cancelar`, conCuerpo(token, "POST", { alcance }));
 
 export const fetchPaquetes = (token: string) => request<PaqueteGimnasio[]>("/gimnasio/paquetes", { headers: authHeaders(token) });
 export const crearPaquete = (token: string, datos: PaqueteGimnasioPayload) =>

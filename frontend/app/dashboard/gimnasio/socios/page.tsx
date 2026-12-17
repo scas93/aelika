@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchSocios } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { ESTADO_SOCIO, clasesTexto, fechaConAnio, telefonoBonito } from "../modelo";
+import { ESTADO_SOCIO, fechaConAnio, restantesTexto, telefonoBonito } from "../modelo";
 import { ErrorBanner, TEXTO_SUAVE, useCarga } from "../ui";
 import Badge from "../../_components/Badge";
 import BarraBusqueda from "../../_components/BarraFiltros";
@@ -74,7 +74,7 @@ export default function SociosPage() {
                 s.paquete ? (
                   <span className="block">
                     {s.paquete.nombre}
-                    <span className={`block ${TEXTO_SUAVE}`}>{s.paquete.ilimitado ? "Ilimitadas" : `${clasesTexto(s.paquete.clasesRestantes)} restantes`}</span>
+                    <span className={`block ${TEXTO_SUAVE}`}>{restantesTexto(s.paquete.clasesRestantes, s.paquete.ilimitado)}</span>
                   </span>
                 ) : (
                   "—"

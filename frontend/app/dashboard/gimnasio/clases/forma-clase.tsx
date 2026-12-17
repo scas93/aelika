@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ApiError,
   cancelarClaseGimnasio,
   crearClaseGimnasio,
   editarClaseGimnasio,
@@ -77,6 +78,8 @@ export default function FormaClase({
   const dias = diasElegidos ?? (fecha ? [diaIso(fecha)] : []);
   const [periodo, setPeriodo] = useState<PeriodoSerie>("UNA_SEMANA");
   const [cancelando, setCancelando] = useState(false);
+  // Avisos que piden confirmar antes de guardar: la API contesta 409 con un código y se repite con la confirmación.
+  const [confirmar, setConfirmar] = useState<{ tipo: "misma-hora" | "reservaciones"; mensaje: string } | null>(null);
   const [intento, setIntento] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,22 +108,50 @@ export default function FormaClase({
       await accion();
       await onListo();
     } catch (err) {
-      setError(mensajeDe(err, porDefecto));
+      if (err instanceof ApiError && err.status === 409 && (err.code === "CLASE_MISMA_HORA" || err.code === "CAMBIO_CON_RESERVACIONES")) {
+        setConfirmar({ tipo: err.code === "CLASE_MISMA_HORA" ? "misma-hora" : "reservaciones", mensaje: err.message });
+      } else setError(mensajeDe(err, porDefecto));
       setGuardando(false);
     }
   }
 
-  function guardar(e: React.FormEvent) {
-    e.preventDefault();
+  /** `confirmado`: ya se vio el aviso («Ya hay una clase a esa hora» o «tiene N reservaciones») y se quiere seguir. */
+  function guardar(e?: React.FormEvent, confirmado = false) {
+    e?.preventDefault();
     setIntento(true);
     if (Object.values(errores).some(Boolean)) return;
+    setConfirmar(null);
     const datos = { disciplinaId, instructor: instructor.trim(), cupo: Number(cupo), duracionMinutos: Number(duracion), hora };
     void ejecutar(
       () =>
         clase
-          ? editarClaseGimnasio(token, clase.id, { ...datos, alcance, ...(enSerie ? {} : { fecha }) })
-          : crearClaseGimnasio(token, { ...datos, fecha, ...(repetir ? { dias, periodo } : {}) }),
+          ? editarClaseGimnasio(token, clase.id, { ...datos, alcance, ...(enSerie ? {} : { fecha }), ...(confirmado ? { confirmarReservaciones: true } : {}) })
+          : crearClaseGimnasio(token, { ...datos, fecha, ...(repetir ? { dias, periodo } : {}), ...(confirmado ? { confirmarMismaHora: true } : {}) }),
       "No se pudo guardar la clase",
+    );
+  }
+
+  if (confirmar) {
+    const reservaciones = confirmar.tipo === "reservaciones";
+    return (
+      <Modal
+        open
+        title={reservaciones ? "Esta clase tiene reservaciones" : "Ya hay una clase a esa hora"}
+        onClose={onClose}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmar(null)} disabled={guardando}>
+              Volver
+            </Button>
+            <Button disabled={guardando} onClick={() => guardar(undefined, true)}>
+              {reservaciones ? "Guardar cambios" : "Crear otra"}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-admin-ink">{confirmar.mensaje}</p>
+        {reservaciones && <p className={TEXTO_SUAVE}>El sistema no manda avisos por WhatsApp todavía: avísales por tu cuenta.</p>}
+      </Modal>
     );
   }
 
@@ -150,6 +181,10 @@ export default function FormaClase({
             ? "Esta clase y las siguientes de la serie quedan marcadas como canceladas. Las anteriores no cambian."
             : "La clase queda marcada como cancelada."}{" "}
           No se puede reactivar.
+        </p>
+        <p className="text-sm text-admin-ink">
+          Si alguien tiene reservada {enSerie ? "alguna de estas clases" : "esta clase"}, se le devuelve la clase a su paquete y su vigencia se amplía hasta 7 días
+          después de la clase cancelada, si le queda menos. El sistema no manda avisos por WhatsApp todavía: avísales por tu cuenta.
         </p>
         <ErrorBanner texto={error} />
       </Modal>

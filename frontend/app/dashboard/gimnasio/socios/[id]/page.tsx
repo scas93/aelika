@@ -3,29 +3,33 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { anularCompra, deshacerCompra, fetchSocio, type CompraPaqueteVista, type DetalleSocio } from "@/lib/api";
+import { anularCompra, cancelarReservacion, deshacerCompra, fetchSocio, type CompraPaqueteVista, type DetalleSocio, type ReservacionDeSocio } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { ESTADO_COMPRA, ESTADO_SOCIO, clasesTexto, dinero, fechaConAnio, telefonoBonito } from "../../modelo";
-import { Campo, ENLACE, ErrorBanner, TEXTO_SUAVE, mensajeDe, useCarga } from "../../ui";
+import { ESTADO_COMPRA, ESTADO_RESERVACION, ESTADO_SOCIO, dinero, diaCorto, diaYMes, fechaConAnio, fechaLarga, restantesTexto, telefonoBonito } from "../../modelo";
+import { Campo, ENLACE, ErrorBanner, Opcion, TEXTO_SUAVE, mensajeDe, useCarga } from "../../ui";
 import Badge from "../../../_components/Badge";
 import Button from "../../../_components/Button";
 import Card from "../../../_components/Card";
 import Modal from "../../../_components/Modal";
+import Table from "../../../_components/Table";
 import FormaSocio from "../forma-socio";
 import RegistrarCompra from "../registrar-compra";
+import ReservarClase from "../reservar-clase";
 
 type Cierre = { compra: CompraPaqueteVista; accion: "deshacer" | "anular" };
 
 /**
- * Detalle de un socio: paquete activo, el que está en cola y el historial de compras. Corregir, Deshacer y Anular son solo de
- * Gerente y Dueño (la API también los rechaza al Operador). No hay reservaciones ni «Reservar clase»: son de la etapa siguiente.
+ * Detalle de un socio: paquete activo, el que está en cola, sus reservaciones y el historial de compras. Corregir, Deshacer y Anular
+ * son solo de Gerente y Dueño (la API también los rechaza al Operador). Reservar y cancelar una reservación son de los 3 roles;
+ * devolver una clase cancelada tarde, solo de Gerente y Dueño.
  */
 export default function SocioPage() {
   const { id } = useParams<{ id: string }>();
   const { token, user } = useSession();
   const puedeGestionar = user.rol === "GERENTE" || user.rol === "DUENO";
   const { datos, error, cargar } = useCarga(useCallback(() => fetchSocio(token, id), [token, id]));
-  const [panel, setPanel] = useState<"corregir" | "compra" | null>(null);
+  const [panel, setPanel] = useState<"corregir" | "compra" | "reservar" | null>(null);
+  const [cancelando, setCancelando] = useState<ReservacionDeSocio | null>(null);
   const [cierre, setCierre] = useState<Cierre | null>(null);
 
   if (!datos) return error ? <ErrorBanner texto={error} /> : <p className={TEXTO_SUAVE}>Cargando...</p>;
@@ -49,6 +53,9 @@ export default function SocioPage() {
               Corregir datos
             </Button>
           )}
+          <Button variant="secondary" size="barra" onClick={() => setPanel("reservar")}>
+            Reservar clase
+          </Button>
           <Button size="barra" onClick={() => setPanel("compra")}>
             Registrar compra
           </Button>
@@ -63,6 +70,59 @@ export default function SocioPage() {
           <Compra c={datos.enCola} />
         </Seccion>
       )}
+
+      <Seccion titulo="Reservaciones">
+        {datos.reservaciones.length === 0 ? (
+          <p className={TEXTO_SUAVE}>Todavía no tiene reservaciones.</p>
+        ) : (
+          <Table
+            data={datos.reservaciones}
+            rowKey={(r) => r.id}
+            columns={[
+              {
+                key: "clase",
+                header: "Clase",
+                movil: true,
+                render: (r) => (
+                  <>
+                    <span className="block font-semibold">{r.disciplina}</span>
+                    <span className={`block ${TEXTO_SUAVE}`}>
+                      {diaCorto(r.fecha)} {diaYMes(r.fecha)} · {r.hora}
+                    </span>
+                    <span className={`block ${TEXTO_SUAVE}`}>
+                      Instructor {r.instructor} · {r.paquete}
+                    </span>
+                  </>
+                ),
+              },
+              {
+                key: "estado",
+                header: "Estado",
+                movil: true,
+                render: (r) => (
+                  <>
+                    <Badge variant={ESTADO_RESERVACION[r.estado].variante}>{ESTADO_RESERVACION[r.estado].texto}</Badge>
+                    {r.estado === "ACTIVA" && r.cancelacionLibre && <span className={`block ${TEXTO_SUAVE}`}>Cancelación libre: cambió el horario</span>}
+                  </>
+                ),
+              },
+              {
+                key: "accion",
+                header: "",
+                compact: true,
+                movil: true,
+                align: "right",
+                render: (r) =>
+                  r.puedeCancelar && (
+                    <Button variant="secondary" size="tabla" aria-label={`Cancelar reservación de ${r.disciplina} de las ${r.hora}`} onClick={() => setCancelando(r)}>
+                      Cancelar
+                    </Button>
+                  ),
+              },
+            ]}
+          />
+        )}
+      </Seccion>
 
       <Seccion titulo="Historial de compras">
         {datos.compras.length === 0 ? (
@@ -85,6 +145,20 @@ export default function SocioPage() {
           onClose={() => setPanel(null)}
           onGuardado={() => {
             setPanel(null);
+            void cargar();
+          }}
+        />
+      )}
+      {panel === "reservar" && <ReservarClase socioInicial={datos} onClose={() => setPanel(null)} onReservada={() => void cargar()} />}
+      {cancelando && (
+        <CancelarReservacion
+          reservacion={cancelando}
+          socio={datos}
+          token={token}
+          puedeDevolver={puedeGestionar}
+          onClose={() => setCancelando(null)}
+          onHecho={() => {
+            setCancelando(null);
             void cargar();
           }}
         />
@@ -129,7 +203,7 @@ function Compra({ c, conBotones }: { c: CompraPaqueteVista; conBotones?: (a: "de
         <span className="font-semibold text-admin-ink">{dinero(c.precio)}</span>
       </div>
       <p className={TEXTO_SUAVE}>
-        {c.clasesTotales === null ? "Clases ilimitadas" : `Clases: ${c.clasesUsadas} usadas de ${c.clasesTotales} (${clasesTexto(c.clasesRestantes)} restantes)`}
+        {c.clasesTotales === null ? "Clases ilimitadas" : `Clases: ${c.clasesUsadas} ${c.clasesUsadas === 1 ? "usada" : "usadas"} de ${c.clasesTotales} (${restantesTexto(c.clasesRestantes)})`}
       </p>
       <p className={TEXTO_SUAVE}>
         {c.estado === "EN_COLA"
@@ -137,6 +211,7 @@ function Compra({ c, conBotones }: { c: CompraPaqueteVista; conBotones?: (a: "de
           : c.inicioDia && c.finDia
             ? `Del ${fechaConAnio(c.inicioDia)} al ${fechaConAnio(c.finDia)}`
             : null}
+        {c.vigenciaExtendidaHasta && " Vigencia ampliada por clases que el gimnasio canceló."}
       </p>
       <p className={TEXTO_SUAVE}>
         Confirmada el {fechaConAnio(c.confirmadaEl)} a las {c.confirmadaHora}
@@ -214,6 +289,93 @@ function MotivoCierre({ cierre, socio, token, onClose, onHecho }: { cierre: Cier
         <Campo etiqueta="Motivo" error={falta ? "Escribe el motivo." : undefined}>
           <textarea className="admin-input min-h-20" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} />
         </Campo>
+        <ErrorBanner texto={error} />
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * Cancelar una reservación. El texto dice, antes de confirmar, si la clase vuelve al paquete o se pierde (según las horas de
+ * Ajustes). Solo Gerente y Dueño ven «Devolver la clase de todos modos», que pide un motivo; el Operador cancela con la regla sin
+ * indulto (la API también lo rechaza).
+ */
+function CancelarReservacion({
+  reservacion: r,
+  socio,
+  token,
+  puedeDevolver,
+  onClose,
+  onHecho,
+}: {
+  reservacion: ReservacionDeSocio;
+  socio: DetalleSocio;
+  token: string;
+  puedeDevolver: boolean;
+  onClose: () => void;
+  onHecho: () => void;
+}) {
+  const [devolver, setDevolver] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const [intento, setIntento] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const tarde = !r.devolveria;
+  const faltaMotivo = intento && devolver && !motivo.trim();
+
+  async function confirmar(e: React.FormEvent) {
+    e.preventDefault();
+    if (enviando) return;
+    setIntento(true);
+    if (devolver && !motivo.trim()) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      await cancelarReservacion(token, r.id, devolver ? { devolver: true, motivo: motivo.trim() } : {});
+      onHecho();
+    } catch (err) {
+      setError(mensajeDe(err, "No se pudo cancelar la reservación"));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Cancelar reservación"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={enviando}>
+            Mantener reservación
+          </Button>
+          <Button type="submit" form="forma-cancelar-reservacion" variant="danger" disabled={enviando}>
+            Cancelar reservación
+          </Button>
+        </>
+      }
+    >
+      <form id="forma-cancelar-reservacion" onSubmit={confirmar} noValidate className="flex flex-col gap-3">
+        <p className="text-sm text-admin-ink">
+          {r.disciplina} de {socio.nombre} · {fechaLarga(r.fecha)} · {r.hora}.
+        </p>
+        <p className="text-sm text-admin-ink">
+          {r.cancelacionLibre
+            ? "Esta reservación es de cancelación libre porque cambió el horario de la clase: la clase se devuelve al paquete."
+            : tarde
+              ? `Faltan menos de ${r.horasCancelacion} horas para la clase: si se cancela, la clase se pierde (no vuelve al paquete).`
+              : `Faltan ${r.horasCancelacion} horas o más para la clase: la clase se devuelve al paquete.`}
+        </p>
+        {tarde && !r.cancelacionLibre && puedeDevolver && (
+          <>
+            <Opcion type="checkbox" checked={devolver} onChange={(e) => setDevolver(e.target.checked)} etiqueta="Devolver la clase de todos modos" ayuda="Queda registrado con tu nombre y el motivo." />
+            {devolver && (
+              <Campo etiqueta="Motivo" error={faltaMotivo ? "Escribe el motivo." : undefined}>
+                <textarea className="admin-input min-h-20" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} />
+              </Campo>
+            )}
+          </>
+        )}
         <ErrorBanner texto={error} />
       </form>
     </Modal>

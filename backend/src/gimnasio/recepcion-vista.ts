@@ -4,7 +4,7 @@ import { fechaEnMexico, horaActualMexico, sumarDiasFecha } from '../common/horar
 import { aFecha } from './series';
 import {
   estadoDelSocio,
-  finDia,
+  finEfectivo,
   resolverCompras,
   type CompraBase,
   type Resolucion,
@@ -20,6 +20,7 @@ export const aBase = (c: CompraPaqueteModel): CompraBase => ({
   clasesTotales: c.clasesTotales,
   clasesUsadas: c.clasesUsadas,
   confirmadaAt: c.confirmadaAt,
+  extendidaHasta: c.extendidaHasta ? aFecha(c.extendidaHasta) : null,
 });
 
 /** Operaciones sobre un socio van en fila (dos operadores a la vez no rompen «un activo y uno en cola»). Orden de bloqueo: teléfono → socio. */
@@ -89,8 +90,20 @@ export function aCompraVista(
     finDia: v.finDia,
     // En cola no hay fecha fija: puede empezar antes si el activo se agota.
     empiezaComoMaximoEl:
-      v.estado === 'EN_COLA' && res.activa
-        ? sumarDiasFecha(finDia(res.activa.inicioDia, res.activa.vigenciaDias), 1)
+      // Con la ampliación por clases canceladas: el último fin de los paquetes vigentes + 1.
+      v.estado === 'EN_COLA' && res.vigentes.length > 0
+        ? sumarDiasFecha(
+            res.vigentes.map((x) => finEfectivo(x)).sort().at(-1)!,
+            1,
+          )
+        : null,
+    /** Fin de vigencia ampliado por clases canceladas por el gimnasio; null = sin ampliación que se note. */
+    vigenciaExtendidaHasta:
+      v.inicioDia &&
+      c.extendidaHasta &&
+      aFecha(c.extendidaHasta) >
+        sumarDiasFecha(v.inicioDia, c.vigenciaDias - 1)
+        ? aFecha(c.extendidaHasta)
         : null,
     confirmadaEl: fechaEnMexico(c.confirmadaAt),
     confirmadaHora: horaActualMexico(c.confirmadaAt),
@@ -109,19 +122,28 @@ export function aCompraVista(
 export function aPaqueteActual(res: Resolucion, compras: CompraPaqueteModel[]) {
   const c = res.activa ?? res.ultima;
   if (!c) return null;
+  // Con dos paquetes vigentes se muestra el saldo de los dos juntos.
+  const vigentes = res.vigentes.length > 0 ? res.vigentes : [c];
+  const ilimitado = vigentes.some((v) => v.clasesTotales === null);
   return {
     id: c.id,
     nombre: compras.find((x) => x.id === c.id)?.nombrePaquete ?? '',
-    clasesRestantes:
-      c.clasesTotales === null
-        ? null
-        : Math.max(0, c.clasesTotales - c.clasesUsadas),
-    ilimitado: c.clasesTotales === null,
-    venceEl: finDia(c.inicioDia, c.vigenciaDias),
+    clasesRestantes: ilimitado
+      ? null
+      : vigentes.reduce(
+          (n, v) => n + Math.max(0, v.clasesTotales! - v.clasesUsadas),
+          0,
+        ),
+    ilimitado,
+    venceEl: finEfectivo(c),
   };
 }
 
-export function estadoYResolucion(compras: CompraPaqueteModel[], ahora: Date) {
+export function estadoYResolucion(
+  compras: CompraPaqueteModel[],
+  ahora: Date,
+  tieneReservasPorVenir = false,
+) {
   const res = resolverCompras(compras.map(aBase), ahora);
-  return { res, estado: estadoDelSocio(res, ahora) };
+  return { res, estado: estadoDelSocio(res, ahora, tieneReservasPorVenir) };
 }
