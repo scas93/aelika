@@ -1,5 +1,5 @@
 import type { BadgeVariant } from "../_components/Badge";
-import type { ClaseGimnasio, EstadoClase, PaqueteGimnasio, Role } from "@/lib/api";
+import type { ClaseGimnasio, EstadoClase, EstadoCompraPaquete, EstadoSocio, PaqueteGimnasio, Role } from "@/lib/api";
 
 /** En el gimnasio el rol interno DUENO se muestra como «Dueño» (en el resto del panel es «Admin»). */
 export const ROL_GIMNASIO: Record<Role, string> = { DUENO: "Dueño", GERENTE: "Gerente", OPERADOR: "Operador" };
@@ -62,3 +62,44 @@ export const metodosDePago = (p: Pick<PaqueteGimnasio, "aceptaTarjeta" | "acepta
   p.aceptaTarjeta && p.aceptaEfectivo ? "Tarjeta y efectivo" : p.aceptaTarjeta ? "Solo tarjeta" : "Solo efectivo";
 
 export const limiteTexto = (n: number | null) => (n === null ? "Sin límite" : `${n} por persona`);
+
+/** «5 de enero de 2027». */
+export const fechaConAnio = (fecha: string) => formato({ day: "numeric", month: "long", year: "numeric" }).format(fechaUTC(fecha));
+
+/** «55 1234 5678» (el teléfono se guarda con 10 dígitos). */
+export const telefonoBonito = (t: string) => (/^\d{10}$/.test(t) ? `${t.slice(0, 2)} ${t.slice(2, 6)} ${t.slice(6)}` : t);
+
+export const ESTADO_SOCIO: Record<EstadoSocio, { texto: string; variante: BadgeVariant }> = {
+  ACTIVO: { texto: "Activo", variante: "exito" },
+  POR_VENCER: { texto: "Por vencer", variante: "advertencia" },
+  SIN_CLASES: { texto: "Sin clases", variante: "advertencia" },
+  VENCIDO: { texto: "Vencido", variante: "peligro" },
+  SIN_PAQUETE: { texto: "Sin paquete", variante: "neutro" },
+};
+
+export const ESTADO_COMPRA: Record<EstadoCompraPaquete, { texto: string; variante: BadgeVariant }> = {
+  CONFIRMADA: { texto: "Activo", variante: "exito" },
+  EN_COLA: { texto: "En cola", variante: "info" },
+  VENCIDA: { texto: "Vencido", variante: "neutro" },
+  DESHECHA: { texto: "Deshecha", variante: "neutro" },
+  ANULADA: { texto: "Anulada", variante: "peligro" },
+};
+
+export const clasesTexto = (restantes: number | null, ilimitado = restantes === null) =>
+  ilimitado ? "Ilimitadas" : `${restantes} ${restantes === 1 ? "clase" : "clases"}`;
+
+export const MSG_TELEFONO = "Escribe un teléfono mexicano de 10 dígitos. Puedes usar espacios, guiones, paréntesis y el prefijo +52 o 52.";
+
+/**
+ * Los 10 dígitos de un teléfono de gimnasio, o null. Misma regla que la API (backend/src/gimnasio/telefono.ts, que es la que decide):
+ * acepta espacios, guiones, paréntesis y el prefijo «+52» o «52» con 10 dígitos; rechaza todo lo demás, incluido «+521». Nunca toma
+ * «los últimos 10».
+ */
+export function telefonoGimnasio(entrada: string): string | null {
+  const texto = entrada.trim();
+  if (!/^\+?[\d\s\-()]+$/.test(texto)) return null;
+  const digitos = texto.replace(/\D/g, "");
+  if (texto.startsWith("+")) return digitos.length === 12 && digitos.startsWith("52") ? digitos.slice(2) : null;
+  if (digitos.length === 10) return digitos;
+  return digitos.length === 12 && digitos.startsWith("52") ? digitos.slice(2) : null;
+}

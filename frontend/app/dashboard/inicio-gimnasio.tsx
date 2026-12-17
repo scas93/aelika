@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchGimnasioHoy } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
@@ -9,17 +9,24 @@ import { ErrorBanner, TEXTO_SUAVE, useCarga } from "./gimnasio/ui";
 import Badge from "./_components/Badge";
 import Button from "./_components/Button";
 import Card from "./_components/Card";
+import RegistrarCompra from "./gimnasio/socios/registrar-compra";
 
 /** «Hoy» de un gimnasio: las clases del día, de solo lectura, para los 3 roles. */
 export default function InicioGimnasio() {
   const { token, user } = useSession();
   const router = useRouter();
   const { datos, error } = useCarga(useCallback(() => fetchGimnasioHoy(token), [token]));
+  const [registrando, setRegistrando] = useState(false);
 
   if (!datos) return error ? <ErrorBanner texto={error} /> : <p className={TEXTO_SUAVE}>Cargando...</p>;
   return (
     <div className="flex flex-col gap-4">
-      <p className={TEXTO_SUAVE}>{fechaLarga(datos.hoy)}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className={TEXTO_SUAVE}>{fechaLarga(datos.hoy)}</p>
+        <Button size="barra" className="shrink-0" onClick={() => setRegistrando(true)}>
+          Registrar compra
+        </Button>
+      </div>
       {datos.clases.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 text-center">
           <h2 className="text-base font-bold text-admin-ink">Hoy no hay clases</h2>
@@ -54,6 +61,7 @@ export default function InicioGimnasio() {
           </Card>
         </>
       )}
+      {registrando && <RegistrarCompra onClose={() => setRegistrando(false)} onRegistrada={() => undefined} />}
     </div>
   );
 }

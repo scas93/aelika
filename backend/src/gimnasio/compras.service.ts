@@ -1,0 +1,258 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { TenantPrismaService } from '../prisma/tenant-prisma.service';
+import type { Prisma } from '../../generated/prisma/client';
+import type { JwtPayload } from '../common/types/jwt-payload.type';
+import { fechaEnMexico } from '../common/horario';
+import { aDate } from './series';
+import { exigirTelefonoGimnasio } from './telefono';
+import { RegistrarCompraDto } from './dto/recepcion.dto';
+import { decidirCompra, resolverCompras } from './compras';
+import {
+  PRISMA_UNIQUE,
+  aBase,
+  aCompraVista,
+  alDia,
+  bloquearSocio,
+  bloquearTelefono,
+} from './recepcion-vista';
+import { aSocio, duplicado } from './socios.service';
+
+export const MSG_PAQUETE_NO_DISPONIBLE = 'Ese paquete no está disponible.';
+export const MSG_PRUEBA_EN_RECEPCION =
+  'La clase de prueba no se vende en recepción: se compra en la tienda.';
+export const MSG_SIN_EFECTIVO =
+  'Este paquete solo se paga con tarjeta, así que no se vende en recepción.';
+export const MSG_SOCIO = 'Elige un socio o agrega uno nuevo.';
+export const MSG_LLAVE_OTRA_COMPRA =
+  'Este intento ya se usó para otra compra. Recarga la página e intenta de nuevo.';
+export const MSG_YA_CERRADA = (estado: string) =>
+  `Esta compra ya está ${estado === 'DESHECHA' ? 'deshecha' : 'anulada'}.`;
+export const MSG_USADA =
+  'Este paquete ya tiene clases usadas o reservaciones: no se puede deshacer. Usa «Anular por reembolso».';
+
+const plural = (n: number, uno: string, varios: string) =>
+  `${n} ${n === 1 ? uno : varios}`;
+
+@Injectable()
+export class ComprasService {
+  constructor(private readonly tenantPrisma: TenantPrismaService) {}
+
+  /** Los paquetes que se pueden vender en recepción: visibles, con efectivo y que no sean la clase de prueba. Solo lo necesario. */
+  async vendibles() {
+    const filas = await this.tenantPrisma.client.paquete.findMany({
+      where: { visible: true, aceptaEfectivo: true, esPrueba: false },
+      orderBy: [{ orden: 'asc' }, { createdAt: 'asc' }],
+    });
+    return filas.map((p) => ({
+      id: p.id,
+      nombre: p.nombre,
+      clases: p.clases,
+      precio: p.precio.toFixed(2),
+      vigenciaDias: p.vigenciaDias,
+    }));
+  }
+
+  /**
+   * Registra y confirma en un solo paso. Reenviar el mismo intento (misma `llave`) devuelve la misma compra; una segunda compra
+   * intencional lleva otra llave y entra a la cola. Todo se valida antes: en efectivo no hay a quién reembolsar.
+   */
+  async registrar(user: JwtPayload, dto: RegistrarCompraDto) {
+    if (!!dto.socioId === !!dto.socio) throw new BadRequestException(MSG_SOCIO);
+    const telefono = dto.socio ? exigirTelefonoGimnasio(dto.socio.telefono) : null;
+    // Dos intentos a la vez con la misma llave chocan en el índice único: el segundo se repite y encuentra al primero.
+    for (let intento = 0; ; intento++) {
+      try {
+        return await this.intentar(user, dto, telefono);
+      } catch (e) {
+        if (
+          (e as { code?: string }).code === PRISMA_UNIQUE &&
+          intento === 0
+        )
+          continue;
+        if ((e as { code?: string }).code === PRISMA_UNIQUE)
+          throw duplicado();
+        throw e;
+      }
+    }
+  }
+
+  private intentar(
+    user: JwtPayload,
+    dto: RegistrarCompraDto,
+    telefono: string | null,
+  ) {
+    return this.tenantPrisma.client.$transaction(async (tx) => {
+      const ahora = new Date();
+      // 1. El socio (nuevo o existente) y su fila de espera.
+      let socioId: string;
+      if (dto.socio && telefono) {
+        await bloquearTelefono(tx, user.tenantId, telefono);
+        const existente = await tx.socioGimnasio.findFirst({
+          where: { telefono },
+          select: { id: true },
+        });
+        const reintento = await tx.compraPaquete.findFirst({
+          where: { llave: dto.llave },
+        });
+        if (reintento) return this.respuesta(tx, reintento.id, true, dto);
+        if (existente) throw duplicado(existente.id);
+        // tenantId lo inyecta la extensión (ver TenantPrismaService).
+        socioId = (
+          await tx.socioGimnasio.create({
+            data: {
+              nombre: dto.socio.nombre,
+              telefono,
+              creadoPorId: user.sub,
+            } as never,
+          })
+        ).id;
+      } else {
+        socioId = dto.socioId!;
+        await bloquearSocio(tx, user.tenantId, socioId);
+        const reintento = await tx.compraPaquete.findFirst({
+          where: { llave: dto.llave },
+        });
+        if (reintento) return this.respuesta(tx, reintento.id, true, dto);
+        if (!(await tx.socioGimnasio.findFirst({ where: { id: socioId } })))
+          throw new NotFoundException('Socio no encontrado');
+      }
+
+      // 2. El paquete: solo los vendibles en recepción, aunque el cliente mande otro.
+      const paquete = await tx.paquete.findFirst({ where: { id: dto.paqueteId } });
+      if (!paquete || !paquete.visible)
+        throw new NotFoundException(MSG_PAQUETE_NO_DISPONIBLE);
+      if (paquete.esPrueba) throw new ConflictException(MSG_PRUEBA_EN_RECEPCION);
+      if (!paquete.aceptaEfectivo) throw new ConflictException(MSG_SIN_EFECTIVO);
+
+      // 3. Las reglas, con la cola al día.
+      const filas = await alDia(tx, socioId, ahora);
+      const res = resolverCompras(filas.map(aBase), ahora);
+      const decision = decidirCompra(res, ahora);
+      const socio = await tx.socioGimnasio.findFirstOrThrow({
+        where: { id: socioId },
+      });
+      if (decision.tipo === 'RECHAZAR')
+        throw new ConflictException(
+          `${socio.nombre} ya tiene un paquete activo y otro en cola. Cuando termine el activo se podrá vender otro.`,
+        );
+      if (paquete.limitePorPersona !== null) {
+        // De por vida en el gimnasio y por paquete: cuentan las confirmadas y las anuladas por reembolso; una deshecha no.
+        const compradas = filas.filter(
+          (c) => c.paqueteId === paquete.id && c.estado !== 'DESHECHA',
+        ).length;
+        if (compradas >= paquete.limitePorPersona)
+          throw new ConflictException(
+            `«${paquete.nombre}» tiene un límite de ${plural(paquete.limitePorPersona, 'compra', 'compras')} por persona y ${socio.nombre} ya lo alcanzó.`,
+          );
+      }
+
+      // 4. Confirmar: se copian nombre, precio, clases y vigencia; los cambios posteriores del paquete no las alteran.
+      const compra = await tx.compraPaquete.create({
+        data: {
+          socioId,
+          paqueteId: paquete.id,
+          llave: dto.llave,
+          origen: 'RECEPCION',
+          nombrePaquete: paquete.nombre,
+          precio: paquete.precio,
+          clasesTotales: paquete.clases,
+          vigenciaDias: paquete.vigenciaDias,
+          inicioDia: decision.tipo === 'ACTIVAR' ? aDate(decision.inicioDia) : null,
+          confirmadaAt: ahora,
+          confirmadaPorId: user.sub,
+        } as never,
+      });
+      return this.respuesta(tx, compra.id, false, dto);
+    });
+  }
+
+  /** «Deshacer»: solo sin uso ni reservaciones; la compra deja de contar para el límite por persona. */
+  deshacer(user: JwtPayload, id: string, motivo: string) {
+    return this.cerrar(user, id, 'DESHECHA', motivo);
+  }
+
+  /** «Anular por reembolso»: admite uso; la compra sigue contando para el límite. Hoy solo la marca (no hay cobros con tarjeta). */
+  anular(user: JwtPayload, id: string, motivo: string) {
+    return this.cerrar(user, id, 'ANULADA', motivo);
+  }
+
+  private async cerrar(
+    user: JwtPayload,
+    id: string,
+    nuevo: 'DESHECHA' | 'ANULADA',
+    motivo: string,
+  ) {
+    return this.tenantPrisma.client.$transaction(async (tx) => {
+      const ahora = new Date();
+      const inicial = await tx.compraPaquete.findFirst({ where: { id } });
+      if (!inicial) throw new NotFoundException('Compra no encontrada');
+      await bloquearSocio(tx, user.tenantId, inicial.socioId);
+      const filas = await alDia(tx, inicial.socioId, ahora);
+      const compra = filas.find((c) => c.id === id)!;
+      if (compra.estado !== 'CONFIRMADA')
+        throw new ConflictException(MSG_YA_CERRADA(compra.estado));
+      if (nuevo === 'DESHECHA' && compra.clasesUsadas > 0)
+        throw new ConflictException(MSG_USADA);
+      // Cuando existan reservaciones: deshacer exige que no tenga ninguna; anular cancela las futuras (etapa 3).
+      const res = resolverCompras(filas.map(aBase), ahora);
+      const eraLaActiva = res.activa?.id === id;
+      await tx.compraPaquete.update({
+        where: { id },
+        data: {
+          estado: nuevo,
+          cerradaAt: ahora,
+          cerradaPorId: user.sub,
+          motivo,
+        },
+      });
+      // Si era la activa y hay una en cola, esta empieza en ese momento (su día 1 es hoy).
+      if (eraLaActiva && res.enCola) {
+        await tx.compraPaquete.update({
+          where: { id: res.enCola.id },
+          data: { inicioDia: aDate(fechaEnMexico(ahora)) },
+        });
+      }
+      return { ok: true, estado: nuevo };
+    });
+  }
+
+  private async respuesta(
+    tx: Prisma.TransactionClient,
+    compraId: string,
+    reutilizada: boolean,
+    dto: RegistrarCompraDto,
+  ) {
+    const compra = await tx.compraPaquete.findFirstOrThrow({
+      where: { id: compraId },
+    });
+    if (compra.paqueteId !== dto.paqueteId || (dto.socioId && compra.socioId !== dto.socioId))
+      throw new ConflictException(MSG_LLAVE_OTRA_COMPRA);
+    const socio = await tx.socioGimnasio.findFirstOrThrow({
+      where: { id: compra.socioId },
+    });
+    const filas = await tx.compraPaquete.findMany({
+      where: { socioId: compra.socioId },
+    });
+    const res = resolverCompras(filas.map(aBase), new Date());
+    const usuario = await tx.user.findFirst({
+      where: { id: compra.confirmadaPorId },
+      select: { nombre: true },
+    });
+    const vista = aCompraVista(
+      compra,
+      res,
+      new Map(usuario ? [[compra.confirmadaPorId, usuario.nombre]] : []),
+    );
+    return {
+      socio: aSocio(socio),
+      compra: vista,
+      enCola: vista.estado === 'EN_COLA',
+      reutilizada,
+    };
+  }
+}

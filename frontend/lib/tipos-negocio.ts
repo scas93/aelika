@@ -30,12 +30,18 @@ export const RUTAS_PANEL_GIMNASIO: readonly string[] = [
   "/dashboard/gimnasio/clases",
   "/dashboard/gimnasio/paquetes",
   "/dashboard/gimnasio/disciplinas",
+  "/dashboard/gimnasio/socios",
   "/dashboard/gimnasio/ajustes",
   "/dashboard/gimnasio/ajustes/negocio",
   "/dashboard/gimnasio/ajustes/paquetes",
   "/dashboard/gimnasio/ajustes/usuarios",
   "/dashboard/gimnasio/usuarios",
 ];
+
+/** ¿Existe esta ruta en el panel de un gimnasio? Las de la lista y el detalle de un socio (`/socios/<id>`, un solo nivel). */
+export function esRutaDePanelGimnasio(pathname: string) {
+  return RUTAS_PANEL_GIMNASIO.includes(pathname) || /^\/dashboard\/gimnasio\/socios\/[^/]+$/.test(pathname);
+}
 
 /** `code` con el que la API rechaza (403) a un negocio de tipo no soportado. Solo este código marca el tipo de la sesión como desconocido. */
 export const CODIGO_TIPO_NO_SOPORTADO = "TIPO_NEGOCIO_NO_SOPORTADO";

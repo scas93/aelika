@@ -172,6 +172,15 @@ export class TenantPrismaService {
           clase: {
             $allOperations: tenantScopedQuery(tenantId),
           },
+          socioGimnasio: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
+          socioCorreccion: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
+          compraPaquete: {
+            $allOperations: tenantScopedQuery(tenantId),
+          },
         },
       }) as unknown as PrismaService;
     }

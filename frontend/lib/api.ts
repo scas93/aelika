@@ -3052,6 +3052,90 @@ const conCuerpo = (token: string, method: string, body?: unknown) => ({
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 
+// ── Gimnasio, etapa 2 (Recepción): socios y compras de paquete. ──
+
+export type EstadoSocio = "SIN_PAQUETE" | "VENCIDO" | "SIN_CLASES" | "POR_VENCER" | "ACTIVO";
+export type EstadoCompraPaquete = "CONFIRMADA" | "EN_COLA" | "VENCIDA" | "DESHECHA" | "ANULADA";
+
+export interface SocioGimnasio {
+  id: string;
+  nombre: string;
+  /** 10 dígitos. */
+  telefono: string;
+}
+
+export interface SocioEnLista extends SocioGimnasio {
+  estado: EstadoSocio;
+  /** El activo, o el último que tuvo. `clasesRestantes` null = ilimitado. */
+  paquete: { id: string; nombre: string; clasesRestantes: number | null; ilimitado: boolean; venceEl: string } | null;
+}
+
+export interface ListaSocios {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  paginas: number;
+  socios: SocioEnLista[];
+}
+
+export interface CompraPaqueteVista {
+  id: string;
+  paquete: string;
+  precio: string;
+  clasesTotales: number | null;
+  clasesUsadas: number;
+  clasesRestantes: number | null;
+  vigenciaDias: number;
+  estado: EstadoCompraPaquete;
+  inicioDia: string | null;
+  finDia: string | null;
+  /** Solo en cola: no hay fecha fija, puede empezar antes si el activo se agota. */
+  empiezaComoMaximoEl: string | null;
+  confirmadaEl: string;
+  confirmadaHora: string;
+  confirmadaPor: string | null;
+  cierre: { fecha: string; motivo: string | null; por: string | null } | null;
+}
+
+export interface DetalleSocio extends SocioGimnasio {
+  creadoEl: string;
+  estado: EstadoSocio;
+  activa: CompraPaqueteVista | null;
+  enCola: CompraPaqueteVista | null;
+  compras: CompraPaqueteVista[];
+}
+
+export interface PaqueteVendible {
+  id: string;
+  nombre: string;
+  clases: number | null;
+  precio: string;
+  vigenciaDias: number;
+}
+
+export type DatosSocio = { nombre: string; telefono: string };
+
+export type DatosCompra = { paqueteId: string; llave: string } & ({ socioId: string; socio?: undefined } | { socio: DatosSocio; socioId?: undefined });
+
+export const fetchSocios = (token: string, { q, pagina }: { q?: string; pagina?: number } = {}) => {
+  const params = new URLSearchParams();
+  if (q?.trim()) params.set("q", q.trim());
+  if (pagina && pagina > 1) params.set("pagina", String(pagina));
+  const cola = params.toString();
+  return request<ListaSocios>(`/gimnasio/socios${cola ? `?${cola}` : ""}`, { headers: authHeaders(token) });
+};
+export const fetchSocio = (token: string, id: string) => request<DetalleSocio>(`/gimnasio/socios/${id}`, { headers: authHeaders(token) });
+export const crearSocio = (token: string, datos: DatosSocio) => request<SocioGimnasio>("/gimnasio/socios", conCuerpo(token, "POST", datos));
+export const corregirSocio = (token: string, id: string, datos: DatosSocio) =>
+  request<SocioGimnasio>(`/gimnasio/socios/${id}`, conCuerpo(token, "PATCH", datos));
+export const fetchPaquetesVendibles = (token: string) => request<PaqueteVendible[]>("/gimnasio/paquetes-vendibles", { headers: authHeaders(token) });
+export const registrarCompra = (token: string, datos: DatosCompra) =>
+  request<{ socio: SocioGimnasio; compra: CompraPaqueteVista; enCola: boolean; reutilizada: boolean }>("/gimnasio/compras", conCuerpo(token, "POST", datos));
+export const deshacerCompra = (token: string, id: string, motivo: string) =>
+  request<{ ok: true }>(`/gimnasio/compras/${id}/deshacer`, conCuerpo(token, "POST", { motivo }));
+export const anularCompra = (token: string, id: string, motivo: string) =>
+  request<{ ok: true }>(`/gimnasio/compras/${id}/anular`, conCuerpo(token, "POST", { motivo }));
+
 export const fetchGimnasioHoy = (token: string) => request<SemanaClases>("/gimnasio/hoy", { headers: authHeaders(token) });
 export const fetchClasesGimnasio = (token: string, desde?: string) =>
   request<SemanaClases>(`/gimnasio/clases${desde ? `?desde=${desde}` : ""}`, { headers: authHeaders(token) });

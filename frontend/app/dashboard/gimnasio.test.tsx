@@ -48,9 +48,9 @@ afterEach(cleanup);
 
 describe("panel de un gimnasio", () => {
   const MENU: Record<Role, string[]> = {
-    OPERADOR: ["Hoy"],
-    GERENTE: ["Hoy", "Clases", "Ajustes"],
-    DUENO: ["Hoy", "Clases", "Ajustes"],
+    OPERADOR: ["Hoy", "Socios"],
+    GERENTE: ["Hoy", "Clases", "Socios", "Ajustes"],
+    DUENO: ["Hoy", "Clases", "Socios", "Ajustes"],
   };
   it.each(ROLES)("%s: ve solo su menú, en computadora y en teléfono", (rol) => {
     expect(getNavItems(rol, "GIMNASIO").map((i) => i.label)).toEqual(MENU[rol]);

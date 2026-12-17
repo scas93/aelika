@@ -94,6 +94,9 @@ describe('Gimnasio · catálogo', () => {
       ['/gimnasio/paquetes', ['DUENO', 'GERENTE']],
       ['/gimnasio/disciplinas', ['DUENO', 'GERENTE']],
       ['/gimnasio/ajustes', ['DUENO']],
+      // Etapa 2 (Recepción): el Operador ve socios y los paquetes que puede vender, sin abrir la administración de Paquetes.
+      ['/gimnasio/socios', ['DUENO', 'GERENTE', 'OPERADOR']],
+      ['/gimnasio/paquetes-vendibles', ['DUENO', 'GERENTE', 'OPERADOR']],
       ['/users', ['DUENO']],
     ];
     for (const [url, roles] of permitido) {
@@ -133,6 +136,8 @@ describe('Gimnasio · catálogo', () => {
         'paquetes',
         'disciplinas',
         'ajustes',
+        'socios',
+        'paquetes-vendibles',
       ]) {
         const res = await api.get(`/gimnasio/${url}`);
         expect([tipo, url, res.status, res.body.code]).toEqual([

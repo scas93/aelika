@@ -175,10 +175,11 @@ export function moduloActivo(modulosDesactivados: string[] | undefined, modulo: 
   return !(modulosDesactivados ?? []).includes(modulo);
 }
 
-/** Menú de un gimnasio (ver docs/gimnasio.md). El Operador solo ve «Hoy»; quién entra a cada submódulo de Ajustes está en gimnasio/ajustes/secciones.ts. */
+/** Menú de un gimnasio (ver docs/gimnasio.md). El Operador ve «Hoy» y «Socios»; quién entra a cada submódulo de Ajustes está en gimnasio/ajustes/secciones.ts. */
 export const NAV_GIMNASIO: (NavItem & { roles: Role[] })[] = [
   { href: "/dashboard", label: "Hoy", icon: IconHome, roles: ["OPERADOR", "GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/clases", label: "Clases", icon: IconCalendar, roles: ["GERENTE", "DUENO"] },
+  { href: "/dashboard/gimnasio/socios", label: "Socios", icon: IconUsers, roles: ["OPERADOR", "GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/ajustes", label: "Ajustes", icon: IconSettings, roles: ["GERENTE", "DUENO"] },
 ];
 

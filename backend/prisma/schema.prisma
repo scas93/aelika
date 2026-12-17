@@ -280,6 +280,9 @@ model Tenant {
   disciplinas                  Disciplina[]
   seriesClases                 SerieClase[]
   clases                       Clase[]
+  sociosGimnasio               SocioGimnasio[]
+  comprasPaquete               CompraPaquete[]
+  correccionesSocio            SocioCorreccion[]
   @@map("tenants")
 }
 
@@ -2072,4 +2075,89 @@ model Clase {
   @@unique([serieId, fechaSerie])
   @@index([tenantId, inicio])
   @@map("clases")
+}
+
+/// Gimnasio, etapa 2 (Recepción). Un socio es una persona identificada por su teléfono de 10 dígitos (único por gimnasio).
+/// Registro propio del gimnasio: no es un `Cliente` de menudeo. El estado del socio se calcula, nunca se guarda.
+model SocioGimnasio {
+  id           String            @id @default(uuid())
+  tenantId     String
+  nombre       String
+  /// Siempre 10 dígitos (validador propio del gimnasio, sin prefijo).
+  telefono     String
+  creadoPorId  String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  tenant       Tenant            @relation(fields: [tenantId], references: [id])
+  compras      CompraPaquete[]
+  correcciones SocioCorreccion[]
+
+  @@unique([tenantId, telefono])
+  @@index([tenantId, nombre])
+  @@map("socios_gimnasio")
+}
+
+/// Quién corrigió nombre o teléfono de un socio, cuándo y qué había antes.
+model SocioCorreccion {
+  id               String        @id @default(uuid())
+  tenantId         String
+  socioId          String
+  nombreAnterior   String
+  telefonoAnterior String
+  nombreNuevo      String
+  telefonoNuevo    String
+  porId            String
+  createdAt        DateTime      @default(now())
+  tenant           Tenant        @relation(fields: [tenantId], references: [id])
+  socio            SocioGimnasio @relation(fields: [socioId], references: [id])
+
+  @@index([tenantId, socioId])
+  @@map("socios_correcciones")
+}
+
+/// Guardado: confirmada, deshecha o anulada. Se CALCULAN (no se guardan): «en cola» (confirmada sin `inicioDia`) y «vencida».
+enum EstadoCompraPaquete {
+  CONFIRMADA
+  DESHECHA
+  ANULADA
+}
+
+enum OrigenCompraPaquete {
+  RECEPCION
+  EN_LINEA
+}
+
+/// Una compra de paquete. El saldo (`clasesTotales`/`clasesUsadas`) y el estado viven aquí, nunca en el socio: así una clase
+/// devuelta (etapa 3) puede volver a un paquete anterior. Nombre, precio, clases y vigencia se copian del paquete al confirmar.
+/// `inicioDia` es el día 1 de la vigencia; null = en cola (todavía no empieza). La vigencia termina al final del día `vigenciaDias`.
+/// No se toca Order ni Payment: se vincula a Order en la etapa 5.
+model CompraPaquete {
+  id              String              @id @default(uuid())
+  tenantId        String
+  socioId         String
+  paqueteId       String
+  /// Llave del intento (la genera el formulario): reenviarla no crea otra compra.
+  llave           String
+  origen          OrigenCompraPaquete @default(RECEPCION)
+  nombrePaquete   String
+  precio          Decimal             @db.Decimal(10, 2)
+  /// null = ilimitado.
+  clasesTotales   Int?
+  vigenciaDias    Int
+  clasesUsadas    Int                 @default(0)
+  estado          EstadoCompraPaquete @default(CONFIRMADA)
+  inicioDia       DateTime?           @db.Date
+  confirmadaAt    DateTime            @default(now())
+  confirmadaPorId String
+  /// Al deshacer o anular: cuándo, quién y por qué.
+  cerradaAt       DateTime?
+  cerradaPorId    String?
+  motivo          String?
+  tenant          Tenant              @relation(fields: [tenantId], references: [id])
+  socio           SocioGimnasio       @relation(fields: [socioId], references: [id])
+
+  @@unique([tenantId, llave])
+  @@index([tenantId, socioId, confirmadaAt])
+  @@index([tenantId, paqueteId, socioId])
+  @@map("compras_paquete")
 }

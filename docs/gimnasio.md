@@ -1,6 +1,6 @@
 # Gimnasio (tipo `GIMNASIO`)
 
-Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 0 (Cimientos) y la etapa 1 (Catálogo).** Lo marcado como etapa 2 en adelante **todavía no existe** en el código.
+Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 0 (Cimientos), la etapa 1 (Catálogo) y la etapa 2 (Recepción).** Lo marcado como etapa 3 en adelante **todavía no existe** en el código.
 
 ## Estado: etapas 0 y 1
 
@@ -13,7 +13,7 @@ Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 
 
 ## Panel del gimnasio (etapa 1)
 
-El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** ([panel-admin-estilo.md](panel-admin-estilo.md)); **no usa el estilo visual nuevo del diseño de pantallas**, que sirve solo de referencia de estructura y contenido. Las etapas siguientes se construyen con estos mismos componentes (`app/dashboard/_components/`). En `app/dashboard/gimnasio/` solo viven sus pantallas y lo que no es visual (`ui.tsx`: carga de datos, permisos y bloques de formulario con las clases del panel). El menú es `NAV_GIMNASIO` (`nav-items.ts`) en la barra lateral de siempre: **Hoy, Clases y Ajustes** (el Operador solo «Hoy»); en teléfono es el cajón de ☰, sin barra inferior.
+El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** ([panel-admin-estilo.md](panel-admin-estilo.md)); **no usa el estilo visual nuevo del diseño de pantallas**, que sirve solo de referencia de estructura y contenido. Las etapas siguientes se construyen con estos mismos componentes (`app/dashboard/_components/`). En `app/dashboard/gimnasio/` solo viven sus pantallas y lo que no es visual (`ui.tsx`: carga de datos, permisos y bloques de formulario con las clases del panel). El menú es `NAV_GIMNASIO` (`nav-items.ts`) en la barra lateral de siempre: **Hoy, Clases, Socios y Ajustes** (el Operador ve «Hoy» y «Socios», sin barra de Ajustes; el Gerente entra a Ajustes solo para Paquetes); en teléfono es el cajón de ☰, sin barra inferior.
 
 **Ajustes** (`/dashboard/gimnasio/ajustes`) se organiza como el de los comercios: un índice de tarjetas por submódulo (`app/dashboard/_components/GruposAjustes.tsx`, compartido) y cada submódulo en su ruta, con «← Volver a Ajustes». Los submódulos y sus roles están en `app/dashboard/gimnasio/ajustes/secciones.ts`; uno nuevo se agrega ahí (y en `RUTAS_PANEL_GIMNASIO`). `/dashboard/gimnasio/paquetes` y `/usuarios` redirigen a su lugar en Ajustes. Disciplinas queda junto a Clases. Las rutas de la API no cambiaron. El rol `DUENO` se muestra como «Dueño».
 
@@ -25,16 +25,36 @@ El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** 
 | Ajustes › Negocio (`ajustes/negocio`) | `GET/PATCH /gimnasio/ajustes` | no | no | sí |
 | Ajustes › Paquetes (`ajustes/paquetes`) | `GET/POST /gimnasio/paquetes`, `PATCH /:id`, `PUT /orden` | no | sí | sí |
 | Ajustes › Usuarios (`ajustes/usuarios`) | `GET/POST/PATCH /users` | no | no | sí |
+| Socios (`/dashboard/gimnasio/socios`, `/socios/<id>`) | `GET/POST /gimnasio/socios`, `GET /:id` | sí | sí | sí |
+| Corregir nombre y teléfono de un socio | `PATCH /gimnasio/socios/:id` | no (403) | sí | sí |
+| Registrar compra en recepción (desde Hoy y Socios) | `POST /gimnasio/compras`, `GET /gimnasio/paquetes-vendibles` | sí | sí | sí |
+| Deshacer / Anular una compra | `POST /gimnasio/compras/:id/deshacer`, `/anular` | no (403) | sí | sí |
 | Disciplinas (desde Clases y Ajustes › Negocio) | `GET/POST /gimnasio/disciplinas`, `PATCH/DELETE /:id` | no | sí | sí |
 
 - **Paquetes:** no se borran, se ocultan. Precio mínimo $10, al menos un método de pago, vigencia fija de 30 días, un solo «Más elegido». La **clase suelta es un paquete normal**. La **clase de prueba** es una sola por gimnasio, siempre 1 clase, solo tarjeta y una por persona, con precio obligatorio; un paquete no puede volverse ni dejar de ser la prueba.
 - **Disciplinas:** no se quita una con clases por venir. Quitarla la marca (`eliminadaAt`): las clases pasadas conservan su nombre.
 - **Clases:** sueltas o repetidas (una serie = una hora). Instructor, disciplina, cupo y duración obligatorios. Dos clases pueden coincidir a la misma hora. Las que ya empezaron no se editan ni se cancelan, y una cancelada no se reactiva. Cancelar solo marca. El cupo no baja de los lugares ocupados. En «Nueva clase», el día marcado al repetir es el de la fecha de inicio y la sigue hasta que se toca un día a mano; después, cambiar la fecha no los mueve. La clase o la serie se crea solo con «Guardar clase».
-- **Series:** al crear una clase repetida se elige la duración (1 semana, 2 semanas, 1 mes o 2 meses; por defecto 1 semana), contada en fechas de calendario desde la fecha de inicio: 7 o 14 días, o hasta un día antes del mismo día del mes siguiente o del subsiguiente (si ese día no existe, hasta fin de mes). Al guardar se crean **todas** sus clases; ningún proceso crea clases después. Si no queda ninguna (los días elegidos ya pasaron), se rechaza. Llave única (serie, fecha original). Editar y cancelar van en fila por negocio (advisory lock).
+- **Series:** al crear una clase repetida se elige la duración (1 semana, 2 semanas, 1 mes o 2 meses; por defecto 1 semana), contada en fechas de calendario desde la fecha de inicio: 7 o 14 días, o hasta un día antes del mismo día del mes siguiente o del subsiguiente (si ese día no existe, hasta fin de mes). Al guardar se crean **todas** sus clases; ningún proceso crea clases después. Si no queda ninguna (los días elegidos ya pasaron), se rechaza. Llave única (serie, fecha original). Editar y cancelar van en fila por negocio (advisory lock). El aviso de «Esta y las siguientes» da la fecha de la **última clase real afectada** de la serie (la última no cancelada, `serie.hasta` en la API), no el fin de la ventana; si no queda ninguna, no muestra fecha y lo dice.
 - **Clases cargadas:** la pantalla Clases muestra hasta qué fecha hay clases por venir sin cancelar (`cargadasHasta`), o avisa que no hay ninguna.
 - **«Esta y las siguientes»:** parte la serie. Las anteriores no cambian; de las siguientes, las canceladas y las editadas «solo esta» conservan sus datos. No cambia días ni fecha final (se cancela la serie y se crea otra).
 - **Ajustes › Negocio:** nombre, color de marca y horas de anticipación para cancelar (1, 2, 4, 6, 12, 24 o 48; 12 por defecto; `Tenant.horasCancelacionGimnasio`). Las horas solo se guardan.
-- **Usuarios:** el Dueño crea Operador o Gerente con contraseña temporal (no se envía correo) y los desactiva. Un solo Dueño: la API rechaza crear o ascender a otro.
+- **Usuarios:** (la ayuda de roles dice que el Gerente entra a Ajustes solo para Paquetes y no a Usuarios). El Dueño crea Operador o Gerente con contraseña temporal (no se envía correo) y los desactiva. Un solo Dueño: la API rechaza crear o ascender a otro.
+
+## Recepción (etapa 2)
+
+Código en `backend/src/gimnasio/` (`socios.service.ts`, `compras.service.ts`, `compras.ts` reglas puras, `recepcion-vista.ts`, `recepcion.controller.ts`, `telefono.ts`) y `frontend/app/dashboard/gimnasio/socios/`. Migración aditiva `20261217180000_gimnasio_recepcion` (2 enums y 3 tablas nuevas; no toca nada existente).
+
+- **Socio propio:** `SocioGimnasio` (`socios_gimnasio`, único por `tenantId` + teléfono) es un registro **del gimnasio, no un `Cliente` de menudeo**: no se toca el cliente compartido ni `normalizarTelefono`. Operador alta con un solo campo «Nombre» y teléfono, y la pantalla muestra ambos para confirmar antes de guardar. Gerente y Dueño corrigen nombre y teléfono (queda quién, cuándo y el valor anterior en `socios_correcciones`); el Operador no (403). Sin baja ni fusión.
+- **Teléfono** (`telefono.ts`, espejo en `modelo.ts` del frontend; decide la API): 10 dígitos mexicanos; acepta espacios, guiones, paréntesis y el prefijo «+52» o «52» con 10 dígitos; rechaza todo lo demás, incluido «+521» de 13 dígitos, con un mensaje claro. Nunca toma «los últimos 10». Un teléfono repetido en el mismo gimnasio responde 409 `TELEFONO_DUPLICADO` con el `socioId` existente.
+- **Compra** (`CompraPaquete`, `compras_paquete`): el saldo (`clasesTotales`/`clasesUsadas`) y el estado viven en **cada compra**, nunca en el socio (la etapa 3 devolverá clases a un paquete anterior). Se guardan solo tres estados: `CONFIRMADA`, `DESHECHA`, `ANULADA` (las dos últimas son finales; cada cierre guarda quién, cuándo y el motivo). «En cola» es una confirmada sin `inicioDia`; «vencida» se calcula. Al confirmar se copian nombre, precio, clases y vigencia, así que cambiar el paquete después no altera lo vendido. `origen` es `RECEPCION` (`EN_LINEA` queda para la etapa 5). **No usa `Order`, `Payment` ni Stripe**; se vinculará a `Order` en la etapa 5.
+- **Registrar compra en recepción:** socio existente o nuevo, paquete y «Confirmar pago recibido»; no se captura método de pago. Registro y confirmación son un solo paso (el pago pendiente, su caducidad y «un solo pendiente» son de la etapa 4). Se venden los paquetes **visibles que aceptan efectivo** (incluida la clase suelta); la prueba y los ocultos los rechaza el servidor. `GET /gimnasio/paquetes-vendibles` (los 3 roles) da solo id, nombre, clases, precio y vigencia, sin abrir la administración de Paquetes; los demás permisos de la API no cambian.
+- **Doble toque:** cada intento lleva una `llave` (única por `tenantId`). Reenviar el mismo intento devuelve la misma compra (`reutilizada: true`); una segunda compra intencional lleva otra llave y entra a la cola. El panel conserva la llave mientras no cambie el socio ni el paquete. Las escrituras toman advisory locks (teléfono, luego socio) dentro de la transacción: dos operadores a la vez no duplican ni rompen la regla.
+- **Vigencia:** el día de activación es el día 1; vence al final del día 30, hora de Ciudad de México (activado el 7 de dic → último instante el 5 de ene 23:59:59; el 6 de ene 00:00 ya está vencido). «Por vencer» = faltan 7 días o menos contando hoy (vence el 5 de ene: Por vencer desde el 30 de dic; el 29 sigue Activo).
+- **Cola:** un activo y como máximo uno en cola. Sin paquete, con el activo vencido o con 0 clases, el nuevo se activa al confirmar (día 1 = hoy). Con un activo vigente queda en cola, con día 1 = el día siguiente al fin del activo; la pantalla dice «empieza como máximo el … o antes si se agotan las clases». **La entrada de la cola no depende de un proceso programado:** se calcula al leer (`resolverCompras`) y se guarda en la siguiente escritura (`alDia`). Se rechaza con mensaje claro antes de confirmar: ya hay activo y cola, o se rebasa el límite por persona (de por vida, por paquete; cuentan confirmadas y anuladas, una deshecha no; se aplica el valor actual del paquete; sin límite = sin tope).
+- **Deshacer y Anular** (detalle del socio, solo Gerente y Dueño, motivo de texto libre obligatorio, sin plazo): Deshacer solo si no se usó ni tiene reservaciones (deja de contar para el límite); Anular por reembolso admite uso, **cancelará las reservaciones futuras cuando existan (etapa 3)**, sigue contando para el límite y solo marca la compra (no hay cobros con tarjeta aún). Si se deshace o anula el activo y hay cola, esta empieza en ese momento (día 1 = hoy); anular una en cola o vencida solo la marca. **Pendiente para la etapa 3:** Deshacer debe rechazar también cuando existan reservaciones.
+- **Estado del socio** (se calcula): «Sin paquete» si no le queda ninguna compra confirmada, «Vencido» si tiene alguna vencida; prioridad Vencido, Sin clases, Por vencer, Activo. «Prueba» no se genera todavía (etapa 5).
+- **Lista de socios:** búsqueda por nombre o teléfono (por dígitos) y paginación de 20, un chip de estado por socio. **Detalle:** paquete activo, en cola e historial de compras; sin reservaciones ni «Reservar clase».
+- **Fuera de esta etapa:** reservas y lista de asistencia (3), tienda y acceso del socio (4), compras en línea, Pagos, Reportes y estado «Prueba» (5), avisos por WhatsApp (6).
 
 ### Antes de crear el primer gimnasio real
 
@@ -84,8 +104,8 @@ El gimnasio usa **el mismo armazón, componentes y estilo del resto del panel** 
 
 | Rol | Puede |
 |---|---|
-| Operador | Hoy, tomar lista, agregar persona (alta de socio con nombre y teléfono), reservar por un socio, ver socios, registrar compra y confirmar pago. Sin Pagos, Paquetes ni Reportes |
-| Gerente | Lo anterior más clases, paquetes, pagos y reportes. Sin Usuarios ni Ajustes |
+| Operador | Hoy, tomar lista, agregar persona (alta de socio con nombre y teléfono), reservar por un socio, ver socios, registrar compra y confirmar pago. Sin Pagos, Paquetes ni Reportes ni barra de Ajustes |
+| Gerente | Lo anterior más clases, corregir socios, Deshacer y Anular, paquetes (en Ajustes › Paquetes), pagos y reportes. Sin Usuarios ni Ajustes › Negocio |
 | Dueño | Lo anterior más Ajustes y Usuarios. «Mi plan» queda fuera de esta fase |
 
 Sin paquete se puede crear el socio, pero no reservar.
@@ -108,7 +128,7 @@ Reportes: ventas por periodo y origen (por fecha de confirmación, sin anuladas)
 | C. Deshacer frente a anular | Dos acciones separadas (ver «Correcciones y reembolsos») |
 | D. Cambio de horario con reservas (puede chocar con otra o caer tras el vencimiento) | Se conserva la reserva, se avisa y se puede cancelar sin costo hasta que la clase empiece |
 
-## Diseño técnico (etapas 2 en adelante, por construir)
+## Diseño técnico (etapa 3 en adelante, por construir)
 
 ### Modelo
 
@@ -116,8 +136,8 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 
 | Pieza | Contenido |
 |---|---|
-| `Cliente` (existente, canal `B2C`) + `SocioGimnasio` 1:1 | Socio y `telefonoVerificadoAt` |
-| `Order` con un `TipoOrden` nuevo + `CompraPaquete` 1:1 | Condiciones copiadas al comprar, origen de cobro (en línea / recepción), estado, activación, vencimiento, clases totales y usadas, anulación y motivo, quién confirmó |
+| `SocioGimnasio` (existe; propio, no es un `Cliente`) | Nombre y teléfono único por gimnasio; la etapa 4 sumará `telefonoVerificadoAt` |
+| `CompraPaquete` (existe; sin `Order` en la etapa 2) | Condiciones copiadas al comprar, origen (recepción / en línea), estado, día 1, clases totales y usadas, cierre y motivo, quién confirmó. La etapa 5 la vinculará a `Order` y `Payment` |
 | `Paquete` (existe) | Definición de lo que se vende |
 | `Disciplina`, `SerieClase`, `Clase` (existen) | Inicio, cupo, lugares ocupados, instructor, cancelación |
 | `Reservacion` | Estado, asistencia, marca de «cancelación libre», quién la creó |
@@ -147,7 +167,7 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 |---|---|---|
 | 0. Cimientos | Tipo, permisos, menú propio; arrancar el número de WhatsApp y las plantillas (trámite externo, por confirmar) | Código construido; despliegue por confirmar |
 | 1. Catálogo | Paquetes, disciplinas, clases y series | Código construido; despliegue por confirmar |
-| 2. Recepción | Socios, compras, confirmación, caducidad, cola y anulaciones | Por construir |
+| 2. Recepción | Socios, compras en recepción, cola, Deshacer y Anular (la caducidad del pago pendiente pasa a la etapa 4) | Código construido (sin commit); migración `20261217180000_gimnasio_recepcion` por aplicar |
 | 3. Reservas | Cupo, cancelaciones, extensiones y lista (con pruebas de concurrencia) | Por construir |
 | 4. Acceso del socio | Código, tienda, reservar y cancelar | Por construir |
 | 5. Tarjeta | Compra, reembolsos, revisión de cobros, Pagos y reportes | Por construir |
@@ -157,4 +177,4 @@ Cada etapa usa migraciones aditivas; un valor de enum nuevo va en su propia migr
 
 ## Pruebas
 
-`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `frontend/app/dashboard/gimnasio.test.tsx` y `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx`.
+`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `backend/test/characterization/gimnasio-recepcion.char-spec.ts` (socios, teléfono, compras, cola, límite, idempotencia y concurrencia, Deshacer y Anular, roles y aislamiento; necesita Postgres local), `backend/src/gimnasio/telefono.spec.ts` y `compras.spec.ts` (reglas puras), `frontend/app/dashboard/gimnasio.test.tsx`, `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx` y `gimnasio-recepcion.test.tsx` (incluye clics reales en los botones de opción: ninguno envía el formulario).

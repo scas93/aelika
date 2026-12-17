@@ -19,7 +19,7 @@ Este archivo es el índice: solo lo que se necesita en casi cualquier tarea. El 
 | Alta autoservicio por pasos (solo menudeo B2C; 9 pasos, con plan, publicación, «Mi liga y QR» y bienvenida): verificación de correo, sin enumeración de cuentas y límites de intentos | Operativo | docs/cuentas-acceso.md |
 | Plataforma: plan, estado de cuenta y prueba gratis de cada negocio (solo se guardan, sin cobro ni pausa automáticos; el operador los gestiona por `/platform/*`) | Operativo (fase 1) | docs/plataforma-cuentas.md |
 | Monitoreo de errores (Sentry) de la API y la tienda, y revisión de cobros contra Stripe | Operativo | docs/monitoreo.md |
-| Gimnasio: etapa 1 (paquetes, disciplinas, clases y series, ajustes, usuarios y panel propio); sin socios, cobros ni reservaciones; alta solo por plataforma fuera de producción | En construcción | docs/gimnasio.md |
+| Gimnasio: etapas 1 y 2 (paquetes, disciplinas, clases y series, ajustes, usuarios, socios propios y compras en recepción con cola, Deshacer y Anular); sin reservaciones, tienda del socio ni cobro con tarjeta; alta solo por plataforma fuera de producción | En construcción | docs/gimnasio.md |
 | Aelika Scan Lite | Existe; producto sin definir | docs/architecture.md |
 | **No construido:** configurador de bot y OAuth de canales (Meta), resolución de tenant por canal (`CHANNEL_CONNECTION`), cobro de la suscripción a los negocios, impresión automática en red, Dashboard "mejorado" | — | docs/historial.md, docs/aelika-roadmap-maestro.md |
 | Festivos: lista por negocio. Mayoreo («Días sin entrega») bloquea fechas en portal y panel; menudeo («Días cerrados») cierra la tienda y el bot. Hotel no | Operativo | docs/diseno-operacion.md, docs/pedidos-b2c.md |

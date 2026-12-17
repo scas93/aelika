@@ -7,7 +7,7 @@ import DashboardNav from "./nav";
 import AlertaSinAviso from "./_components/AlertaSinAviso";
 import { PageHeader } from "./_components/PageHeader";
 import { SeccionNoHabilitada, TipoNoHabilitado } from "./_components/TipoNoHabilitado";
-import { PREFIJO_PANEL_GIMNASIO, RUTAS_PANEL_GIMNASIO, TIPO_GIMNASIO, esTipoConocido } from "@/lib/tipos-negocio";
+import { PREFIJO_PANEL_GIMNASIO, TIPO_GIMNASIO, esRutaDePanelGimnasio, esTipoConocido } from "@/lib/tipos-negocio";
 
 // Teléfono (< 768 px): la barra lateral se oculta y arriba queda una barra fija con ☰ y el nombre del negocio; ☰ abre el menú
 // completo encima del contenido.
@@ -36,7 +36,7 @@ function PanelDelNegocio({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // Gimnasio: fuera de sus rutas no se monta la página (así tampoco llama a la API), solo el aviso.
   const esGimnasio = user.tenant.tipoStorefront === TIPO_GIMNASIO;
-  const rutaCerrada = esGimnasio && !RUTAS_PANEL_GIMNASIO.includes(pathname ?? "");
+  const rutaCerrada = esGimnasio && !esRutaDePanelGimnasio(pathname ?? "");
 
   if (!esGimnasio && !esTipoConocido(user.tenant.tipoStorefront)) {
     return (
