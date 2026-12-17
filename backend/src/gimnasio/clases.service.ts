@@ -43,7 +43,12 @@ function estadoDe(c: ClaseConDatos, ahora: Date) {
 }
 
 /** Fecha y hora salen ya en hora de Ciudad de México: el navegador no las convierte. */
-export function aClase(c: ClaseConDatos, ahora = new Date()) {
+export function aClase(
+  c: ClaseConDatos,
+  ahora = new Date(),
+  /** Inicio de la última clase de su serie que no está cancelada (null = ninguna). */
+  ultimaDeSerie: Date | null = null,
+) {
   return {
     id: c.id,
     disciplinaId: c.disciplinaId,
@@ -61,7 +66,8 @@ export function aClase(c: ClaseConDatos, ahora = new Date()) {
     serie: c.serie
       ? {
           dias: c.serie.dias,
-          hasta: aFecha(c.serie.fechaFin),
+          // La última clase real de la serie, no el fin de la ventana: «esta y las siguientes» afecta hasta ahí.
+          hasta: ultimaDeSerie ? fechaEnMexico(ultimaDeSerie) : null,
         }
       : null,
   };
@@ -84,6 +90,17 @@ export class ClasesService {
       orderBy: [{ inicio: 'asc' }, { createdAt: 'asc' }],
     });
     const ahora = new Date();
+    const serieIds = [
+      ...new Set(filas.map((c) => c.serieId).filter((x): x is string => !!x)),
+    ];
+    const ultimas = serieIds.length
+      ? await this.tenantPrisma.client.clase.groupBy({
+          by: ['serieId'],
+          where: { serieId: { in: serieIds }, canceladaAt: null },
+          _max: { inicio: true },
+        })
+      : [];
+    const ultimaDe = new Map(ultimas.map((u) => [u.serieId, u._max.inicio]));
     // Hasta qué día hay clases cargadas: la última por venir que no esté cancelada.
     const ultima = await this.tenantPrisma.client.clase.findFirst({
       where: { canceladaAt: null, inicio: { gt: ahora } },
@@ -94,7 +111,9 @@ export class ClasesService {
       hoy: fechaEnMexico(ahora),
       desde,
       cargadasHasta: ultima ? fechaEnMexico(ultima.inicio) : null,
-      clases: filas.map((c) => aClase(c, ahora)),
+      clases: filas.map((c) =>
+        aClase(c, ahora, c.serieId ? (ultimaDe.get(c.serieId) ?? null) : null),
+      ),
     };
   }
 

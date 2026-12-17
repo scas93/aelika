@@ -452,6 +452,23 @@ describe('Gimnasio · catálogo', () => {
     expect(despues.filter((c) => c.instructor === 'Beto')).toHaveLength(5);
   });
 
+  it('el aviso de «esta y las siguientes» usa la última clase real de la serie, no el fin de la ventana', async () => {
+    const g = await gimnasio();
+    const d = await disciplina(g);
+    // Lunes a viernes, 1 semana: la ventana termina el domingo 11, pero la última clase es el viernes 9.
+    await g.api().post('/gimnasio/clases', clase(d, { ...semanal }));
+    const lunes = (await clases(g))[0];
+    const hastaDe = async () =>
+      (
+        await g.api().get('/gimnasio/clases?desde=2026-10-05')
+      ).body.clases.find((c: { id: string }) => c.id === lunes.id).serie.hasta;
+    expect(await hastaDe()).toBe('2026-10-09');
+    // Cancelar solo el viernes: la última clase afectada pasa a ser el jueves 8.
+    const viernes = (await clases(g))[4];
+    await g.api().post(`/gimnasio/clases/${viernes.id}/cancelar`, { alcance: 'SOLO' });
+    expect(await hastaDe()).toBe('2026-10-08');
+  });
+
   it('cancelar «esta y las siguientes» corta la serie y no toca las anteriores', async () => {
     const g = await gimnasio();
     const d = await disciplina(g);

@@ -3016,7 +3016,8 @@ export interface ClaseGimnasio {
   ocupados: number;
   estado: EstadoClase;
   /** `dias`: 1 = lunes … 7 = domingo. */
-  serie: { dias: number[]; hasta: string } | null;
+  /** `hasta`: fecha de la última clase de la serie que no está cancelada; null = no queda ninguna. */
+  serie: { dias: number[]; hasta: string | null } | null;
 }
 
 export interface SemanaClases {

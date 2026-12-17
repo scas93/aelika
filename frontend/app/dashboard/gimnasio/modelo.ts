@@ -39,8 +39,11 @@ export function listaDias(dias: number[]) {
   return nombres.length < 2 ? (nombres[0] ?? "") : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
 }
 
+/** Hasta la última clase real de la serie (no el fin de la ventana). Sin ninguna por venir, no inventa una fecha. */
 export const textoSerie = (serie: NonNullable<ClaseGimnasio["serie"]>) =>
-  `Se repite ${listaDias(serie.dias)} hasta el ${fechaLarga(serie.hasta).replace(/^\S+ /, "")}`;
+  serie.hasta
+    ? `Se repite ${listaDias(serie.dias)} hasta el ${fechaLarga(serie.hasta).replace(/^\S+ /, "")}`
+    : `Se repite ${listaDias(serie.dias)}. No quedan clases por venir en esta serie.`;
 
 /** «5 de enero». */
 export const diaYMes = (fecha: string) => formato({ day: "numeric", month: "long" }).format(fechaUTC(fecha));
