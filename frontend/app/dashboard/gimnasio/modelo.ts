@@ -115,3 +115,23 @@ export function telefonoGimnasio(entrada: string): string | null {
   if (digitos.length === 10) return digitos;
   return digitos.length === 12 && digitos.startsWith("52") ? digitos.slice(2) : null;
 }
+
+/**
+ * Cuánto falta para `inicio`, en palabras: «7 días», «1 día 4 h», «5 h 20 min», «40 min». Con menos de un minuto, «menos de 1 min».
+ * Es el tiempo real que falta, no el límite del gimnasio.
+ */
+export function tiempoRestante(inicio: string, ahora: Date = new Date()) {
+  const min = Math.max(0, Math.floor((new Date(inicio).getTime() - ahora.getTime()) / 60_000));
+  if (min < 1) return "menos de 1 min";
+  const dias = Math.floor(min / 1440);
+  const horas = Math.floor((min % 1440) / 60);
+  const resto = min % 60;
+  if (dias > 0) return `${dias} ${dias === 1 ? "día" : "días"}${horas > 0 ? ` ${horas} h` : ""}`;
+  if (horas > 0) return `${horas} h${resto > 0 ? ` ${resto} min` : ""}`;
+  return `${resto} min`;
+}
+
+export const ESTADO_LISTA: Record<"ABIERTA" | "CERRADA", { texto: string; variante: BadgeVariant }> = {
+  ABIERTA: { texto: "Lista abierta", variante: "info" },
+  CERRADA: { texto: "Lista cerrada", variante: "exito" },
+};

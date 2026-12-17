@@ -4,7 +4,8 @@ import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchGimnasioHoy, type ClaseGimnasio } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { ESTADO_CLASE, fechaLarga } from "./gimnasio/modelo";
+import { ESTADO_CLASE, fechaLarga, sumarDias } from "./gimnasio/modelo";
+import BotonLista from "./gimnasio/boton-lista";
 import { ErrorBanner, TEXTO_SUAVE, useCarga } from "./gimnasio/ui";
 import Badge from "./_components/Badge";
 import Button from "./_components/Button";
@@ -16,7 +17,9 @@ import ReservarClase from "./gimnasio/socios/reservar-clase";
 export default function InicioGimnasio() {
   const { token, user } = useSession();
   const router = useRouter();
-  const { datos, error, cargar } = useCarga(useCallback(() => fetchGimnasioHoy(token), [token]));
+  // undefined = hoy. «Ayer» existe para tomar la lista de las clases de la noche (la lista cierra a las 3 am).
+  const [dia, setDia] = useState<string | undefined>(undefined);
+  const { datos, error, cargar } = useCarga(useCallback(() => fetchGimnasioHoy(token, dia), [token, dia]));
   const [registrando, setRegistrando] = useState(false);
   const [reservando, setReservando] = useState<ClaseGimnasio | "nueva" | null>(null);
 
@@ -29,7 +32,17 @@ export default function InicioGimnasio() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className={TEXTO_SUAVE}>{fechaLarga(datos.hoy)}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="Día" className="flex gap-1">
+            <Button type="button" size="barra" variant={dia === undefined ? "primary" : "secondary"} aria-pressed={dia === undefined} onClick={() => setDia(undefined)}>
+              Hoy
+            </Button>
+            <Button type="button" size="barra" variant={dia !== undefined ? "primary" : "secondary"} aria-pressed={dia !== undefined} onClick={() => setDia(sumarDias(datos.hoy, -1))}>
+              Ayer
+            </Button>
+          </div>
+          <p className={TEXTO_SUAVE}>{fechaLarga(datos.desde)}</p>
+        </div>
         <div className="flex shrink-0 gap-2">
           <Button variant="secondary" size="barra" onClick={() => setReservando("nueva")}>
             Reservar clase
@@ -41,7 +54,7 @@ export default function InicioGimnasio() {
       </div>
       {datos.clases.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 text-center">
-          <h2 className="text-base font-bold text-admin-ink">Hoy no hay clases</h2>
+          <h2 className="text-base font-bold text-admin-ink">{dia === undefined ? "Hoy no hay clases" : "Ayer no hubo clases"}</h2>
           <p className={TEXTO_SUAVE}>Aquí vas a ver las clases del día, con su instructor y sus lugares.</p>
           {user.rol !== "OPERADOR" && (
             <Button size="barra" onClick={() => router.push("/dashboard/gimnasio/clases")}>
@@ -52,17 +65,17 @@ export default function InicioGimnasio() {
       ) : (
         <>
           <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
-            <Resumen titulo="Clases de hoy" valor={String(vigentes.length)} />
+            <Resumen titulo={dia === undefined ? "Clases de hoy" : "Clases de ayer"} valor={String(vigentes.length)} />
             <Resumen titulo="Reservaciones" valor={String(reservaciones)} />
             <Resumen titulo="Ocupación" valor={cupo > 0 ? `${Math.round((ocupados / cupo) * 100)} %` : "—"} ayuda={`${ocupados} de ${cupo} lugares`} />
           </div>
           <h2 className="flex items-center gap-2 text-base font-bold text-admin-ink">
-            Clases de hoy <Badge>{datos.clases.length}</Badge>
+            {dia === undefined ? "Clases de hoy" : "Clases de ayer"} <Badge>{datos.clases.length}</Badge>
           </h2>
           <Card padding={0} className="overflow-hidden">
             <ul className="divide-y divide-admin-border">
               {datos.clases.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <li key={c.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                   <span className="min-w-0">
                     <span className="block text-[15px] font-semibold text-admin-ink">
                       {c.hora} · {c.disciplina}
@@ -74,8 +87,9 @@ export default function InicioGimnasio() {
                       <span className={`block ${TEXTO_SUAVE}`}>Reservaron: {c.reservaciones.map((r) => r.socio).join(", ")}</span>
                     )}
                   </span>
-                  <span className="flex shrink-0 items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
                     <Badge variant={ESTADO_CLASE[c.estado].variante}>{ESTADO_CLASE[c.estado].texto}</Badge>
+                    <BotonLista clase={c} />
                     {c.estado === "PROXIMA" && (
                       <Button variant="secondary" size="tabla" aria-label={`Reservar ${c.disciplina} de las ${c.hora}`} onClick={() => setReservando(c)}>
                         Reservar

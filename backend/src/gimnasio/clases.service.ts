@@ -27,6 +27,8 @@ import {
   sociosPendientes,
 } from './liquidacion';
 
+import { estadoDeLista } from './lista';
+
 export const MSG_YA_PASO =
   'Esta clase ya empezó o ya pasó: no se puede cambiar.';
 export const MSG_CANCELADA = 'Esta clase está cancelada.';
@@ -73,6 +75,7 @@ export function aClase(
     cupo: c.cupo,
     ocupados: c.ocupados,
     estado: estadoDe(c, ahora),
+    lista: estadoDeLista(c, ahora),
     serie: c.serie
       ? {
           dias: c.serie.dias,
@@ -102,7 +105,7 @@ export class ClasesService {
     const ahora = new Date();
     const reservadas = conReservaciones
       ? await this.reservadasPor(filas.map((c) => c.id))
-      : new Map<string, { id: string; socioId: string; socio: string }[]>();
+      : new Map<string, { id: string; socioId: string; socio: string; asistencia: string | null }[]>();
     const serieIds = [
       ...new Set(filas.map((c) => c.serieId).filter((x): x is string => !!x)),
     ];
@@ -133,7 +136,7 @@ export class ClasesService {
 
   /** Quién tiene lugar en cada clase (solo las reservaciones activas), para «Hoy». */
   private async reservadasPor(claseIds: string[]) {
-    const mapa = new Map<string, { id: string; socioId: string; socio: string }[]>();
+    const mapa = new Map<string, { id: string; socioId: string; socio: string; asistencia: string | null }[]>();
     if (claseIds.length === 0) return mapa;
     const filas = await this.tenantPrisma.client.reservacion.findMany({
       where: { claseId: { in: claseIds }, estado: 'ACTIVA' },
@@ -142,7 +145,12 @@ export class ClasesService {
     });
     for (const r of filas) {
       const lista = mapa.get(r.claseId) ?? [];
-      lista.push({ id: r.id, socioId: r.socioId, socio: r.socio.nombre });
+      lista.push({
+        id: r.id,
+        socioId: r.socioId,
+        socio: r.socio.nombre,
+        asistencia: r.asistencia,
+      });
       mapa.set(r.claseId, lista);
     }
     return mapa;

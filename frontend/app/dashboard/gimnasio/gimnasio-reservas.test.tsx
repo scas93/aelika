@@ -35,14 +35,14 @@ const compra = (): CompraPaqueteVista => ({
 });
 const reservacion = (extra: Partial<ReservacionDeSocio> = {}): ReservacionDeSocio => ({
   id: "r1", claseId: "k1", disciplina: "TRX", instructor: "Diego", fecha: "2026-12-18", hora: "18:00", paquete: "Paquete 8 clases", estado: "ACTIVA",
-  cancelacionLibre: false, puedeCancelar: true, devolveria: true, horasCancelacion: 12, motivo: null, ...extra,
+  cancelacionLibre: false, puedeCancelar: true, marcada: false, inicio: "2026-12-18T00:00:00.000Z", devolveria: true, horasCancelacion: 12, motivo: null, ...extra,
 });
 const detalle = (reservaciones: ReservacionDeSocio[]): DetalleSocio => ({
   id: "s1", nombre: "Ana Pérez", telefono: "5512345678", creadoEl: "2026-12-01", estado: "ACTIVO", activa: compra(), enCola: null, compras: [compra()], reservaciones,
 });
 const clase = (extra: Partial<ClaseGimnasio> = {}): ClaseGimnasio => ({
   id: "k1", disciplinaId: "d", disciplina: "TRX", instructor: "Diego", fecha: "2026-12-17", hora: "18:00", horaFin: "18:50", duracionMinutos: 50,
-  cupo: 10, ocupados: 3, estado: "PROXIMA", serie: null, ...extra,
+  cupo: 10, ocupados: 3, estado: "PROXIMA", lista: "NO_ABIERTA", serie: null, ...extra,
 });
 const agenda = (clases: (ClaseGimnasio & { reservadaPorSocio?: boolean })[]): AgendaGimnasio => ({
   hoy: "2026-12-17", hasta: "2026-12-24", clases: clases.map((c) => ({ reservadaPorSocio: false, ...c })),
@@ -275,7 +275,7 @@ describe("Hoy", () => {
     vi.mocked(api.fetchGimnasioHoy).mockResolvedValue({
       hoy: "2026-12-17", desde: "2026-12-17", cargadasHasta: "2026-12-24",
       clases: [
-        clase({ ocupados: 2, cupo: 4, reservaciones: [{ id: "r1", socioId: "s1", socio: "Ana Pérez" }, { id: "r2", socioId: "s2", socio: "Beto Ruiz" }] }),
+        clase({ ocupados: 2, cupo: 4, reservaciones: [{ id: "r1", socioId: "s1", socio: "Ana Pérez", asistencia: null }, { id: "r2", socioId: "s2", socio: "Beto Ruiz", asistencia: null }] }),
         clase({ id: "k3", hora: "19:00", ocupados: 0, cupo: 4, reservaciones: [] }),
       ],
     });

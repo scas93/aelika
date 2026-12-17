@@ -15,7 +15,13 @@ import { RutaDeGimnasio } from './solo-gimnasio.guard';
 import { SociosService } from './socios.service';
 import { ComprasService } from './compras.service';
 import { ReservacionesService } from './reservaciones.service';
-import { CancelarReservacionDto, ReservarDto } from './dto/reservacion.dto';
+import { ListaService } from './lista.service';
+import {
+  AgregarALista,
+  CancelarReservacionDto,
+  MarcarAsistenciaDto,
+  ReservarDto,
+} from './dto/reservacion.dto';
 import { fechaEnMexico } from '../common/horario';
 import {
   DatosSocioDto,
@@ -142,5 +148,51 @@ export class ReservacionesController {
     @Body() dto: CancelarReservacionDto,
   ) {
     return this.reservaciones.cancelar(user, id, dto);
+  }
+}
+
+/** Pase de lista (los 3 roles; el Operador solo de hoy y de ayer, lo valida el servicio). */
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE, Role.OPERADOR)
+@Controller('gimnasio')
+export class ListaController {
+  constructor(private readonly lista: ListaService) {}
+
+  @Get('clases/:id/lista')
+  ver(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.lista.ver(user, id);
+  }
+
+  @Post('clases/:id/lista/cerrar')
+  cerrar(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.lista.cerrar(user, id);
+  }
+
+  @Post('clases/:id/lista/reabrir')
+  reabrir(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.lista.reabrir(user, id);
+  }
+
+  @Post('clases/:id/lista/agregar')
+  agregar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: AgregarALista,
+  ) {
+    return this.lista.agregar(user, id, dto.socioId);
+  }
+
+  @Patch('reservaciones/:id/asistencia')
+  marcar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: MarcarAsistenciaDto,
+  ) {
+    return this.lista.marcar(user, id, dto.asistencia ?? null);
+  }
+
+  @Post('reservaciones/:id/quitar')
+  quitar(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.lista.quitar(user, id);
   }
 }

@@ -38,9 +38,9 @@ export const RUTAS_PANEL_GIMNASIO: readonly string[] = [
   "/dashboard/gimnasio/usuarios",
 ];
 
-/** ¿Existe esta ruta en el panel de un gimnasio? Las de la lista y el detalle de un socio (`/socios/<id>`, un solo nivel). */
+/** ¿Existe esta ruta en el panel de un gimnasio? Las de la lista y el detalle de un socio (`/socios/<id>`) y la lista de asistencia de una clase (`/lista/<id>`), de un solo nivel. */
 export function esRutaDePanelGimnasio(pathname: string) {
-  return RUTAS_PANEL_GIMNASIO.includes(pathname) || /^\/dashboard\/gimnasio\/socios\/[^/]+$/.test(pathname);
+  return RUTAS_PANEL_GIMNASIO.includes(pathname) || /^\/dashboard\/gimnasio\/(socios|lista)\/[^/]+$/.test(pathname);
 }
 
 /** `code` con el que la API rechaza (403) a un negocio de tipo no soportado. Solo este código marca el tipo de la sesión como desconocido. */

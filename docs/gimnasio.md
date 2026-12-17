@@ -1,6 +1,6 @@
 # Gimnasio (tipo `GIMNASIO`)
 
-Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 0 (Cimientos), la etapa 1 (Catálogo), la etapa 2 (Recepción) y la etapa 3a (Reservas: reservar, cancelar, devolver y extender vigencia).** El pase de lista y el cierre de lista (3b) y lo marcado como etapa 4 en adelante **todavía no existe** en el código.
+Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 0 (Cimientos), la etapa 1 (Catálogo), la etapa 2 (Recepción), la etapa 3a (Reservas) y la etapa 3b (Pase de lista y cierre automático).** Lo marcado como etapa 4 en adelante **todavía no existe** en el código.
 
 ## Estado: etapas 0 y 1
 
@@ -74,8 +74,22 @@ Código en `backend/src/gimnasio/` (`reservaciones.service.ts`, `reservas.ts` re
 - **Cambiar día u hora con reservaciones:** 409 `CAMBIO_CON_RESERVACIONES` con el número; la pantalla pide confirmar y las reservaciones quedan como «cancelación libre». Cambiar instructor o disciplina no lo pide. Crear una clase o serie con la misma disciplina y hora que otra avisa (409 `CLASE_MISMA_HORA`) y se puede confirmar. Editar, cancelar y reservar no se bloquean entre sí (la edición toma los mismos candados de clase y relee el cupo; el cupo no baja de lo reservado, ni en concurrencia).
 - **Extensión de vigencia:** si el paquete vence antes de 7 días después de la clase cancelada, se extiende al final del 7.º día posterior (la fecha mayor manda). Se guarda en `extendidaHasta`, sin alterar los 30 días; «Por vencer», «Vence» y «empieza como máximo el…» de la cola usan la vigencia con extensión.
 - **Estado del socio:** «Sin clases» solo con saldo 0 y sin reservaciones por venir.
-- **Pantallas:** «Reservar clase» (ficha, Hoy y Clases), tabla «Reservaciones» con «Cancelar», Hoy con reservaciones y ocupación, ocupación en Clases. Sin «Tomar lista» ni «Cerrar lista» (3b). No hay avisos por WhatsApp (etapa 6): las pantallas lo dicen.
+- **Pantallas:** «Reservar clase» (ficha, Hoy y Clases), tabla «Reservaciones» con «Cancelar», Hoy con reservaciones y ocupación, ocupación en Clases. El pase de lista es la etapa 3b (sección siguiente). No hay avisos por WhatsApp (etapa 6): las pantallas lo dicen.
 - **Decisiones y desviaciones:** el `CHECK` de cupo en la base es una defensa extra; leer la ficha de un socio puede completar una liquidación pendiente (escribe en un GET); con Ilimitado no se incrementa `clasesUsadas`.
+
+## Lista de asistencia (etapa 3b)
+
+Código: `backend/src/gimnasio/lista.ts` (reglas puras), `lista.service.ts` (marcar, cerrar, reabrir, agregar, quitar), `cierre-listas.service.ts` (cierre automático); frontend `app/dashboard/gimnasio/lista/[id]/`. Migraciones `20261219120000_gimnasio_lista_enum` (valor `QUITADA_EN_LISTA` de `ResultadoReservacion`) y `20261219130000_gimnasio_lista` (enums `AsistenciaReservacion`, `OrigenMarca`; columnas opcionales en `reservaciones` y `clases`; sin restricciones nuevas).
+
+- **Marcar:** «Asistió», «No asistió» o sin marcar, desde 1 hora antes de que empiece la clase (el límite exacto cuenta) y mientras la lista esté abierta. No mueve el saldo. Se guarda quién marcó y si fue una persona o el sistema (`marcadaPor`). Tocar la marca activa la quita.
+- **Cerrar lista (a mano):** solo desde que la clase empieza. Quien no se marcó queda «No asistió» puesto por el sistema; el diálogo dice cuántas personas son.
+- **Reabrir:** Operador, solo clases de hoy y de ayer; Gerente y Dueño, cualquier día. Las marcas del sistema vuelven a «sin marcar»; las de una persona se conservan. Se vuelve a cerrar sola en el siguiente corte.
+- **Corte:** una lista se cierra a las 3 am (CDMX, con `Intl`) del día siguiente a la clase (una clase de la 01:00 cierra a las 03:00 del día siguiente); reabierta, cierra en el mayor entre ese corte y la primera 3 am después de reabrir. `listaCerrada(clase, ahora)` es la única función que decide si está cerrada (cierra si hay `listaCerradaAt` o ya pasó el corte); la API, las pantallas y las reglas la usan, de modo que lo que se ve no depende de que el servicio haya corrido.
+- **Cierre automático:** `CierreListasService` cierra toda lista abierta cuyo corte ya pasó (no «a las 3:00»), cada hora y al arrancar; solo negocios de gimnasio, una transacción por clase con candado de su fila, idempotente y sin duplicar con dos instancias; una clase que falla no frena a las demás y se reporta a Sentry (`reportar`). No está en el barrido de reglas de notificación. Las clases canceladas no tienen lista.
+- **Agregar persona (recepción):** solo con la lista abierta; descuenta una clase del paquete vigente el día de la clase (misma regla de elección que reservar) y valida vigencia, saldo, cupo y dos clases a la misma hora; no aplica la ventana de 7 días ni «la clase ya empezó». Se guarda como reservación normal con `agregadaEnRecepcion`. Sin saldo o clase llena: 409 con el motivo. Quitar: solo a quien se agregó así y con la lista abierta; devuelve la clase (`QUITADA_EN_LISTA`). A quien reservó se le cancela con la regla de siempre.
+- **Cancelar una reservación marcada:** no se puede (409 `YA_MARCADA`, con el motivo); con la lista abierta se puede quitar la marca y luego cancelar con la regla de horas. El diálogo de cancelar muestra el tiempo real que falta.
+- **Permisos y días:** Operador, Gerente y Dueño toman lista. El Operador pide solo hoy o ayer (`GET /gimnasio/hoy?dia=`, `/clases/:id/lista`; 403 antes de ayer) y entra por «Hoy» con el selector «Hoy / Ayer»; Gerente y Dueño, desde Clases y por cualquier día.
+- **Endpoints:** `GET /gimnasio/clases/:id/lista`, `POST …/lista/cerrar|reabrir|agregar`, `PATCH /gimnasio/reservaciones/:id/asistencia`, `POST /gimnasio/reservaciones/:id/quitar`.
 
 ## Reglas del producto
 
@@ -107,7 +121,7 @@ Código en `backend/src/gimnasio/` (`reservaciones.service.ts`, `reservas.ts` re
 - Cancelar con la anticipación mínima (12 h por defecto; opciones 1, 2, 4, 6, 12, 24 o 48) devuelve la clase. Cancelar tarde o «No asistió» la pierde. Sin lista de espera ni «Cambiar horario».
 - Tomar un lugar es atómico. Si la clase se llenó: «Esta clase se acaba de llenar», sin descontar.
 - Si el gimnasio cancela una clase, devuelve la clase y avisa. Si el paquete vence antes de 7 días después de esa clase, se extiende hasta ese séptimo día (solo ese paquete).
-- Pase de lista: Asistió / No asistió. La lista se cierra sola a las 3 am del día siguiente y los no marcados quedan «No asistió». Se puede reabrir; si no se vuelve a cerrar, la cierra el siguiente barrido de las 3 am.
+- Pase de lista: Asistió / No asistió. La lista se cierra sola a las 3 am del día siguiente y los no marcados quedan «No asistió». Se puede reabrir; si no se vuelve a cerrar, la cierra el siguiente corte de las 3 am (detalle en «Lista de asistencia (etapa 3b)»).
 
 ### Correcciones y reembolsos (solo Gerente y Dueño, siempre con motivo)
 
@@ -184,7 +198,7 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 | 1. Catálogo | Paquetes, disciplinas, clases y series | Código construido; despliegue por confirmar |
 | 2. Recepción | Socios, compras en recepción, cola, Deshacer y Anular (la caducidad del pago pendiente pasa a la etapa 4) | Código construido y en `staging` |
 | 3a. Reservas | Reservar, cancelar (con devolución o pérdida), cancelación de clase por el gimnasio, extensión de vigencia, agenda, Hoy y ocupación; migración `20261218120000_gimnasio_reservas` | Código construido en local; migración por aplicar |
-| 3b. Lista | Pase de lista, cerrar lista y cierre automático a las 3 am | Por construir |
+| 3b. Lista | Pase de lista, cerrar y reabrir, agregar/quitar en lista y cierre automático a las 3 am; migraciones `20261219120000_gimnasio_lista_enum` y `20261219130000_gimnasio_lista` | Código construido en local; migraciones por aplicar |
 | 4. Acceso del socio | Código, tienda, reservar y cancelar | Por construir |
 | 5. Tarjeta | Compra, reembolsos, revisión de cobros, Pagos y reportes | Por construir |
 | 6. Avisos | Las 8 plantillas y recordatorios | Por construir |

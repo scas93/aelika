@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { anularCompra, cancelarReservacion, deshacerCompra, fetchSocio, type CompraPaqueteVista, type DetalleSocio, type ReservacionDeSocio } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
-import { ESTADO_COMPRA, ESTADO_RESERVACION, ESTADO_SOCIO, dinero, diaCorto, diaYMes, fechaConAnio, fechaLarga, restantesTexto, telefonoBonito } from "../../modelo";
+import { ESTADO_COMPRA, ESTADO_RESERVACION, ESTADO_SOCIO, dinero, diaCorto, diaYMes, fechaConAnio, fechaLarga, restantesTexto, telefonoBonito, tiempoRestante } from "../../modelo";
 import { Campo, ENLACE, ErrorBanner, Opcion, TEXTO_SUAVE, mensajeDe, useCarga } from "../../ui";
 import Badge from "../../../_components/Badge";
 import Button from "../../../_components/Button";
@@ -103,6 +103,7 @@ export default function SocioPage() {
                   <>
                     <Badge variant={ESTADO_RESERVACION[r.estado].variante}>{ESTADO_RESERVACION[r.estado].texto}</Badge>
                     {r.estado === "ACTIVA" && r.cancelacionLibre && <span className={`block ${TEXTO_SUAVE}`}>Cancelación libre: cambió el horario</span>}
+                    {r.marcada && <span className={`block ${TEXTO_SUAVE}`}>Ya tiene asistencia marcada: no se puede cancelar. Quita la marca en la lista de la clase.</span>}
                   </>
                 ),
               },
@@ -363,8 +364,8 @@ function CancelarReservacion({
           {r.cancelacionLibre
             ? "Esta reservación es de cancelación libre porque cambió el horario de la clase: la clase se devuelve al paquete."
             : tarde
-              ? `Faltan menos de ${r.horasCancelacion} horas para la clase: si se cancela, la clase se pierde (no vuelve al paquete).`
-              : `Faltan ${r.horasCancelacion} horas o más para la clase: la clase se devuelve al paquete.`}
+              ? `Faltan ${tiempoRestante(r.inicio)} para la clase (menos de ${r.horasCancelacion} horas): si se cancela, la clase se pierde (no vuelve al paquete).`
+              : `Faltan ${tiempoRestante(r.inicio)} para la clase (${r.horasCancelacion} horas o más): la clase se devuelve al paquete.`}
         </p>
         {tarde && !r.cancelacionLibre && puedeDevolver && (
           <>

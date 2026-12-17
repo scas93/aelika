@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -36,4 +37,17 @@ export class CancelarReservacionDto {
   @IsString()
   @MaxLength(500, { message: 'El motivo no puede pasar de 500 caracteres.' })
   motivo?: string;
+}
+
+export class MarcarAsistenciaDto {
+  /** `null` = dejar sin marcar. */
+  @IsOptional()
+  @IsIn(['ASISTIO', 'NO_ASISTIO'], { message: 'La asistencia debe ser Asistió o No asistió.' })
+  asistencia?: 'ASISTIO' | 'NO_ASISTIO' | null;
+}
+
+export class AgregarALista {
+  @IsString({ message: 'Elige al socio.' })
+  @IsNotEmpty({ message: 'Elige al socio.' })
+  socioId: string;
 }

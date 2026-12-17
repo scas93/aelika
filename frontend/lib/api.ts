@@ -3001,6 +3001,9 @@ export interface Disciplina {
   clases: number;
 }
 
+/** Estado de la lista de asistencia (etapa 3b). */
+export type EstadoLista = "SIN_LISTA" | "NO_ABIERTA" | "ABIERTA" | "CERRADA";
+
 export type EstadoClase = "PROXIMA" | "LLENA" | "EN_CURSO" | "TERMINADA" | "CANCELADA";
 
 export interface ClaseGimnasio {
@@ -3015,11 +3018,12 @@ export interface ClaseGimnasio {
   cupo: number;
   ocupados: number;
   estado: EstadoClase;
+  lista: EstadoLista;
   /** `dias`: 1 = lunes … 7 = domingo. */
   /** `hasta`: fecha de la última clase de la serie que no está cancelada; null = no queda ninguna. */
   serie: { dias: number[]; hasta: string | null } | null;
   /** Solo en «Hoy»: quién tiene lugar. */
-  reservaciones?: { id: string; socioId: string; socio: string }[];
+  reservaciones?: { id: string; socioId: string; socio: string; asistencia: Asistencia | null }[];
 }
 
 export interface SemanaClases {
@@ -3114,6 +3118,10 @@ export interface ReservacionDeSocio {
   estado: EstadoReservacion;
   cancelacionLibre: boolean;
   puedeCancelar: boolean;
+  /** Ya tiene asistencia marcada en la lista: no se cancela mientras tenga marca. */
+  marcada: boolean;
+  /** Inicio de la clase (instante ISO). */
+  inicio: string;
   /** Si se cancelara ahora, ¿la clase vuelve al paquete? */
   devolveria: boolean;
   horasCancelacion: number;
@@ -3179,7 +3187,40 @@ export const deshacerCompra = (token: string, id: string, motivo: string) =>
 export const anularCompra = (token: string, id: string, motivo: string) =>
   request<{ ok: true }>(`/gimnasio/compras/${id}/anular`, conCuerpo(token, "POST", { motivo }));
 
-export const fetchGimnasioHoy = (token: string) => request<SemanaClases>("/gimnasio/hoy", { headers: authHeaders(token) });
+export const fetchGimnasioHoy = (token: string, dia?: string) =>
+  request<SemanaClases>(`/gimnasio/hoy${dia ? `?dia=${dia}` : ""}`, { headers: authHeaders(token) });
+
+// ── Gimnasio, etapa 3b: pase de lista. ──
+export type Asistencia = "ASISTIO" | "NO_ASISTIO";
+export interface PersonaDeLista {
+  id: string;
+  socioId: string;
+  nombre: string;
+  telefono: string;
+  paquete: string;
+  asistencia: Asistencia | null;
+  marcadaPor: "PERSONA" | "SISTEMA" | null;
+  agregadaEnRecepcion: boolean;
+}
+export interface ListaDeClase {
+  clase: { id: string; disciplina: string; instructor: string; fecha: string; hora: string; horaFin: string; cupo: number; ocupados: number; cancelada: boolean };
+  estado: EstadoLista;
+  cerradaA: string | null;
+  conteo: { total: number; asistieron: number; noAsistieron: number; sinMarcar: number };
+  personas: PersonaDeLista[];
+}
+export const fetchListaDeClase = (token: string, claseId: string) =>
+  request<ListaDeClase>(`/gimnasio/clases/${claseId}/lista`, { headers: authHeaders(token) });
+export const marcarAsistencia = (token: string, reservacionId: string, asistencia: Asistencia | null) =>
+  request<{ id: string; asistencia: Asistencia | null }>(`/gimnasio/reservaciones/${reservacionId}/asistencia`, conCuerpo(token, "PATCH", { asistencia }));
+export const cerrarListaDeClase = (token: string, claseId: string) =>
+  request<{ cerrada: true; sinMarcar: number }>(`/gimnasio/clases/${claseId}/lista/cerrar`, conCuerpo(token, "POST", {}));
+export const reabrirListaDeClase = (token: string, claseId: string) =>
+  request<{ reabierta: true }>(`/gimnasio/clases/${claseId}/lista/reabrir`, conCuerpo(token, "POST", {}));
+export const agregarALista = (token: string, claseId: string, socioId: string) =>
+  request<{ id: string }>(`/gimnasio/clases/${claseId}/lista/agregar`, conCuerpo(token, "POST", { socioId }));
+export const quitarDeLista = (token: string, reservacionId: string) =>
+  request<{ quitada: true }>(`/gimnasio/reservaciones/${reservacionId}/quitar`, conCuerpo(token, "POST", {}));
 export const fetchClasesGimnasio = (token: string, desde?: string) =>
   request<SemanaClases>(`/gimnasio/clases${desde ? `?desde=${desde}` : ""}`, { headers: authHeaders(token) });
 export const fetchAgendaGimnasio = (token: string, socioId?: string) =>

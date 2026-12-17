@@ -14,11 +14,14 @@ import {
   ComprasController,
   PaquetesVendiblesController,
   ReservacionesController,
+  ListaController,
   SociosController,
 } from './recepcion.controller';
 import { SociosService } from './socios.service';
 import { ComprasService } from './compras.service';
 import { ReservacionesService } from './reservaciones.service';
+import { ListaService } from './lista.service';
+import { CierreListasService } from './cierre-listas.service';
 
 @Module({
   controllers: [
@@ -31,6 +34,7 @@ import { ReservacionesService } from './reservaciones.service';
     ComprasController,
     PaquetesVendiblesController,
     ReservacionesController,
+    ListaController,
   ],
   providers: [
     PaquetesService,
@@ -39,6 +43,8 @@ import { ReservacionesService } from './reservaciones.service';
     SociosService,
     ComprasService,
     ReservacionesService,
+    ListaService,
+    CierreListasService,
     SoloGimnasioGuard,
   ],
 })

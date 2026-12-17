@@ -40,6 +40,8 @@ export const MSG_LLAVE_OTRA_RESERVA =
   'Este intento ya se usó para otra reservación. Recarga la página e intenta de nuevo.';
 export const MSG_SOLO_GERENTE =
   'Solo un Gerente o el Dueño puede devolver una clase cancelada tarde.';
+export const MSG_YA_MARCADA =
+  'Esta persona ya tiene su asistencia marcada en la lista, por eso no se puede cancelar. Si fue un error, quita la marca en la lista de la clase y luego cancela.';
 export const MSG_MOTIVO = 'Escribe el motivo para devolver la clase.';
 
 const fechaTexto = (fecha: string) =>
@@ -184,6 +186,11 @@ export class ReservacionesService {
         canceladaPorId: null,
         resultado: null,
         motivo: null,
+        asistencia: null,
+        marcadaPor: null,
+        marcadaPorId: null,
+        marcadaAt: null,
+        agregadaEnRecepcion: false,
       };
       // Volver a reservar una clase que se canceló reutiliza su fila: la historia queda en los movimientos.
       const reservacion = previa
@@ -237,6 +244,8 @@ export class ReservacionesService {
       });
       if (!r) throw new NotFoundException('Reservación no encontrada');
       if (r.estado !== 'ACTIVA') throw rechazo('YA_CANCELADA', MSG_YA_CANCELADA);
+      if (r.asistencia)
+        throw rechazo('YA_MARCADA', MSG_YA_MARCADA);
 
       const tenant = await tx.tenant.findUniqueOrThrow({
         where: { id: user.tenantId },
@@ -325,7 +334,10 @@ export class ReservacionesService {
         estado: estadoVista(r),
         cancelacionLibre: r.cancelacionLibre,
         /** Solo las activas de clases que aún no empiezan se pueden cancelar. */
-        puedeCancelar: r.estado === 'ACTIVA' && !('error' in decision),
+        puedeCancelar:
+          r.estado === 'ACTIVA' && !r.asistencia && !('error' in decision),
+        /** Ya tiene asistencia marcada: no se cancela mientras tenga marca. */
+        marcada: r.estado === 'ACTIVA' && !!r.asistencia,
         /** Si se cancelara ahora, ¿la clase vuelve al paquete? */
         devolveria: !('error' in decision) && decision.resultado === 'DEVUELTA',
         horasCancelacion: horas,
@@ -338,7 +350,7 @@ export class ReservacionesService {
     const resto = vistas
       .filter((v) => v.estado !== 'ACTIVA')
       .sort((a, b) => b.inicio.getTime() - a.inicio.getTime());
-    return [...activas, ...resto].map(({ inicio: _inicio, ...v }) => v);
+    return [...activas, ...resto].map((v) => ({ ...v, inicio: v.inicio.toISOString() }));
   }
 
   /** ¿Le quedan reservaciones por venir? (Sin clases solo si el saldo es 0 y no tiene ninguna.) */
@@ -387,10 +399,17 @@ export class ReservacionesService {
 
 function estadoVista(r: {
   estado: 'ACTIVA' | 'CANCELADA';
-  resultado: 'DEVUELTA' | 'PERDIDA' | 'CLASE_CANCELADA' | 'COMPRA_ANULADA' | null;
+  resultado:
+    | 'DEVUELTA'
+    | 'PERDIDA'
+    | 'CLASE_CANCELADA'
+    | 'COMPRA_ANULADA'
+    | 'QUITADA_EN_LISTA'
+    | null;
 }): EstadoReservacionVista {
   if (r.estado === 'ACTIVA') return 'ACTIVA';
-  if (r.resultado === 'DEVUELTA') return 'CANCELADA_DEVUELTA';
+  if (r.resultado === 'DEVUELTA' || r.resultado === 'QUITADA_EN_LISTA')
+    return 'CANCELADA_DEVUELTA';
   if (r.resultado === 'CLASE_CANCELADA') return 'CLASE_CANCELADA';
   if (r.resultado === 'COMPRA_ANULADA') return 'COMPRA_ANULADA';
   return 'CANCELADA_PERDIDA';

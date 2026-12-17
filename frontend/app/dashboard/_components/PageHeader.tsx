@@ -14,7 +14,8 @@ export function PageHeader() {
   const current = buscarPorHref(items, pathname ?? "");
   // El detalle de un socio (/socios/<id>) no está en el menú: su título es fijo.
   const detalleDeSocio = user.tenant.tipoStorefront === TIPO_GIMNASIO && /^\/dashboard\/gimnasio\/socios\/[^/]+$/.test(pathname ?? "");
-  const title = detalleDeSocio ? "Socio" : current ? etiquetaNav(current, user.tenant.tipoStorefront) : "Aelika";
+  const listaDeClase = user.tenant.tipoStorefront === TIPO_GIMNASIO && /^\/dashboard\/gimnasio\/lista\/[^/]+$/.test(pathname ?? "");
+  const title = detalleDeSocio ? "Socio" : listaDeClase ? "Pase de lista" : current ? etiquetaNav(current, user.tenant.tipoStorefront) : "Aelika";
 
   return (
     <div className="mb-3 flex items-center">

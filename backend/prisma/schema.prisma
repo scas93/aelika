@@ -2056,25 +2056,32 @@ model SerieClase {
 /// `fechaSerie` es la fecha que le tocaba en su serie y no cambia aunque la clase se mueva: con la llave única
 /// (serieId, fechaSerie) una serie nunca tiene dos clases el mismo día. `excepcion`: editada «solo esta»; conserva sus datos.
 model Clase {
-  id              String             @id @default(uuid())
-  tenantId        String
-  disciplinaId    String
-  serieId         String?
-  fechaSerie      DateTime?          @db.Date
-  inicio          DateTime
-  duracionMinutos Int
-  cupo            Int
-  ocupados        Int                @default(0)
-  instructor      String
-  excepcion       Boolean            @default(false)
-  canceladaAt     DateTime?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
-  tenant          Tenant             @relation(fields: [tenantId], references: [id])
-  disciplina      Disciplina         @relation(fields: [disciplinaId], references: [id])
-  serie           SerieClase?        @relation(fields: [serieId], references: [id])
-  reservaciones   Reservacion[]
-  movimientos     MovimientoClases[]
+  id                  String             @id @default(uuid())
+  tenantId            String
+  disciplinaId        String
+  serieId             String?
+  fechaSerie          DateTime?          @db.Date
+  inicio              DateTime
+  duracionMinutos     Int
+  cupo                Int
+  ocupados            Int                @default(0)
+  instructor          String
+  excepcion           Boolean            @default(false)
+  canceladaAt         DateTime?
+  /// Lista de asistencia (etapa 3b). Una lista está cerrada si esto no es null o si ya pasó su corte (`lista.ts`).
+  listaCerradaAt      DateTime?
+  listaCerradaPor     OrigenMarca?
+  listaCerradaPorId   String?
+  /// La última vez que se reabrió: el corte de las 3 am se cuenta desde aquí si es posterior al original.
+  listaReabiertaAt    DateTime?
+  listaReabiertaPorId String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  tenant              Tenant             @relation(fields: [tenantId], references: [id])
+  disciplina          Disciplina         @relation(fields: [disciplinaId], references: [id])
+  serie               SerieClase?        @relation(fields: [serieId], references: [id])
+  reservaciones       Reservacion[]
+  movimientos         MovimientoClases[]
 
   @@unique([serieId, fechaSerie])
   @@index([tenantId, inicio])
@@ -2185,6 +2192,20 @@ enum ResultadoReservacion {
   PERDIDA
   CLASE_CANCELADA
   COMPRA_ANULADA
+  /// Se agregó a la lista por error (etapa 3b) y se quitó: la clase vuelve al paquete.
+  QUITADA_EN_LISTA
+}
+
+/// Pase de lista (etapa 3b).
+enum AsistenciaReservacion {
+  ASISTIO
+  NO_ASISTIO
+}
+
+/// Quién puso una marca o cerró una lista: una persona o el sistema (cierre automático o «Cerrar lista»).
+enum OrigenMarca {
+  PERSONA
+  SISTEMA
 }
 
 enum TipoMovimientoClases {
@@ -2194,29 +2215,37 @@ enum TipoMovimientoClases {
 }
 
 model Reservacion {
-  id               String                @id @default(uuid())
-  tenantId         String
-  claseId          String
-  socioId          String
+  id                  String                 @id @default(uuid())
+  tenantId            String
+  claseId             String
+  socioId             String
   /// Paquete al que se le cobró la clase (y al que vuelve si se devuelve).
-  compraId         String
+  compraId            String
   /// Llave del intento: reenviarla no crea otra reservación.
-  llave            String
-  estado           EstadoReservacion     @default(ACTIVA)
+  llave               String
+  estado              EstadoReservacion      @default(ACTIVA)
   /// Se pone al cambiar día u hora de la clase: se puede cancelar hasta que empiece y siempre devuelve la clase.
-  cancelacionLibre Boolean               @default(false)
-  creadaPorId      String
-  createdAt        DateTime              @default(now())
-  canceladaAt      DateTime?
-  canceladaPorId   String?
-  resultado        ResultadoReservacion?
+  cancelacionLibre    Boolean                @default(false)
+  creadaPorId         String
+  createdAt           DateTime               @default(now())
+  canceladaAt         DateTime?
+  canceladaPorId      String?
+  resultado           ResultadoReservacion?
   /// Motivo cuando Gerente o Dueño devuelve una clase tardía.
-  motivo           String?
-  tenant           Tenant                @relation(fields: [tenantId], references: [id])
-  clase            Clase                 @relation(fields: [claseId], references: [id])
-  socio            SocioGimnasio         @relation(fields: [socioId], references: [id])
-  compra           CompraPaquete         @relation(fields: [compraId], references: [id])
-  movimientos      MovimientoClases[]
+  motivo              String?
+  /// Pase de lista (etapa 3b). Null = sin marcar. No mueve el saldo: la clase se descontó al reservar.
+  asistencia          AsistenciaReservacion?
+  /// Quién puso la marca: una persona o el cierre de la lista (así se distingue un «No asistió» a mano del automático).
+  marcadaPor          OrigenMarca?
+  marcadaPorId        String?
+  marcadaAt           DateTime?
+  /// Llegó sin reservar y recepción la agregó a la lista (se le descontó una clase).
+  agregadaEnRecepcion Boolean                @default(false)
+  tenant              Tenant                 @relation(fields: [tenantId], references: [id])
+  clase               Clase                  @relation(fields: [claseId], references: [id])
+  socio               SocioGimnasio          @relation(fields: [socioId], references: [id])
+  compra              CompraPaquete          @relation(fields: [compraId], references: [id])
+  movimientos         MovimientoClases[]
 
   @@unique([claseId, socioId])
   @@unique([tenantId, llave])

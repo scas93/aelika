@@ -13,6 +13,7 @@ import Card from "../../_components/Card";
 import Table from "../../_components/Table";
 import FormaClase from "./forma-clase";
 import ReservarClase from "../socios/reservar-clase";
+import BotonLista from "../boton-lista";
 
 export default function ClasesPage() {
   return (
@@ -44,18 +45,26 @@ function Clases() {
     setDia(null);
   };
 
-  const estado = (c: ClaseGimnasio) => <Badge variant={ESTADO_CLASE[c.estado].variante}>{ESTADO_CLASE[c.estado].texto}</Badge>;
+  const estado = (c: ClaseGimnasio) => (
+    <span className="flex flex-wrap items-center gap-1">
+      <Badge variant={ESTADO_CLASE[c.estado].variante}>{ESTADO_CLASE[c.estado].texto}</Badge>
+      {c.lista === "CERRADA" && <Badge variant="exito">Lista cerrada</Badge>}
+    </span>
+  );
   const accion = (c: ClaseGimnasio) =>
-    editable(c) && (
-      <span className="flex justify-end gap-2">
+    (editable(c) || c.lista === "ABIERTA" || c.lista === "CERRADA") && (
+      <span className="flex flex-wrap justify-end gap-2">
+        <BotonLista clase={c} conEstado={false} />
         {c.estado === "PROXIMA" && (
           <Button variant="secondary" size="tabla" aria-label={`Reservar ${c.disciplina} de las ${c.hora}`} onClick={() => setReservando(c)}>
             Reservar
           </Button>
         )}
-        <Button variant="secondary" size="tabla" aria-label={`Editar ${c.disciplina} de las ${c.hora}`} onClick={() => setForma(c)}>
-          Editar
-        </Button>
+        {editable(c) && (
+          <Button variant="secondary" size="tabla" aria-label={`Editar ${c.disciplina} de las ${c.hora}`} onClick={() => setForma(c)}>
+            Editar
+          </Button>
+        )}
       </span>
     );
 
@@ -146,8 +155,9 @@ function Clases() {
           disciplinas={disciplinas.datos}
           onClose={() => setForma(null)}
           onListo={async () => {
-            setForma(null);
+            // Primero se recarga y luego se cierra la forma: así la lista nunca se ve un instante con el instructor anterior.
             await cargar();
+            setForma(null);
           }}
         />
       )}

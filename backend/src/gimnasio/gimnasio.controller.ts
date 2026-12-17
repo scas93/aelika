@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -14,6 +15,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Role } from '../../generated/prisma/enums';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
 import { fechaEnMexico } from '../common/horario';
+import { diaPermitido } from './lista';
+import { MSG_DIA_NO_PERMITIDO } from './lista.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RutaDeGimnasio } from './solo-gimnasio.guard';
 import { PaquetesService } from './paquetes.service';
@@ -35,9 +38,18 @@ import {
 export class HoyController {
   constructor(private readonly clases: ClasesService) {}
 
+  /** `dia` (YYYY-MM-DD): el Operador solo puede pedir hoy o ayer (para tomar la lista de la madrugada); Gerente y Dueño, cualquiera. */
   @Get()
-  obtener() {
-    return this.clases.listar(fechaEnMexico(), 1, true);
+  obtener(@CurrentUser() user: JwtPayload, @Query('dia') dia?: string) {
+    const hoy = fechaEnMexico();
+    const valida =
+      dia &&
+      /^\d{4}-\d{2}-\d{2}$/.test(dia) &&
+      !Number.isNaN(Date.parse(`${dia}T00:00:00Z`));
+    const quiere = valida ? dia : hoy;
+    if (!diaPermitido(user.rol, quiere, hoy))
+      throw new ForbiddenException(MSG_DIA_NO_PERMITIDO);
+    return this.clases.listar(quiere, 1, true);
   }
 }
 
