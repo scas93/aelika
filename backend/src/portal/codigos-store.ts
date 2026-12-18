@@ -37,6 +37,8 @@ export interface CodigosStore {
   ): Promise<ResultadoVerificacion>;
   /** Suma 1 al contador (el TTL se fija al crearlo) y devuelve el valor nuevo. */
   incrementar(clave: string, ttlSegundos: number): Promise<number>;
+  /** Resta 1 a un contador existente, sin cambiar su vigencia. */
+  descontar(clave: string): Promise<void>;
   /** Segundos que le quedan a un contador (0 si no existe). */
   segundosRestantes(clave: string): Promise<number>;
   /** Idempotencia (4d): guarda `valor` solo si la clave no existe. true = quedó reservada por este llamador. */
@@ -75,6 +77,12 @@ if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return n
 `;
 
+// No crea la clave si ya venció: quedaría un contador sin caducidad.
+const LUA_DESCONTAR = `
+if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECR', KEYS[1]) end
+return 1
+`;
+
 @Injectable()
 export class RedisCodigosStore implements CodigosStore, OnModuleDestroy {
   private readonly redis: Redis;
@@ -110,6 +118,10 @@ export class RedisCodigosStore implements CodigosStore, OnModuleDestroy {
       this.redis.ttl(clave),
     ]);
     return semilla && restanSegundos > 0 ? { semilla, restanSegundos } : null;
+  }
+
+  async descontar(clave: string) {
+    await this.redis.eval(LUA_DESCONTAR, 1, clave);
   }
 
   async segundosRestantes(clave: string) {
@@ -201,6 +213,13 @@ export class MemoriaCodigosStore implements CodigosStore {
     return Promise.resolve(
       c && restanSegundos > 0 ? { semilla: c.semilla, restanSegundos } : null,
     );
+  }
+
+  descontar(clave: string): Promise<void> {
+    if (this.caido) return this.caer();
+    const c = this.contadores.get(clave);
+    if (c && c.venceMs > Date.now()) c.n -= 1;
+    return Promise.resolve();
   }
 
   segundosRestantes(clave: string): Promise<number> {

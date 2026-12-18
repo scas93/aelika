@@ -246,6 +246,8 @@ export class PortalAccesoService {
       }
       const excedidos = limites.filter((l, i) => cuentas[i] > l.maximo);
       if (excedidos.length > 0) {
+        // Una solicitud rechazada no manda nada, así que no cuenta: insistir no alarga el bloqueo.
+        await Promise.all(limites.map((l) => this.store.descontar(l.clave)));
         // Si se pasó de varios, manda el que tarda más en liberarse.
         esperaSegundos = Math.max(
           ...(await Promise.all(

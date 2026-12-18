@@ -303,9 +303,10 @@ describe('Portal · acceso y sesión (4b)', () => {
       const r = await pedir().expect(429);
       expect(r.body.message).toMatch(/demasiados códigos.*en 40 minutos/i);
 
-      // Los intentos bloqueados también cuentan: 6 en la primera hora + 4 = 10 intentos del día.
+      // Los rechazados no cuentan: aunque insista, le quedan 5 envíos del día.
+      for (let i = 0; i < 10; i += 1) await pedir().expect(429);
       jest.setSystemTime(new Date(t0 + 1.1 * 3600 * 1000));
-      for (let i = 0; i < 4; i += 1) await pedir().expect(200);
+      for (let i = 0; i < 5; i += 1) await pedir().expect(200);
       jest.setSystemTime(new Date(t0 + 2.5 * 3600 * 1000));
       const dia = await pedir().expect(429); // pasó el límite del día aunque la hora está libre
       expect(dia.body.message).toMatch(/en 22 horas/);
