@@ -12,12 +12,20 @@ export type ResultadoVerificacion =
  * el servicio de acceso falla cerrado y nadie puede pedir ni verificar códigos.
  */
 export interface CodigosStore {
-  /** Guarda el hash del código (reemplaza el anterior) con vigencia y 0 intentos. */
+  /**
+   * Guarda el hash del código (reemplaza el anterior) con vigencia y 0 intentos. La `semilla` permite volver a derivar
+   * el mismo código al reenviarlo, sin guardarlo en claro.
+   */
   guardarCodigo(
     clave: string,
     hash: string,
     ttlSegundos: number,
+    semilla: string,
   ): Promise<void>;
+  /** Semilla y segundos de vida del código vigente; null si no hay. No consume intentos ni cambia la vigencia. */
+  leerCodigo(
+    clave: string,
+  ): Promise<{ semilla: string; restanSegundos: number } | null>;
   /**
    * Verifica de forma atómica. Cada intento consume 1 de `maxIntentos`. El código se borra al acertar y al agotar
    * los intentos. Si no existe (vencido, usado o nunca pedido) → NO_EXISTE.
@@ -29,6 +37,10 @@ export interface CodigosStore {
   ): Promise<ResultadoVerificacion>;
   /** Suma 1 al contador (el TTL se fija al crearlo) y devuelve el valor nuevo. */
   incrementar(clave: string, ttlSegundos: number): Promise<number>;
+  /** Resta 1 a un contador existente, sin cambiar su vigencia. */
+  descontar(clave: string): Promise<void>;
+  /** Segundos que le quedan a un contador (0 si no existe). */
+  segundosRestantes(clave: string): Promise<number>;
   /** Idempotencia (4d): guarda `valor` solo si la clave no existe. true = quedó reservada por este llamador. */
   reservar(clave: string, valor: string, ttlSegundos: number): Promise<boolean>;
   leer(clave: string): Promise<string | null>;
@@ -65,6 +77,12 @@ if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return n
 `;
 
+// No crea la clave si ya venció: quedaría un contador sin caducidad.
+const LUA_DESCONTAR = `
+if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECR', KEYS[1]) end
+return 1
+`;
+
 @Injectable()
 export class RedisCodigosStore implements CodigosStore, OnModuleDestroy {
   private readonly redis: Redis;
@@ -80,13 +98,34 @@ export class RedisCodigosStore implements CodigosStore, OnModuleDestroy {
     this.redis.on('error', () => undefined);
   }
 
-  async guardarCodigo(clave: string, hash: string, ttlSegundos: number) {
+  async guardarCodigo(
+    clave: string,
+    hash: string,
+    ttlSegundos: number,
+    semilla: string,
+  ) {
     await this.redis
       .multi()
       .del(clave)
-      .hset(clave, 'h', hash, 'i', 0)
+      .hset(clave, 'h', hash, 'i', 0, 's', semilla)
       .expire(clave, ttlSegundos)
       .exec();
+  }
+
+  async leerCodigo(clave: string) {
+    const [semilla, restanSegundos] = await Promise.all([
+      this.redis.hget(clave, 's'),
+      this.redis.ttl(clave),
+    ]);
+    return semilla && restanSegundos > 0 ? { semilla, restanSegundos } : null;
+  }
+
+  async descontar(clave: string) {
+    await this.redis.eval(LUA_DESCONTAR, 1, clave);
+  }
+
+  async segundosRestantes(clave: string) {
+    return Math.max(0, await this.redis.ttl(clave));
   }
 
   async verificarCodigo(clave: string, hash: string, maxIntentos: number) {
@@ -135,7 +174,7 @@ export class MemoriaCodigosStore implements CodigosStore {
   caido = false;
   private codigos = new Map<
     string,
-    { hash: string; intentos: number; venceMs: number }
+    { hash: string; semilla: string; intentos: number; venceMs: number }
   >();
   private contadores = new Map<string, { n: number; venceMs: number }>();
   private textos = new Map<string, { valor: string; venceMs: number }>();
@@ -155,14 +194,40 @@ export class MemoriaCodigosStore implements CodigosStore {
     clave: string,
     hash: string,
     ttlSegundos: number,
+    semilla: string,
   ): Promise<void> {
     if (this.caido) return this.caer();
     this.codigos.set(clave, {
       hash,
+      semilla,
       intentos: 0,
       venceMs: Date.now() + ttlSegundos * 1000,
     });
     return Promise.resolve();
+  }
+
+  leerCodigo(clave: string) {
+    if (this.caido) return this.caer();
+    const c = this.codigos.get(clave);
+    const restanSegundos = c ? Math.ceil((c.venceMs - Date.now()) / 1000) : 0;
+    return Promise.resolve(
+      c && restanSegundos > 0 ? { semilla: c.semilla, restanSegundos } : null,
+    );
+  }
+
+  descontar(clave: string): Promise<void> {
+    if (this.caido) return this.caer();
+    const c = this.contadores.get(clave);
+    if (c && c.venceMs > Date.now()) c.n -= 1;
+    return Promise.resolve();
+  }
+
+  segundosRestantes(clave: string): Promise<number> {
+    if (this.caido) return this.caer();
+    const c = this.contadores.get(clave);
+    return Promise.resolve(
+      c ? Math.max(0, Math.ceil((c.venceMs - Date.now()) / 1000)) : 0,
+    );
   }
 
   verificarCodigo(

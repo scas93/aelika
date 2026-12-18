@@ -5,13 +5,15 @@
 export const PROYECTO_PRODUCCION = 'aelika-production';
 
 export const LIMITES = {
-  codigosPorTelefonoHora: 3,
+  codigosPorTelefonoHora: 5,
   codigosPorTelefonoDia: 10,
   codigosPorDispositivoDia: 10,
   codigosPorIpDia: 30,
   topeDiarioNegocioDefault: 300,
   intentosPorCodigo: 5,
-  vigenciaCodigoSegundos: 10 * 60,
+  vigenciaCodigoSegundos: 30 * 60,
+  /** Al reenviar se repite el código vigente solo si aún le queda al menos esto; si no, se genera uno nuevo. */
+  minimoParaReenviarSegundos: 10 * 60,
 } as const;
 
 export const SESION_DIAS = 90;
