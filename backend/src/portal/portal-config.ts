@@ -8,7 +8,7 @@ export const LIMITES = {
   codigosPorTelefonoHora: 5,
   codigosPorTelefonoDia: 10,
   codigosPorDispositivoDia: 10,
-  codigosPorIpDia: 30,
+  codigosPorIpDia: 100,
   topeDiarioNegocioDefault: 300,
   intentosPorCodigo: 5,
   vigenciaCodigoSegundos: 30 * 60,
