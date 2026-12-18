@@ -20,7 +20,7 @@ export interface CodigosStore {
     clave: string,
     hash: string,
     ttlSegundos: number,
-    semilla: string,
+    semilla?: string,
   ): Promise<void>;
   /** Semilla y segundos de vida del código vigente; null si no hay. No consume intentos ni cambia la vigencia. */
   leerCodigo(
@@ -102,7 +102,7 @@ export class RedisCodigosStore implements CodigosStore, OnModuleDestroy {
     clave: string,
     hash: string,
     ttlSegundos: number,
-    semilla: string,
+    semilla = '',
   ) {
     await this.redis
       .multi()
@@ -194,7 +194,7 @@ export class MemoriaCodigosStore implements CodigosStore {
     clave: string,
     hash: string,
     ttlSegundos: number,
-    semilla: string,
+    semilla = '',
   ): Promise<void> {
     if (this.caido) return this.caer();
     this.codigos.set(clave, {
