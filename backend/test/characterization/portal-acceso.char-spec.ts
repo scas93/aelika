@@ -332,8 +332,8 @@ describe('Portal · acceso y sesión (4b)', () => {
       }).expect(200);
     });
 
-    it('30 por día por IP', async () => {
-      for (let i = 0; i < 30; i += 1) {
+    it('100 por día por IP', async () => {
+      for (let i = 0; i < 100; i += 1) {
         await pedir(`5500000${String(100 + i)}`, {
           cookie: `__Host-portal_disp=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
           ip: '200.1.1.1',
