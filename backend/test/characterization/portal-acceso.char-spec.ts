@@ -236,22 +236,46 @@ describe('Portal · acceso y sesión (4b)', () => {
       await verificar(codigo).expect(401);
     });
 
-    it('vence a los 10 minutos', async () => {
+    it('vence a los 30 minutos', async () => {
       await alta('Café Aurora', [TEL]);
       await pedir().expect(200);
-      jest.setSystemTime(new Date(Date.now() + 10 * 60 * 1000 + 1000));
+      jest.setSystemTime(new Date(Date.now() + 30 * 60 * 1000 + 1000));
       const r = await verificar(ultimoCodigo()).expect(401);
       expect(r.body.message).toMatch(/venció/);
     });
 
-    it('un código nuevo reemplaza al anterior', async () => {
+    it('reenviar manda el mismo código, sin extender su vigencia', async () => {
       await alta('Café Aurora', [TEL]);
+      const t0 = Date.now();
+      await pedir().expect(200);
+      const primero = ultimoCodigo();
+      jest.setSystemTime(new Date(t0 + 19 * 60 * 1000));
+      await pedir().expect(200);
+      expect(ultimoCodigo()).toBe(primero);
+      jest.setSystemTime(new Date(t0 + 30 * 60 * 1000 + 1000));
+      await verificar(primero).expect(401);
+    });
+
+    it('con menos de 10 minutos de vida, reenviar genera uno nuevo que reemplaza al anterior', async () => {
+      await alta('Café Aurora', [TEL]);
+      const t0 = Date.now();
       await pedir().expect(200);
       const viejo = ultimoCodigo();
+      jest.setSystemTime(new Date(t0 + 21 * 60 * 1000));
       await pedir().expect(200);
       const nuevo = ultimoCodigo();
       if (viejo !== nuevo) await verificar(viejo).expect(401);
       await verificar(nuevo).expect(200);
+    });
+
+    it('reenviar no reinicia los intentos', async () => {
+      await alta('Café Aurora', [TEL]);
+      await pedir().expect(200);
+      const malo = ultimoCodigo() === '000000' ? '111111' : '000000';
+      for (let i = 0; i < 4; i += 1) await verificar(malo).expect(401);
+      await pedir().expect(200);
+      const quinto = await verificar(malo).expect(401);
+      expect(quinto.body.message).toMatch(/Agotaste/);
     });
 
     it('5 intentos por código: al agotarlos el código correcto ya no sirve', async () => {
@@ -271,20 +295,20 @@ describe('Portal · acceso y sesión (4b)', () => {
   });
 
   describe('límites de envío', () => {
-    it('3 por hora por teléfono; 10 por día', async () => {
+    it('5 por hora por teléfono; 10 por día, y el aviso dice cuánto esperar', async () => {
       await alta('Café Aurora', [TEL]);
       const t0 = Date.now();
-      for (let i = 0; i < 3; i += 1) await pedir().expect(200);
+      for (let i = 0; i < 5; i += 1) await pedir().expect(200);
+      jest.setSystemTime(new Date(t0 + 20 * 60 * 1000));
       const r = await pedir().expect(429);
-      expect(r.body.message).toMatch(/demasiados códigos/i);
+      expect(r.body.message).toMatch(/demasiados códigos.*en 40 minutos/i);
 
-      // Los intentos bloqueados también cuentan: 4 en la primera hora + 3 + 3 = 10 intentos del día.
-      for (const h of [1.1, 2.2]) {
-        jest.setSystemTime(new Date(t0 + h * 3600 * 1000));
-        for (let i = 0; i < 3; i += 1) await pedir().expect(200);
-      }
-      jest.setSystemTime(new Date(t0 + 3.3 * 3600 * 1000));
-      await pedir().expect(429); // pasó el límite del día aunque la hora está libre
+      // Los intentos bloqueados también cuentan: 6 en la primera hora + 4 = 10 intentos del día.
+      jest.setSystemTime(new Date(t0 + 1.1 * 3600 * 1000));
+      for (let i = 0; i < 4; i += 1) await pedir().expect(200);
+      jest.setSystemTime(new Date(t0 + 2.5 * 3600 * 1000));
+      const dia = await pedir().expect(429); // pasó el límite del día aunque la hora está libre
+      expect(dia.body.message).toMatch(/en 22 horas/);
       // Al día siguiente vuelve a permitir.
       jest.setSystemTime(new Date(t0 + 25 * 3600 * 1000));
       await pedir().expect(200);
@@ -332,7 +356,7 @@ describe('Portal · acceso y sesión (4b)', () => {
     });
 
     it('los teléfonos que no son clientes también cuentan', async () => {
-      for (let i = 0; i < 3; i += 1) await pedir('5599998888').expect(200);
+      for (let i = 0; i < 5; i += 1) await pedir('5599998888').expect(200);
       await pedir('5599998888').expect(429);
     });
   });
@@ -398,7 +422,7 @@ describe('Portal · acceso y sesión (4b)', () => {
       expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).not.toMatch(
         /codigo=\d{6}/,
       );
-      // Tampoco consumió límites: los 3 siguientes de ese teléfono no se acumulan.
+      // Tampoco consumió límites: los siguientes de ese teléfono no se acumulan.
       for (let i = 0; i < 5; i += 1) await pedir().expect(200);
     });
 

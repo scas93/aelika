@@ -9,7 +9,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHash, createHmac, randomBytes, randomInt } from 'crypto';
+import { createHash, createHmac, randomBytes } from 'crypto';
 import type { Tenant } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizarTelefono } from '../common/telefono';
@@ -73,6 +73,26 @@ function hmacCodigo(
   return createHmac('sha256', secretoCodigos())
     .update(`${tenantId}:${telefono}:${codigo}`)
     .digest('hex');
+}
+
+/** El código sale de la semilla y el secreto: al reenviar se obtiene el mismo sin haberlo guardado. */
+function codigoDeSemilla(
+  tenantId: string,
+  telefono: string,
+  semilla: string,
+): string {
+  const n = createHmac('sha256', secretoCodigos())
+    .update(`codigo:${tenantId}:${telefono}:${semilla}`)
+    .digest()
+    .readUIntBE(0, 6);
+  return (n % 1_000_000).toString().padStart(6, '0');
+}
+
+function esperaLegible(segundos: number): string {
+  const minutos = Math.max(1, Math.ceil(segundos / 60));
+  if (minutos < 60) return minutos === 1 ? '1 minuto' : `${minutos} minutos`;
+  const horas = Math.ceil(minutos / 60);
+  return horas === 1 ? '1 hora' : `${horas} horas`;
 }
 
 /**
@@ -189,37 +209,57 @@ export class PortalAccesoService {
 
     // Límites (fallan cerrado). Cuentan igual los teléfonos que no son clientes.
     const dia = new Date().toISOString().slice(0, 10);
-    let excedido = false;
+    let esperaSegundos: number | null = null;
     try {
-      const cuentas = await Promise.all([
-        this.store.incrementar(
-          `portal:rl:tel:h:${tenant.id}:${telefono}`,
-          3600,
-        ),
-        this.store.incrementar(
-          `portal:rl:tel:d:${tenant.id}:${telefono}`,
-          86400,
-        ),
-        this.store.incrementar(`portal:rl:disp:d:${ctx.dispositivoId}`, 86400),
-        this.store.incrementar(`portal:rl:ip:d:${ctx.ip}`, 86400),
-        this.store.incrementar(`portal:rl:neg:d:${tenant.id}:${dia}`, 86400),
-      ]);
-      excedido =
-        cuentas[0] > LIMITES.codigosPorTelefonoHora ||
-        cuentas[1] > LIMITES.codigosPorTelefonoDia ||
-        cuentas[2] > LIMITES.codigosPorDispositivoDia ||
-        cuentas[3] > LIMITES.codigosPorIpDia ||
-        cuentas[4] > topeDiarioNegocio();
+      const limites = [
+        {
+          clave: `portal:rl:tel:h:${tenant.id}:${telefono}`,
+          ttl: 3600,
+          maximo: LIMITES.codigosPorTelefonoHora,
+        },
+        {
+          clave: `portal:rl:tel:d:${tenant.id}:${telefono}`,
+          ttl: 86400,
+          maximo: LIMITES.codigosPorTelefonoDia,
+        },
+        {
+          clave: `portal:rl:disp:d:${ctx.dispositivoId}`,
+          ttl: 86400,
+          maximo: LIMITES.codigosPorDispositivoDia,
+        },
+        {
+          clave: `portal:rl:ip:d:${ctx.ip}`,
+          ttl: 86400,
+          maximo: LIMITES.codigosPorIpDia,
+        },
+        {
+          clave: `portal:rl:neg:d:${tenant.id}:${dia}`,
+          ttl: 86400,
+          maximo: topeDiarioNegocio(),
+        },
+      ];
+      const cuentas = await Promise.all(
+        limites.map((l) => this.store.incrementar(l.clave, l.ttl)),
+      );
       if (cuentas[4] === topeDiarioNegocio() + 1) {
         this.logger.warn(`Tope diario de códigos alcanzado en ${tenant.slug}`);
+      }
+      const excedidos = limites.filter((l, i) => cuentas[i] > l.maximo);
+      if (excedidos.length > 0) {
+        // Si se pasó de varios, manda el que tarda más en liberarse.
+        esperaSegundos = Math.max(
+          ...(await Promise.all(
+            excedidos.map((l) => this.store.segundosRestantes(l.clave)),
+          )),
+        );
       }
     } catch (error) {
       this.logger.error(`Redis no responde al pedir código: ${String(error)}`);
       throw new ServiceUnavailableException(MENSAJE_SERVICIO);
     }
-    if (excedido) {
+    if (esperaSegundos !== null) {
       throw new HttpException(
-        'Pediste demasiados códigos. Espera un poco antes de intentar de nuevo o contáctanos',
+        `Pediste demasiados códigos. Intenta de nuevo en ${esperaLegible(esperaSegundos)} o contáctanos`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -227,13 +267,26 @@ export class PortalAccesoService {
     const autorizados = await this.clientesAutorizados(tenant.id, telefono);
     if (autorizados.length === 0) return respuesta;
 
-    const codigo = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    let codigo: string;
     try {
-      await this.store.guardarCodigo(
-        `portal:otp:${tenant.id}:${telefono}`,
-        hmacCodigo(tenant.id, telefono, codigo),
-        LIMITES.vigenciaCodigoSegundos,
-      );
+      const clave = `portal:otp:${tenant.id}:${telefono}`;
+      // Reenviar repite el código vigente (sin reiniciar intentos ni vigencia): así sirve cualquiera de los mensajes.
+      const vigente = await this.store.leerCodigo(clave);
+      if (
+        vigente &&
+        vigente.restanSegundos >= LIMITES.minimoParaReenviarSegundos
+      ) {
+        codigo = codigoDeSemilla(tenant.id, telefono, vigente.semilla);
+      } else {
+        const semilla = randomBytes(16).toString('hex');
+        codigo = codigoDeSemilla(tenant.id, telefono, semilla);
+        await this.store.guardarCodigo(
+          clave,
+          hmacCodigo(tenant.id, telefono, codigo),
+          LIMITES.vigenciaCodigoSegundos,
+          semilla,
+        );
+      }
     } catch (error) {
       this.logger.error(
         `Redis no responde al guardar el código: ${String(error)}`,
