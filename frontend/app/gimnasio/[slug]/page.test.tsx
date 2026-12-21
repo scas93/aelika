@@ -17,13 +17,13 @@ const clase = {
 const horario = { hoy: "2026-09-30", hasta: "2026-10-07", clases: [clase] };
 const socio = {
   nombre: "Mariana López", hoy: "2026-09-30", horasCancelacion: 6, paquete: null, enCola: null,
-  tuvoPaquete: false, puedeReservar: false,
+  tuvoPaquete: false, puedeReservar: false, estadoPaquete: "SIN_PAQUETE", reservaHasta: null,
   reservaciones: [
     { id: "r1", claseId: "x", disciplina: "Yoga", instructor: "Ana", fecha: "2026-10-01", hora: "09:00",
-      estado: "CLASE_CANCELADA", cambioDeHorario: false, canceladaPorElGimnasio: false, puedeCancelar: false,
+      estado: "CLASE_CANCELADA", inicio: "2026-10-01T15:00:00Z", cambioDeHorario: false, canceladaPorElGimnasio: false, puedeCancelar: false,
       marcada: false, devolveria: false, porVenir: false },
     { id: "r2", claseId: "y", disciplina: "Box", instructor: "Luis", fecha: "2026-10-02", hora: "20:00",
-      estado: "ACTIVA", cambioDeHorario: true, canceladaPorElGimnasio: false, puedeCancelar: true,
+      estado: "ACTIVA", inicio: "2026-10-03T02:00:00Z", cambioDeHorario: true, canceladaPorElGimnasio: false, puedeCancelar: true,
       marcada: false, devolveria: false, porVenir: true },
   ],
 };
@@ -35,7 +35,7 @@ function api(opciones: { conSesion?: boolean; info?: object } = {}) {
     if (ruta === "") return json({ ...info, ...opciones.info });
     if (ruta === "/yo") return opciones.conSesion ? json(socio) : json({ message: "Tu sesión terminó." }, 401);
     if (ruta === "/horario" || ruta === "/yo/horario") return json(horario);
-    if (ruta === "/paquetes") return json([{ id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", vigenciaDias: 30 }]);
+    if (ruta === "/paquetes") return json([{ id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", precioPorClase: "111.25", masElegido: true, vigenciaDias: 30 }]);
     return json({}, 404);
   });
 }
@@ -84,8 +84,8 @@ describe("tienda del gimnasio", () => {
     expect(await screen.findByText("Hola, Mariana")).toBeTruthy();
     const avisos = screen.getAllByRole("status").map((n) => n.textContent);
     expect(avisos.join(" ")).toContain("canceló la clase de Yoga");
-    expect(avisos.join(" ")).toContain("Se te devolvió la clase");
-    expect(avisos.join(" ")).toContain("cambió el horario de Box");
+    expect(avisos.join(" ")).toContain("Te devolvimos la clase");
+    expect(avisos.join(" ")).toContain("movió la clase de Box");
     expect(screen.getByText(/Cómpralo en recepción/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
   });
@@ -97,5 +97,56 @@ describe("tienda del gimnasio", () => {
     expect(await screen.findByText(/con 6 horas o más/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar clase" }));
     expect(screen.getByRole("dialog").textContent).toContain("no se te devuelve la clase");
+  });
+
+  it("el visitante toca una clase y ve su detalle con «Entra para reservar»", async () => {
+    vista = "horario";
+    api();
+    const empujar = vi.spyOn(window.history, "pushState");
+    const { rerender } = render(<TiendaGimnasio />);
+    fireEvent.click(await screen.findByRole("button", { name: /TRX/ }));
+    expect(empujar).toHaveBeenLastCalledWith(null, "", "/somara?v=clase");
+    vista = "clase";
+    rerender(<TiendaGimnasio />);
+    expect(await screen.findByRole("button", { name: "Entra para reservar" })).toBeTruthy();
+  });
+
+  it("los paquetes marcan «Más elegido» y el precio por clase", async () => {
+    vista = "paquetes";
+    api();
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Más elegido")).toBeTruthy();
+    expect(screen.getByText("$111.25 por clase")).toBeTruthy();
+  });
+
+  it("un socio de recepción no puede decir «Sí, soy yo» sin aceptar el aviso; quien ya lo aceptó no ve la casilla", async () => {
+    for (const pideAviso of [true, false]) {
+      vista = "entrar";
+      const espia = api();
+      const normal = espia.getMockImplementation()!;
+      espia.mockImplementation(async (entrada, init) => {
+        const ruta = String(entrada);
+        if (ruta.endsWith("/pedir-codigo")) return new Response(JSON.stringify({ ok: true, reenviarEnSegundos: 60 }));
+        if (ruta.endsWith("/verificar")) return new Response(JSON.stringify({ paso: "CONFIRMAR", nombre: "Ana P.", pideAviso }));
+        return normal(entrada, init);
+      });
+      render(<TiendaGimnasio />);
+      fireEvent.change(await screen.findByLabelText(/Tu teléfono/), { target: { value: "5512345678" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar código" }));
+      expect(await screen.findByText(/\+52 55 1234 5678/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Reenviar código en 60 s" })).toBeTruthy();
+      fireEvent.change(screen.getByLabelText("Código de 6 dígitos"), { target: { value: "123456" } });
+      // El «Entrar» del formulario es el último: el primero es el del encabezado.
+      fireEvent.click(screen.getAllByRole("button", { name: "Entrar" }).at(-1)!);
+      const si = (await screen.findByRole("button", { name: "Sí, soy yo" })) as HTMLButtonElement;
+      expect(si.disabled).toBe(pideAviso);
+      expect(screen.queryByRole("checkbox") !== null).toBe(pideAviso);
+      if (pideAviso) {
+        fireEvent.click(screen.getByRole("checkbox"));
+        expect(si.disabled).toBe(false);
+      }
+      cleanup();
+      vi.restoreAllMocks();
+    }
   });
 });

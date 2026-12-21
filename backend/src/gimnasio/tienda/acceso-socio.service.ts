@@ -32,13 +32,17 @@ export const MSG_ACCESO_NO_DISPONIBLE =
   'Todavía no se puede entrar en línea. Pregunta en recepción.';
 const MSG_SERVICIO =
   'No pudimos procesar tu solicitud. Intenta de nuevo en unos minutos.';
+const MSG_CODIGO_BLOQUEADO =
+  'Este código quedó bloqueado por demasiados intentos. Pide uno nuevo.';
+export const MSG_AVISO =
+  'Para continuar acepta el aviso de privacidad y confirma que eres mayor de edad.';
 const MSG_PASO_VENCIDO =
   'Pasó demasiado tiempo. Vuelve a escribir tu número para recibir otro código.';
 export const MSG_SESION_TERMINADA =
   'Tu sesión terminó. Vuelve a entrar con tu teléfono.';
 
+// Sin tope por IP: detrás de Vercel y Railway la IP que ve la API es la de un servidor de borde compartido, no la del socio.
 export interface ContextoSocio {
-  ip: string;
   userAgent?: string;
 }
 
@@ -50,7 +54,7 @@ export interface SesionDeSocio {
 
 export type ResultadoDeAcceso =
   | { paso: 'LISTO'; token: string }
-  | { paso: 'CONFIRMAR'; pase: string; nombre: string }
+  | { paso: 'CONFIRMAR'; pase: string; nombre: string; pideAviso: boolean }
   | { paso: 'REGISTRAR'; pase: string };
 
 const hashToken = (token: string) =>
@@ -123,7 +127,11 @@ export class AccesoSocioService {
     }
   }
 
-  async pedirCodigo(tenant: Tenant, telefonoCrudo: string, ctx: ContextoSocio) {
+  private claveBloqueo(tenantId: string, telefono: string) {
+    return `gym:otp-bloqueado:${tenantId}:${telefono}`;
+  }
+
+  async pedirCodigo(tenant: Tenant, telefonoCrudo: string) {
     if (!accesoDisponible(tenant))
       throw new ServiceUnavailableException(MSG_ACCESO_NO_DISPONIBLE);
     const telefono = exigirTelefonoGimnasio(telefonoCrudo);
@@ -147,7 +155,7 @@ export class AccesoSocioService {
           faltan,
         );
       }
-      await this.contarLimites(tenant, telefono, ctx, claveEspera);
+      await this.contarLimites(tenant, telefono, claveEspera);
 
       const clave = `gym:otp:${tenant.id}:${telefono}`;
       // Reenviar repite el código vigente (sin reiniciar intentos ni vigencia): así sirve cualquiera de los mensajes.
@@ -165,12 +173,13 @@ export class AccesoSocioService {
         LIMITES_SOCIO.vigenciaCodigoSegundos,
         semilla,
       );
+      await this.store.borrar(this.claveBloqueo(tenant.id, telefono));
       return nuevo;
     });
 
     if (codigoEnLogActivo())
       this.logger.warn(
-        `[GIMNASIO_CODIGO] negocio=${tenant.slug} telefono=***${telefono.slice(-4)} codigo=${codigo} origen=${ctx.ip}`,
+        `[GIMNASIO_CODIGO] negocio=${tenant.slug} telefono=***${telefono.slice(-4)} codigo=${codigo}`,
       );
     if (puedeEnviarWhatsapp(tenant))
       // No se espera: el tiempo de respuesta no depende de WhatsApp.
@@ -194,7 +203,6 @@ export class AccesoSocioService {
   private async contarLimites(
     tenant: Tenant,
     telefono: string,
-    ctx: ContextoSocio,
     claveEspera: string,
   ) {
     const dia = new Date().toISOString().slice(0, 10);
@@ -214,11 +222,6 @@ export class AccesoSocioService {
         clave: claveNegocio,
         ttl: 86400,
         maximo: LIMITES_SOCIO.codigosPorNegocioDia,
-      },
-      {
-        clave: `gym:rl:ip:d:${tenant.id}:${ctx.ip}`,
-        ttl: 86400,
-        maximo: LIMITES_SOCIO.codigosPorIpDia,
       },
     ];
     const cuentas = await Promise.all(
@@ -276,17 +279,25 @@ export class AccesoSocioService {
       throw new UnauthorizedException(
         'Ese código no coincide. Revísalo o pide otro.',
       );
-    if (resultado === 'AGOTADO')
-      throw new UnauthorizedException(
-        'Agotaste los intentos de este código. Pide uno nuevo.',
+    // El almacén borra el código al agotarlo: se deja una marca para no decir después que «venció».
+    const bloqueo = this.claveBloqueo(tenant.id, telefono);
+    if (resultado === 'AGOTADO') {
+      await this.conAlmacen(() =>
+        this.store.escribir(bloqueo, '1', LIMITES_SOCIO.vigenciaCodigoSegundos),
       );
+      throw new UnauthorizedException(MSG_CODIGO_BLOQUEADO);
+    }
     if (resultado === 'NO_EXISTE')
-      throw new UnauthorizedException('El código venció. Pide uno nuevo.');
+      throw new UnauthorizedException(
+        (await this.conAlmacen(() => this.store.leer(bloqueo)))
+          ? MSG_CODIGO_BLOQUEADO
+          : 'El código venció. Pide uno nuevo.',
+      );
 
     const socio = await this.db(tenant.id).socioGimnasio.findFirst({
       where: { telefono },
     });
-    if (socio?.telefonoVerificadoAt)
+    if (socio?.telefonoVerificadoAt && socio.aceptoAvisoAt)
       return {
         paso: 'LISTO',
         token: await this.crearSesion(tenant.id, socio.id, telefono, ctx),
@@ -301,7 +312,12 @@ export class AccesoSocioService {
       ),
     );
     return socio
-      ? { paso: 'CONFIRMAR', pase, nombre: nombreParaConfirmar(socio.nombre) }
+      ? {
+          paso: 'CONFIRMAR',
+          pase,
+          nombre: nombreParaConfirmar(socio.nombre),
+          pideAviso: !socio.aceptoAvisoAt,
+        }
       : { paso: 'REGISTRAR', pase };
   }
 
@@ -331,6 +347,7 @@ export class AccesoSocioService {
     tenant: Tenant,
     pase: string | undefined,
     soyYo: boolean,
+    acepta: boolean,
     ctx: ContextoSocio,
   ): Promise<{ token: string | null }> {
     const telefono = await this.telefonoDelPase(tenant.id, pase);
@@ -343,10 +360,19 @@ export class AccesoSocioService {
       const s = await tx.socioGimnasio.findFirst({ where: { telefono } });
       if (!s) throw new UnauthorizedException(MSG_PASO_VENCIDO);
       await bloquearSocio(tx, tenant.id, s.id);
+      // Quien nunca aceptó el aviso (alta de recepción) lo acepta antes de entrar; a quien ya lo hizo no se le repite.
+      if (!s.aceptoAvisoAt && acepta !== true)
+        throw new BadRequestException(MSG_AVISO);
+      const ahora = new Date();
       // El nombre que capturó recepción no se toca.
       return tx.socioGimnasio.update({
         where: { id: s.id },
-        data: { telefonoVerificadoAt: new Date() },
+        data: {
+          telefonoVerificadoAt: ahora,
+          ...(s.aceptoAvisoAt
+            ? {}
+            : { aceptoAvisoAt: ahora, avisoVersion: VERSION_AVISO }),
+        },
       });
     });
     await this.gastarPase(tenant.id, pase!);
@@ -432,7 +458,12 @@ export class AccesoSocioService {
     });
     if (!sesion) return null;
     const ahora = new Date();
-    if (sesion.venceAt <= ahora || sesion.socio.telefono !== sesion.telefono) {
+    if (
+      sesion.venceAt <= ahora ||
+      sesion.socio.telefono !== sesion.telefono ||
+      // Sesiones abiertas antes de pedir el aviso a los socios de recepción: vuelven a entrar y lo aceptan.
+      !sesion.socio.aceptoAvisoAt
+    ) {
       await db.sesionSocio.deleteMany({ where: { id: sesion.id } });
       return null;
     }

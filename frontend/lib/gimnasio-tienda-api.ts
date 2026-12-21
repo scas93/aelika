@@ -47,6 +47,8 @@ export interface PaqueteTienda {
   nombre: string;
   clases: number | null;
   precio: string;
+  precioPorClase: string | null;
+  masElegido: boolean;
   vigenciaDias: number;
 }
 
@@ -63,6 +65,7 @@ export interface ReservacionSocio {
   puedeCancelar: boolean;
   marcada: boolean;
   devolveria: boolean;
+  inicio: string;
   porVenir: boolean;
 }
 
@@ -70,6 +73,9 @@ export interface Socio {
   nombre: string;
   hoy: string;
   horasCancelacion: number;
+  estadoPaquete: "SIN_PAQUETE" | "VENCIDO" | "SIN_CLASES" | "POR_VENCER" | "ACTIVO";
+  /** Último día en que hoy puede reservar; null sin clases disponibles. */
+  reservaHasta: string | null;
   paquete: {
     nombre: string;
     ilimitado: boolean;
@@ -112,11 +118,12 @@ export const api = {
   pedirCodigo: (s: string, telefono: string) =>
     llamar<{ ok: boolean; reenviarEnSegundos: number }>(s, "/acceso/pedir-codigo", { telefono }),
   verificar: (s: string, telefono: string, codigo: string) =>
-    llamar<{ paso: "LISTO" } | { paso: "CONFIRMAR"; nombre: string } | { paso: "REGISTRAR" }>(s, "/acceso/verificar", {
+    llamar<{ paso: "LISTO" } | { paso: "CONFIRMAR"; nombre: string; pideAviso: boolean } | { paso: "REGISTRAR" }>(s, "/acceso/verificar", {
       telefono,
       codigo,
     }),
-  confirmar: (s: string, soyYo: boolean) => llamar<{ entro: boolean }>(s, "/acceso/confirmar", { soyYo }),
+  confirmar: (s: string, soyYo: boolean, acepta?: boolean) =>
+    llamar<{ entro: boolean }>(s, "/acceso/confirmar", { soyYo, acepta }),
   registrar: (s: string, datos: { nombre: string; correo?: string; acepta: boolean }) =>
     llamar<{ entro: boolean }>(s, "/acceso/registro", datos),
   cerrar: (s: string) => llamar<{ ok: boolean }>(s, "/acceso/cerrar", {}),
@@ -149,3 +156,17 @@ export const textoCancelacion = (horas: number) =>
   horas === 0
     ? "Puedes cancelar hasta que empiece la clase y se te devuelve."
     : `Si cancelas con ${horas} ${horas === 1 ? "hora" : "horas"} o más, se te devuelve la clase. Con menos tiempo, se pierde.`;
+
+/** «Faltan 5 horas»: cuánto falta para que empiece una clase. */
+export function faltaPara(inicio: string, ahora: number) {
+  const minutos = Math.max(0, Math.floor((new Date(inicio).getTime() - ahora) / 60_000));
+  const [n, unidad] =
+    minutos < 60 ? [minutos, "minuto"] : minutos < 48 * 60 ? [Math.floor(minutos / 60), "hora"] : [Math.floor(minutos / 1440), "día"];
+  return `${n === 1 ? "Falta" : "Faltan"} ${n} ${unidad}${n === 1 ? "" : "s"}`;
+}
+
+/** El teléfono mexicano de 10 dígitos con su prefijo: «+52 55 1234 5678». */
+export function telefonoConPrefijo(telefono: string) {
+  const d = telefono.replace(/\D/g, "").slice(-10);
+  return `+52 ${d.slice(0, 2)} ${d.slice(2, 6)} ${d.slice(6)}`;
+}

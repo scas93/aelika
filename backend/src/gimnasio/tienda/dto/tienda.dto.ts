@@ -26,6 +26,11 @@ export class VerificarCodigoSocioDto extends PedirCodigoSocioDto {
 export class ConfirmarSocioDto {
   @IsBoolean()
   soyYo: boolean;
+
+  /** Solo cuando todavía no ha aceptado el aviso de privacidad. */
+  @IsOptional()
+  @IsBoolean()
+  acepta?: boolean;
 }
 
 export class RegistrarSocioDto {

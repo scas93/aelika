@@ -1,12 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, TiendaGimnasioError } from "@/lib/gimnasio-tienda-api";
+import { api, telefonoConPrefijo, TiendaGimnasioError } from "@/lib/gimnasio-tienda-api";
 import { AVISO, Atras, BOTON, BOTON_SECUNDARIO, ERROR, SUAVE, TARJETA } from "./comunes";
 
-type Paso = { tipo: "telefono" } | { tipo: "codigo" } | { tipo: "confirmar"; nombre: string } | { tipo: "registro" } | { tipo: "recepcion" };
+type Paso = { tipo: "telefono" } | { tipo: "codigo" } | { tipo: "confirmar"; nombre: string; pideAviso: boolean } | { tipo: "registro" } | { tipo: "recepcion" };
 
 const CAMPO = "w-full rounded-xl border border-black/15 bg-white px-3 py-3 text-base";
+
+/** La casilla obligatoria del aviso: al crear la cuenta y la primera vez que entra un socio dado de alta en recepción. */
+function CasillaAviso({ ligaAviso, acepta, onCambio }: { ligaAviso: string; acepta: boolean; onCambio: (v: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-3 text-sm">
+      <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={acepta} onChange={(e) => onCambio(e.target.checked)} />
+      <span>
+        Acepto el{" "}
+        <a href={ligaAviso} target="_blank" rel="noreferrer" className="font-semibold underline">
+          aviso de privacidad
+        </a>{" "}
+        y soy mayor de edad.
+      </span>
+    </label>
+  );
+}
 
 /** Teléfono → código por WhatsApp → (la primera vez) «¿Eres…?» o registro. */
 export default function Acceso({
@@ -94,7 +110,7 @@ export default function Acceso({
           void intentar(async () => {
             const r = await api.verificar(slug, telefono, codigo);
             if (r.paso === "LISTO") onEntrar();
-            else if (r.paso === "CONFIRMAR") setPaso({ tipo: "confirmar", nombre: r.nombre });
+            else if (r.paso === "CONFIRMAR") setPaso({ tipo: "confirmar", nombre: r.nombre, pideAviso: r.pideAviso });
             else setPaso({ tipo: "registro" });
           });
         }}
@@ -106,7 +122,7 @@ export default function Acceso({
           }}
         />
         <h1 className="text-2xl font-extrabold">Escribe tu código</h1>
-        <p className={SUAVE}>Lo enviamos por WhatsApp al {telefono}. Vale 30 minutos.</p>
+        <p className={SUAVE}>Lo enviamos por WhatsApp al {telefonoConPrefijo(telefono)}. Vale 30 minutos.</p>
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Código de 6 dígitos
           <input
@@ -131,7 +147,7 @@ export default function Acceso({
   if (paso.tipo === "confirmar") {
     const responder = (soyYo: boolean) =>
       intentar(async () => {
-        const r = await api.confirmar(slug, soyYo);
+        const r = await api.confirmar(slug, soyYo, paso.pideAviso ? acepta : undefined);
         if (r.entro) onEntrar();
         else setPaso({ tipo: "recepcion" });
       });
@@ -139,13 +155,16 @@ export default function Acceso({
       <div className="flex flex-col gap-3">
         <h1 className="text-2xl font-extrabold">¿Eres {paso.nombre}?</h1>
         <p className={SUAVE}>Tu teléfono ya está registrado en recepción.</p>
+        {paso.pideAviso && <CasillaAviso ligaAviso={ligaAviso} acepta={acepta} onCambio={setAcepta} />}
         {alerta}
-        <button type="button" className={BOTON} disabled={enviando} onClick={() => void responder(true)}>
+        <button type="button" className={BOTON} disabled={enviando || (paso.pideAviso && !acepta)} onClick={() => void responder(true)}>
           Sí, soy yo
         </button>
         <button type="button" className={BOTON_SECUNDARIO} disabled={enviando} onClick={() => void responder(false)}>
           No soy yo
         </button>
+        {/* Debajo de los botones: al desaparecer no los mueve bajo el dedo. */}
+        {paso.pideAviso && !acepta && <p className={AVISO}>Si eres tú, marca la casilla para continuar.</p>}
       </div>
     );
   }
@@ -182,16 +201,7 @@ export default function Acceso({
         Correo (opcional)
         <input className={CAMPO} type="email" autoComplete="email" maxLength={200} value={correo} onChange={(e) => setCorreo(e.target.value)} />
       </label>
-      <label className="flex items-start gap-3 text-sm">
-        <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-        <span>
-          Acepto el{" "}
-          <a href={ligaAviso} target="_blank" rel="noreferrer" className="font-semibold underline">
-            aviso de privacidad
-          </a>{" "}
-          y soy mayor de edad.
-        </span>
-      </label>
+      <CasillaAviso ligaAviso={ligaAviso} acepta={acepta} onCambio={setAcepta} />
       {alerta}
       {!acepta && <p className={AVISO}>Marca la casilla para crear tu cuenta.</p>}
       <button type="submit" className={BOTON} disabled={enviando || !acepta || nombre.trim().length < 2}>

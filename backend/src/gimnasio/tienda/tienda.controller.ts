@@ -18,7 +18,6 @@ import {
 import type { Request, Response } from 'express';
 import type { Tenant } from '../../../generated/prisma/client';
 import { Public } from '../../auth/decorators/public.decorator';
-import { ipCliente } from '../../auth/limites.service';
 import { OPCIONES_COOKIE, leerCookie } from '../../portal/portal-sesion-http';
 import {
   AccesoSocioService,
@@ -52,8 +51,6 @@ export class CabeceraTiendaGuard implements CanActivate {
 }
 
 const contexto = (req: Request): ContextoSocio => ({
-  // El último salto de X-Forwarded-For lo agrega el proxy que nos conectó; lo que mande el cliente queda antes.
-  ip: ipCliente(req),
   userAgent: req.headers['user-agent'],
 });
 
@@ -84,12 +81,8 @@ export class TiendaGimnasioController {
 
   @HttpCode(200)
   @Post('acceso/pedir-codigo')
-  pedirCodigo(
-    @Gimnasio() t: Tenant,
-    @Body() dto: PedirCodigoSocioDto,
-    @Req() req: Request,
-  ) {
-    return this.acceso.pedirCodigo(t, dto.telefono, contexto(req));
+  pedirCodigo(@Gimnasio() t: Tenant, @Body() dto: PedirCodigoSocioDto) {
+    return this.acceso.pedirCodigo(t, dto.telefono);
   }
 
   @HttpCode(200)
@@ -115,7 +108,7 @@ export class TiendaGimnasioController {
       maxAge: LIMITES_SOCIO.vigenciaPasoSegundos * 1000,
     });
     return r.paso === 'CONFIRMAR'
-      ? { paso: r.paso, nombre: r.nombre }
+      ? { paso: r.paso, nombre: r.nombre, pideAviso: r.pideAviso }
       : { paso: r.paso };
   }
 
@@ -131,6 +124,7 @@ export class TiendaGimnasioController {
       t,
       leerCookie(req, cookiePaso(t.slug)),
       dto.soyYo,
+      dto.acepta === true,
       contexto(req),
     );
     res.clearCookie(cookiePaso(t.slug), OPCIONES_COOKIE);

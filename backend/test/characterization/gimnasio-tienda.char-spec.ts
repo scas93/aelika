@@ -315,11 +315,25 @@ describe('Gimnasio · tienda del socio', () => {
       const g = await gimnasio();
       await pedir(g);
       const bueno = ultimoCodigo();
-      for (let i = 0; i < 5; i++)
+      const bloqueado =
+        'Este código quedó bloqueado por demasiados intentos. Pide uno nuevo.';
+      for (let i = 0; i < 4; i++)
         expect((await verificar(g, otroCodigo(bueno))).status).toBe(401);
-      const v = await verificar(g, bueno);
-      expect(v.status).toBe(401);
-      expect(cookieDe(v)).toBe('');
+      expect((await verificar(g, otroCodigo(bueno))).body.message).toBe(
+        bloqueado,
+      );
+      // Los intentos siguientes siguen diciendo «bloqueado», no «venció».
+      for (const intento of [bueno, otroCodigo(bueno)]) {
+        const v = await verificar(g, intento);
+        expect([v.status, v.body.message]).toEqual([401, bloqueado]);
+        expect(cookieDe(v)).toBe('');
+      }
+      // Con un código nuevo se quita el bloqueo.
+      avanzar(61);
+      await pedir(g);
+      expect((await verificar(g, ultimoCodigo())).body).toEqual({
+        paso: 'REGISTRAR',
+      });
     });
 
     it('se reenvía a los 60 segundos; 5 por hora y 10 por día por teléfono', async () => {
@@ -342,23 +356,17 @@ describe('Gimnasio · tienda del socio', () => {
       expect(codigos).toHaveLength(10);
     });
 
-    it('100 por día y por negocio, con una sola alerta; una IP sola no agota el tope (60)', async () => {
+    it('100 por día y por negocio, con una sola alerta; no hay tope por IP (detrás del proxy es compartida)', async () => {
       const g = await gimnasio();
       const otro = await gimnasio('otro-gym');
-      const desde = (i: number, ip: string, gym = g) =>
+      const desde = (i: number, gym = g) =>
         post(gym, '/acceso/pedir-codigo', {
           telefono: `55000${String(i).padStart(5, '0')}`,
-        }).set('X-Forwarded-For', ip);
-      for (let i = 0; i < 60; i++)
-        expect((await desde(i, '10.0.0.1')).status).toBe(200);
-      expect((await desde(60, '10.0.0.1')).status).toBe(429);
-      // Lo que escriba quien llama queda antes del último salto: no le sirve para esquivar el tope.
-      expect((await desde(61, '9.9.9.9, 10.0.0.1')).status).toBe(429);
-      for (let i = 100; i < 140; i++)
-        expect((await desde(i, '10.0.0.2')).status).toBe(200);
-      expect((await desde(200, '10.0.0.3')).status).toBe(429);
-      expect((await desde(201, '10.0.0.4')).status).toBe(429);
-      expect((await desde(202, '10.0.0.1', otro)).status).toBe(200);
+        }).set('X-Forwarded-For', '10.0.0.1');
+      for (let i = 0; i < 100; i++) expect((await desde(i)).status).toBe(200);
+      expect((await desde(100)).status).toBe(429);
+      expect((await desde(101)).status).toBe(429);
+      expect((await desde(102, otro)).status).toBe(200);
       const alertas = espia.mock.calls.filter(([m]) =>
         String(m).startsWith('Tope diario'),
       );
@@ -411,7 +419,11 @@ describe('Gimnasio · tienda del socio', () => {
       expect(alta.status).toBe(201);
       await pedir(g);
       const v = await verificar(g, ultimoCodigo());
-      expect(v.body).toEqual({ paso: 'CONFIRMAR', nombre: 'Mariana L.' });
+      expect(v.body).toEqual({
+        paso: 'CONFIRMAR',
+        nombre: 'Mariana L.',
+        pideAviso: true,
+      });
       // Antes de confirmar no hay sesión; registrarse encima tampoco se puede.
       expect((await get(g, '/yo', cookieDe(v))).status).toBe(401);
       expect(
@@ -424,10 +436,16 @@ describe('Gimnasio · tienda del socio', () => {
           )
         ).status,
       ).toBe(401);
+      // Sin aceptar el aviso no entra, y el paso sigue sirviendo.
+      for (const cuerpo of [{ soyYo: true }, { soyYo: true, acepta: false }])
+        expect(
+          (await post(g, '/acceso/confirmar', cuerpo, cookieDe(v))).status,
+        ).toBe(400);
+      expect(await s.h.prisma.sesionSocio.count()).toBe(0);
       const r = await post(
         g,
         '/acceso/confirmar',
-        { soyYo: true },
+        { soyYo: true, acepta: true },
         cookieDe(v),
       );
       expect(r.body).toEqual({ entro: true });
@@ -440,12 +458,54 @@ describe('Gimnasio · tienda del socio', () => {
       expect(socios).toHaveLength(1);
       expect(socios[0]).toMatchObject({ creadoPorOrigen: 'PANEL' });
       expect(socios[0].telefonoVerificadoAt).not.toBeNull();
+      expect(socios[0].aceptoAvisoAt).not.toBeNull();
+      expect(socios[0].avisoVersion).toBe('borrador-1');
       // La siguiente vez ya no se pregunta.
       avanzar(61);
       await pedir(g);
       expect((await verificar(g, ultimoCodigo())).body).toEqual({
         paso: 'LISTO',
       });
+    });
+
+    it('quien ya aceptó el aviso no lo repite; una sesión sin aceptación deja de valer', async () => {
+      const g = await gimnasio();
+      const cookie = await registrar(g);
+      const socio = await s.h.prisma.socioGimnasio.findFirstOrThrow({
+        where: { tenantId: g.tenant.id },
+      });
+      // Recepción corrige el teléfono: hay que volver a confirmar, pero el aviso ya estaba aceptado.
+      await g
+        .panel()
+        .patch(`/gimnasio/socios/${socio.id}`)
+        .send({ nombre: socio.nombre, telefono: '5599990000' });
+      await pedir(g, '5599990000');
+      const v = await verificar(g, ultimoCodigo(), '5599990000');
+      expect(v.body).toMatchObject({ paso: 'CONFIRMAR', pideAviso: false });
+      const r = await post(
+        g,
+        '/acceso/confirmar',
+        { soyYo: true },
+        cookieDe(v),
+      );
+      expect(r.body).toEqual({ entro: true });
+      const despues = await s.h.prisma.socioGimnasio.findUniqueOrThrow({
+        where: { id: socio.id },
+      });
+      expect(despues.aceptoAvisoAt).toEqual(socio.aceptoAvisoAt);
+
+      // Sesión abierta antes de exigir el aviso (socio de recepción sin aceptación).
+      await s.h.prisma.socioGimnasio.update({
+        where: { id: socio.id },
+        data: { aceptoAvisoAt: null, avisoVersion: null },
+      });
+      expect((await get(g, '/yo', cookieDe(r))).status).toBe(401);
+      expect((await get(g, '/yo', cookie)).status).toBe(401);
+      avanzar(61);
+      await pedir(g, '5599990000');
+      expect(
+        (await verificar(g, ultimoCodigo(), '5599990000')).body,
+      ).toMatchObject({ paso: 'CONFIRMAR', pideAviso: true });
     });
 
     it('si responde que no es él, no entra ni ve nada y el pase ya no sirve', async () => {

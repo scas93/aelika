@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   api,
+  faltaPara,
   fechaConAnio,
   fechaLarga,
   textoCancelacion,
@@ -18,17 +19,31 @@ const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message 
 
 const clasesDe = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`;
 
+const ESTADO_PAQUETE: Partial<Record<Socio["estadoPaquete"], [string, string]>> = {
+  ACTIVO: ["Activo", "bg-emerald-50 text-emerald-800"],
+  POR_VENCER: ["Por vencer", "bg-amber-50 text-amber-900"],
+  VENCIDO: ["Vencido", "bg-red-50 text-red-700"],
+  SIN_CLASES: ["Sin clases", "bg-red-50 text-red-700"],
+};
+
+function ChipEstado({ socio }: { socio: Socio }) {
+  const estado = ESTADO_PAQUETE[socio.estadoPaquete];
+  return estado ? <span className={`self-start rounded-full px-2 py-0.5 text-xs font-semibold ${estado[1]}`}>{estado[0]}</span> : null;
+}
+
 function TarjetaPaquete({ socio }: { socio: Socio }) {
   const p = socio.paquete;
   if (!p)
     return (
       <div className={`${TARJETA} flex flex-col gap-1`}>
+        <ChipEstado socio={socio} />
         <span className="font-semibold">{socio.tuvoPaquete ? "Tu paquete venció" : "Todavía no tienes paquete"}</span>
         <span className={SUAVE}>{SIN_PAQUETE}</span>
       </div>
     );
   return (
     <div className={`${TARJETA} flex flex-col gap-1`}>
+      <ChipEstado socio={socio} />
       <span className="text-sm font-semibold text-black/60">{p.nombre}</span>
       <span className="text-3xl font-extrabold">
         {p.ilimitado ? "Ilimitado" : p.clasesRestantes}
@@ -53,13 +68,13 @@ function CambiosDelGimnasio({ socio }: { socio: Socio }) {
           <strong>
             El gimnasio canceló {r.estado === "CLASE_CANCELADA" ? "la clase" : "tu reservación"} de {r.disciplina}
           </strong>{" "}
-          del {fechaLarga(r.fecha)} a las {r.hora}. Se te devolvió la clase.
+          del {fechaLarga(r.fecha)} a las {r.hora}. Te devolvimos la clase. Ya está de nuevo en tu paquete.
         </p>
       ))}
       {movidas.map((r) => (
         <p key={r.id} role="status" className={AVISO}>
-          <strong>El gimnasio cambió el horario de {r.disciplina}:</strong> ahora es el {fechaLarga(r.fecha)} a las {r.hora}. Si
-          no te queda, puedes cancelar sin perder la clase.
+          <strong>El gimnasio movió la clase de {r.disciplina}:</strong> ahora es el {fechaLarga(r.fecha)} a las {r.hora}. Puedes
+          cancelar sin costo.
         </p>
       ))}
     </>
@@ -74,6 +89,11 @@ export function InicioSocio({ socio, ir }: { socio: Socio; ir: (vista: string) =
       <h1 className="text-2xl font-extrabold">Hola, {socio.nombre.split(" ")[0]}</h1>
       <CambiosDelGimnasio socio={socio} />
       <TarjetaPaquete socio={socio} />
+      {!socio.paquete && (
+        <button type="button" className={BOTON_SECUNDARIO} onClick={() => ir("paquetes")}>
+          Ver paquetes
+        </button>
+      )}
       {proxima && (
         <div className={`${TARJETA} flex flex-col`}>
           <span className={SUAVE}>Tu próxima clase</span>
@@ -92,6 +112,52 @@ export function InicioSocio({ socio, ir }: { socio: Socio; ir: (vista: string) =
         onClick={() => ir("reservaciones")}
       />
       <OpcionMenu titulo="Mi paquete" detalle="Saldo, vigencia y paquete en cola" onClick={() => ir("paquete")} />
+    </div>
+  );
+}
+
+function DatosClase({ clase }: { clase: ClaseTienda }) {
+  const filas: [string, string][] = [
+    ["Día", fechaLarga(clase.fecha)],
+    ["Hora", `${clase.hora} a ${clase.horaFin}`],
+    ["Instructor", clase.instructor],
+    ["Lugares", String(clase.disponibles)],
+  ];
+  return (
+    <dl className={`${TARJETA} flex flex-col gap-2`}>
+      {filas.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-3">
+          <dt className={SUAVE}>{k}</dt>
+          <dd className="text-sm font-semibold first-letter:uppercase">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Lo que ve un visitante al tocar una clase. Sin `onEntrar` (no hay forma de mandar el código) se le manda a recepción. */
+export function DetalleClaseVisitante({
+  clase,
+  onAtras,
+  onEntrar,
+}: {
+  clase: ClaseTienda;
+  onAtras: () => void;
+  onEntrar?: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Atras onClick={onAtras} />
+      <h1 className="text-2xl font-extrabold">{clase.disciplina}</h1>
+      <DatosClase clase={clase} />
+      {clase.estado === "LLENA" && <p className={AVISO}>Esta clase está llena.</p>}
+      {onEntrar ? (
+        <button type="button" className={BOTON} onClick={onEntrar}>
+          Entra para reservar
+        </button>
+      ) : (
+        <p className={AVISO}>Para reservar, pregunta en recepción.</p>
+      )}
     </div>
   );
 }
@@ -136,31 +202,23 @@ export function DetalleClase({
     }
   }
 
-  const filas: [string, string][] = [
-    ["Día", fechaLarga(clase.fecha)],
-    ["Hora", `${clase.hora} a ${clase.horaFin}`],
-    ["Instructor", clase.instructor],
-    ["Lugares", String(clase.disponibles)],
-  ];
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} />
       <h1 className="text-2xl font-extrabold">{clase.disciplina}</h1>
-      <dl className={`${TARJETA} flex flex-col gap-2`}>
-        {filas.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-3">
-            <dt className={SUAVE}>{k}</dt>
-            <dd className="text-sm font-semibold first-letter:uppercase">{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <DatosClase clase={clase} />
       {bloqueo && <p className={AVISO}>{bloqueo}</p>}
       {error && (
         <p role="alert" className={ERROR}>
           {error}
         </p>
       )}
-      {!bloqueo && socio.paquete && !socio.paquete.ilimitado && <p className={SUAVE}>Se usará 1 clase de tu paquete.</p>}
+      {!bloqueo && socio.paquete && !socio.paquete.ilimitado && (
+        <p className={SUAVE}>
+          Se usará 1 clase de tu paquete.
+          {socio.paquete.clasesRestantes !== null && ` Te quedarán ${socio.paquete.clasesRestantes - 1}.`}
+        </p>
+      )}
       <button type="button" className={BOTON} disabled={!!bloqueo || enviando} onClick={() => void reservar()}>
         Confirmar reserva
       </button>
@@ -199,7 +257,7 @@ export function Reservaciones({
   onError: (e: unknown) => void;
   ir: (vista: string) => void;
 }) {
-  const [porCancelar, setPorCancelar] = useState<ReservacionSocio | null>(null);
+  const [porCancelar, setPorCancelar] = useState<(ReservacionSocio & { falta: string }) | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const porVenir = socio.reservaciones.filter((r) => r.porVenir);
@@ -246,7 +304,7 @@ export function Reservaciones({
               <span className={SUAVE}>
                 {r.devolveria ? "Si cancelas, se te devuelve la clase." : "Si cancelas ahora, pierdes la clase."}
               </span>
-              <button type="button" className={BOTON_SECUNDARIO} onClick={() => setPorCancelar(r)}>
+              <button type="button" className={BOTON_SECUNDARIO} onClick={() => setPorCancelar({ ...r, falta: faltaPara(r.inicio, Date.now()) })}>
                 Cancelar clase
               </button>
             </>
@@ -276,7 +334,7 @@ export function Reservaciones({
           <div className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5">
             <h2 className="text-lg font-bold">¿Cancelar tu clase?</h2>
             <p className="text-sm">
-              {porCancelar.disciplina}, {fechaLarga(porCancelar.fecha)} a las {porCancelar.hora}.{" "}
+              {porCancelar.disciplina}, {fechaLarga(porCancelar.fecha)} a las {porCancelar.hora}. {porCancelar.falta}.{" "}
               {porCancelar.devolveria ? "Se te devuelve la clase." : "Ya falta muy poco, así que no se te devuelve la clase."}
             </p>
             <button type="button" className={BOTON_SECUNDARIO} onClick={() => setPorCancelar(null)}>
@@ -308,7 +366,7 @@ export function MiPaquete({ socio, onAtras, ir }: { socio: Socio; onAtras: () =>
           </span>
           {cola.empiezaComoMaximoEl && (
             <span className={SUAVE}>
-              Empieza como máximo el {fechaConAnio(cola.empiezaComoMaximoEl)}, o antes si se acaban tus clases.
+              Empieza como máximo el {fechaConAnio(cola.empiezaComoMaximoEl)}, o antes si se agotan las clases.
             </span>
           )}
         </div>

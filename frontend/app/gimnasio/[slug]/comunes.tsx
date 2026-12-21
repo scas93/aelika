@@ -72,7 +72,7 @@ export function Horario({ horario, onElegir }: { horario: HorarioTienda; onElegi
         ))}
       </div>
       <p className="text-sm font-semibold first-letter:uppercase">{fechaLarga(dia)}</p>
-      {delDia.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>No hay clases este día.</p>}
+      {delDia.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>No hay clases este día. Elige otro día.</p>}
       {delDia.map((c) => {
         const cancelada = c.estado === "CANCELADA";
         const contenido = (
@@ -112,14 +112,20 @@ export function ListaPaquetes({ paquetes }: { paquetes: PaqueteTienda[] }) {
       {paquetes.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>Pregunta en recepción por los paquetes.</p>}
       {paquetes.map((p) => (
         <div key={p.id} className={`${TARJETA} flex items-center justify-between gap-3`}>
-          <div className="flex flex-col">
+          <div className="flex flex-col items-start">
+            {p.masElegido && (
+              <span className="mb-1 rounded-full bg-marca px-2 py-0.5 text-xs font-semibold text-marca-texto">Más elegido</span>
+            )}
             <span className="font-semibold">{p.nombre}</span>
             <span className={SUAVE}>
               {p.clases === null ? "Clases ilimitadas" : `${p.clases} ${p.clases === 1 ? "clase" : "clases"}`} ·{" "}
               {p.vigenciaDias} {p.vigenciaDias === 1 ? "día" : "días"}
             </span>
           </div>
-          <span className="text-lg font-bold">{precio.format(Number(p.precio))}</span>
+          <span className="flex shrink-0 flex-col items-end">
+            <span className="text-lg font-bold">{precio.format(Number(p.precio))}</span>
+            {p.precioPorClase && <span className={SUAVE}>{precio.format(Number(p.precioPorClase))} por clase</span>}
+          </span>
         </div>
       ))}
     </div>

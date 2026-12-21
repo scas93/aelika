@@ -7,6 +7,7 @@ import { colorDeMarca } from "@/lib/marca";
 import {
   api,
   TiendaGimnasioError,
+  fechaConAnio,
   type ClaseTienda,
   type HorarioTienda,
   type InfoGimnasio,
@@ -14,8 +15,8 @@ import {
   type Socio,
 } from "@/lib/gimnasio-tienda-api";
 import Acceso from "./acceso";
-import { Atras, ERROR, EXITO, AVISO, Horario, ListaPaquetes, OpcionMenu, SUAVE } from "./comunes";
-import { DetalleClase, InicioSocio, MiPaquete, Reservaciones } from "./socio";
+import { Atras, ERROR, EXITO, AVISO, Horario, ListaPaquetes, OpcionMenu, SUAVE, TARJETA } from "./comunes";
+import { DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
 
 interface Datos {
   info: InfoGimnasio;
@@ -152,6 +153,14 @@ export default function TiendaGimnasio() {
         onError={alFallar}
       />
     );
+  else if (!socio && vista === "clase" && clase)
+    contenido = (
+      <DetalleClaseVisitante
+        clase={clase}
+        onAtras={() => ir("horario")}
+        onEntrar={info.accesoDisponible ? () => ir("entrar") : undefined}
+      />
+    );
   else if (socio && vista === "reservaciones")
     contenido = (
       <Reservaciones
@@ -172,18 +181,24 @@ export default function TiendaGimnasio() {
       <div className="flex flex-col gap-3">
         <Atras onClick={inicio} />
         <h1 className="text-2xl font-extrabold">{socio ? "Reservar clase" : "Clases y horarios"}</h1>
-        {!socio && <p className={SUAVE}>Para reservar, entra como socio.</p>}
+        {!socio && <p className={SUAVE}>Toca una clase para ver el detalle.</p>}
+        {socio?.paquete && socio.reservaHasta && (
+          <div className={TARJETA}>
+            <p className="font-semibold">
+              {socio.paquete.clasesRestantes === null
+                ? "Tienes clases ilimitadas"
+                : `Tienes ${socio.paquete.clasesRestantes} ${socio.paquete.clasesRestantes === 1 ? "clase" : "clases"}`}
+            </p>
+            <p className={SUAVE}>Puedes reservar clases hasta el {fechaConAnio(socio.reservaHasta)}.</p>
+          </div>
+        )}
         {socio && !socio.puedeReservar && <p className={AVISO}>Para reservar necesitas un paquete vigente. Cómpralo en recepción.</p>}
         <Horario
           horario={horario}
-          onElegir={
-            socio
-              ? (c) => {
-                  setClaseId(c.id);
-                  ir("clase");
-                }
-              : undefined
-          }
+          onElegir={(c) => {
+            setClaseId(c.id);
+            ir("clase");
+          }}
         />
       </div>
     );

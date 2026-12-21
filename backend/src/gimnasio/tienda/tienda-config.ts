@@ -8,11 +8,6 @@ export const LIMITES_SOCIO = {
   codigosPorTelefonoHora: 5,
   codigosPorTelefonoDia: 10,
   codigosPorNegocioDia: 100,
-  /**
-   * Por gimnasio y por el salto que conectó con la API. Detrás de la tienda esa IP puede ser compartida entre socios, por eso no
-   * es más bajo; va por debajo del tope del negocio para que una sola IP no lo agote.
-   */
-  codigosPorIpDia: 60,
   intentosPorCodigo: 5,
   vigenciaCodigoSegundos: 30 * 60,
   /** Al reenviar se repite el código vigente solo si aún le queda al menos esto. */

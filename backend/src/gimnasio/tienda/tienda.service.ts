@@ -8,7 +8,12 @@ import {
   sumarDiasFecha,
 } from '../../common/horario';
 import { aClase } from '../clases.service';
-import { agotada, resolverCompras } from '../compras';
+import {
+  agotada,
+  estadoDelSocio,
+  finEfectivo,
+  resolverCompras,
+} from '../compras';
 import {
   aBase,
   aCompraVista,
@@ -142,6 +147,9 @@ export class TiendaGimnasioService {
       nombre: p.nombre,
       clases: p.clases,
       precio: p.precio.toFixed(2),
+      precioPorClase:
+        p.clases && p.clases > 1 ? p.precio.div(p.clases).toFixed(2) : null,
+      masElegido: p.masElegido,
       vigenciaDias: p.vigenciaDias,
     }));
   }
@@ -185,6 +193,7 @@ export class TiendaGimnasioService {
       puedeCancelar: v.puedeCancelar,
       marcada: v.marcada,
       devolveria: v.devolveria,
+      inicio: v.inicio,
       porVenir: v.estado === 'ACTIVA' && new Date(v.inicio) > ahora,
     }));
   }
@@ -203,9 +212,27 @@ export class TiendaGimnasioService {
     const activa = res.activa ? vista(res.activa.id) : null;
     const cola = res.enCola ? vista(res.enCola.id) : null;
     const reservaciones = await this.reservacionesDe(s, ahora);
+    const hoy = fechaEnMexico(ahora);
+    // Se puede reservar hasta lo que ocurra primero: fin de la vigencia con saldo o fin de la ventana de 8 días.
+    const finConSaldo = res.vigentes
+      .filter((v) => !agotada(v))
+      .map((v) => finEfectivo(v))
+      .sort()
+      .at(-1);
+    const ventana = ultimoDiaReservable(hoy);
     return {
       nombre: s.socio.nombre,
-      hoy: fechaEnMexico(ahora),
+      hoy,
+      estadoPaquete: estadoDelSocio(
+        res,
+        ahora,
+        reservaciones.some((r) => r.porVenir),
+      ),
+      reservaHasta: finConSaldo
+        ? finConSaldo < ventana
+          ? finConSaldo
+          : ventana
+        : null,
       horasCancelacion: s.tenant.horasCancelacionGimnasio,
       /** Paquete vigente (con dos, el saldo de ambos); null si no tiene. */
       paquete:
