@@ -3166,7 +3166,33 @@ export interface PaqueteVendible {
 
 export type DatosSocio = { nombre: string; telefono: string };
 
-export type DatosCompra = { paqueteId: string; llave: string } & ({ socioId: string; socio?: undefined } | { socio: DatosSocio; socioId?: undefined });
+export type DatosCompra = { paqueteId: string; llave: string; solicitudId?: string } & ({ socioId: string; socio?: undefined } | { socio: DatosSocio; socioId?: undefined });
+
+/** Un paquete que el socio pidió en la tienda para pagarlo en recepción. */
+export interface SolicitudPanel {
+  id: string;
+  paqueteId: string;
+  paquete: string;
+  precio: string;
+  clases: number | null;
+  vigenciaDias: number;
+  pidioEl: string;
+  pagarAntesDel: string;
+  socio: SocioGimnasio;
+  caduca: "HOY" | "MANANA" | null;
+  /** null con `impedimento`: ya no se puede confirmar. */
+  seActiva: "HOY" | "COLA" | null;
+  impedimento: string | null;
+}
+
+export const fetchSolicitudes = (token: string, socioId?: string) =>
+  request<SolicitudPanel[]>(`/gimnasio/solicitudes${socioId ? `?socioId=${socioId}` : ""}`, { headers: authHeaders(token) });
+export const fetchSolicitudesResumen = (token: string) =>
+  request<{ pendientes: number }>("/gimnasio/solicitudes/resumen", { headers: authHeaders(token) });
+export const confirmarSolicitud = (token: string, id: string) =>
+  request<{ socio: { id: string; nombre: string }; compra: CompraPaqueteVista }>(`/gimnasio/solicitudes/${id}/confirmar`, conCuerpo(token, "POST", {}));
+export const descartarSolicitud = (token: string, id: string, motivo?: string) =>
+  request<{ ok: true }>(`/gimnasio/solicitudes/${id}/descartar`, conCuerpo(token, "POST", motivo ? { motivo } : {}));
 
 export const fetchSocios = (token: string, { q, pagina }: { q?: string; pagina?: number } = {}) => {
   const params = new URLSearchParams();

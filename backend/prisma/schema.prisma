@@ -173,6 +173,7 @@ model Tenant {
   gimnasioPlantillaNombre      String?
   gimnasioPlantillaIdioma      String?
   sesionesSocio                SesionSocio[]
+  solicitudesPaquete SolicitudPaquete[]
   // Calendario del portal del cliente B2B (Fase 4, 4c). Todo en hora de Ciudad de México. Ver
   // docs/diseno-operacion.md ("Reglas de pedido") y backend/src/portal/portal-calendario.ts.
   // Hora de entrega "HH:mm" (la misma para todas las entregas del negocio).
@@ -2119,7 +2120,8 @@ model SocioGimnasio {
   reservaciones        Reservacion[]
   movimientos          MovimientoClases[]
 
-  sesiones SesionSocio[]
+  sesiones    SesionSocio[]
+  solicitudes SolicitudPaquete[]
 
   @@unique([tenantId, telefono])
   @@index([tenantId, nombre])
@@ -2188,6 +2190,7 @@ model CompraPaquete {
   socio           SocioGimnasio       @relation(fields: [socioId], references: [id])
   reservaciones   Reservacion[]
   movimientos     MovimientoClases[]
+  solicitud       SolicitudPaquete?
 
   @@unique([tenantId, llave])
   @@index([tenantId, socioId, confirmadaAt])
@@ -2324,4 +2327,49 @@ model SesionSocio {
 
   @@index([tenantId, socioId])
   @@map("sesiones_socio")
+}
+
+/// Gimnasio, etapa 4b. Guardado; «caducada» NO se guarda: es una PENDIENTE cuyo `ultimoDia` ya pasó (se calcula al leer).
+enum EstadoSolicitudPaquete {
+  PENDIENTE
+  CONFIRMADA
+  DESCARTADA
+  CANCELADA
+}
+
+/// Un socio pide un paquete para pagarlo en recepción. NO es una compra: al confirmar el pago se crea la `CompraPaquete`.
+/// Nombre, precio, clases y vigencia son los que el socio vio al pedir.
+model SolicitudPaquete {
+  id                String                 @id @default(uuid())
+  tenantId          String
+  socioId           String
+  paqueteId         String
+  /// Llave del intento (la genera la pantalla): reenviarla no crea otra solicitud.
+  llave             String
+  nombrePaquete     String
+  precio            Decimal                @db.Decimal(10, 2)
+  /// null = ilimitado.
+  clases            Int?
+  vigenciaDias      Int
+  estado            EstadoSolicitudPaquete @default(PENDIENTE)
+  /// El socio mientras la solicitud ocupa su único lugar de pendiente; null en cualquier otro caso. Único = una por socio.
+  pendienteDe       String?                @unique
+  /// Día 1 (Ciudad de México) y último día en que se puede pagar (día 3).
+  diaSolicitud      DateTime               @db.Date
+  ultimoDia         DateTime               @db.Date
+  creadaAt          DateTime               @default(now())
+  /// Quién y cuándo la confirmó, descartó o canceló. Con origen SOCIO, el id es el del socio.
+  resueltaAt        DateTime?
+  resueltaPorId     String?
+  resueltaPorOrigen OrigenAutor?
+  motivo            String?
+  compraId          String?                @unique
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id])
+  socio             SocioGimnasio          @relation(fields: [socioId], references: [id], onDelete: Cascade)
+  compra            CompraPaquete?         @relation(fields: [compraId], references: [id])
+
+  @@unique([tenantId, llave])
+  @@index([tenantId, estado, ultimoDia])
+  @@index([tenantId, socioId, creadaAt])
+  @@map("solicitudes_paquete")
 }

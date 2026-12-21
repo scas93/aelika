@@ -2,15 +2,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  confirmarSolicitud,
   fetchPaquetesVendibles,
   fetchSocios,
+  fetchSolicitudes,
   registrarCompra,
   type DatosCompra,
   type PaqueteVendible,
   type SocioEnLista,
   type SocioGimnasio,
+  type SolicitudPanel,
 } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
+import { avisarPendientes } from "../pendientes-aviso";
 import { MSG_TELEFONO, clasesTexto, dinero, fechaConAnio, telefonoBonito, telefonoGimnasio } from "../modelo";
 import { Campo, ErrorBanner, Nota, TEXTO_SUAVE, mensajeDe, useCarga } from "../ui";
 import Button from "../../_components/Button";
@@ -50,6 +54,22 @@ export default function RegistrarCompra({
   const [error, setError] = useState<string | null>(null);
   const [hecho, setHecho] = useState<{ enCola: boolean; socio: string; paquete: string; empiezaComoMaximoEl: string | null; reutilizada: boolean } | null>(null);
 
+  // Lo que el socio elegido pidió en la tienda y aún no paga. `vuelta` la relee tras un error (pudo cambiar).
+  const socioId = origen === "existente" ? (elegido?.id ?? null) : null;
+  const [vuelta, setVuelta] = useState(0);
+  const [hallada, setHallada] = useState<SolicitudPanel | null>(null);
+  useEffect(() => {
+    if (!socioId) return;
+    let vivo = true;
+    Promise.resolve(fetchSolicitudes(token, socioId))
+      .then((r) => vivo && setHallada(r?.[0] ?? null))
+      .catch(() => vivo && setHallada(null));
+    return () => {
+      vivo = false;
+    };
+  }, [token, socioId, vuelta]);
+  const solicitud = hallada && hallada.socio.id === socioId ? hallada : null;
+
   // Misma llave mientras no cambie lo que se está vendiendo.
   const firma = `${origen}|${elegido?.id ?? ""}|${origen === "nuevo" ? telefonoGimnasio(telefono) ?? telefono : ""}|${paqueteId ?? ""}`;
   const [llave, setLlave] = useState(() => ({ firma, valor: nuevaLlave() }));
@@ -69,7 +89,9 @@ export default function RegistrarCompra({
     return () => clearTimeout(t);
   }, [busqueda, origen, socioInicial, token]);
 
-  const paquete = paquetes?.find((p) => p.id === paqueteId) ?? null;
+  const elegidoDeLista = paquetes?.find((p) => p.id === paqueteId) ?? null;
+  // El mismo paquete que pidió se cobra al precio que vio.
+  const paquete = elegidoDeLista && solicitud?.paqueteId === elegidoDeLista.id ? { ...elegidoDeLista, precio: solicitud.precio } : elegidoDeLista;
   const diez = telefonoGimnasio(telefono);
   const errores = {
     socio: origen === "existente" && !elegido ? "Elige al socio." : undefined,
@@ -86,14 +108,39 @@ export default function RegistrarCompra({
     if (hayErrores) return;
     setEnviando(true);
     setError(null);
-    const base = { paqueteId: paquete!.id, llave: llave.valor };
+    const base = { paqueteId: paquete!.id, llave: llave.valor, ...(solicitud ? { solicitudId: solicitud.id } : {}) };
     const cuerpo: DatosCompra = origen === "existente" ? { ...base, socioId: elegido!.id } : { ...base, socio: { nombre: nombre.trim(), telefono: diez! } };
     try {
       const r = await registrarCompra(token, cuerpo);
       setHecho({ enCola: r.enCola, socio: r.socio.nombre, paquete: r.compra.paquete, empiezaComoMaximoEl: r.compra.empiezaComoMaximoEl, reutilizada: r.reutilizada });
+      avisarPendientes();
       onRegistrada();
     } catch (err) {
       setError(mensajeDe(err, "No se pudo registrar la compra"));
+      setVuelta((n) => n + 1);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function confirmarPendiente(s: SolicitudPanel) {
+    if (enviando) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await confirmarSolicitud(token, s.id);
+      setHecho({
+        enCola: r.compra.estado === "EN_COLA",
+        socio: r.socio.nombre,
+        paquete: r.compra.paquete,
+        empiezaComoMaximoEl: r.compra.empiezaComoMaximoEl,
+        reutilizada: false,
+      });
+      avisarPendientes();
+      onRegistrada();
+    } catch (err) {
+      setError(mensajeDe(err, "No se pudo confirmar el pago"));
+      setVuelta((n) => n + 1);
     } finally {
       setEnviando(false);
     }
@@ -190,6 +237,22 @@ export default function RegistrarCompra({
             </>
           )}
 
+          {solicitud && (
+            <Nota titulo={`${solicitud.socio.nombre} tiene una solicitud pendiente`}>
+              Pidió {solicitud.paquete}, {dinero(solicitud.precio)}, y debe pagarlo antes del {fechaConAnio(solicitud.pagarAntesDel)}. Si
+              registras otro paquete, esa solicitud se descarta.
+              {solicitud.impedimento ? (
+                <span className="mt-1 block">{solicitud.impedimento}</span>
+              ) : (
+                <span className="mt-2 block">
+                  <Button type="button" size="barra" disabled={enviando} onClick={() => void confirmarPendiente(solicitud)}>
+                    Confirmar esta solicitud
+                  </Button>
+                </span>
+              )}
+            </Nota>
+          )}
+
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-semibold text-admin-ink">Paquete</legend>
             {!paquetes ? (
@@ -206,7 +269,7 @@ export default function RegistrarCompra({
                       {clasesTexto(p.clases)} · {p.vigenciaDias} días
                     </span>
                   </span>
-                  <span className="font-semibold text-admin-ink">{dinero(p.precio)}</span>
+                  <span className="font-semibold text-admin-ink">{dinero(solicitud?.paqueteId === p.id ? solicitud.precio : p.precio)}</span>
                 </label>
               ))
             )}

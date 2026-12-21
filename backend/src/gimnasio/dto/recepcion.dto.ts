@@ -48,6 +48,19 @@ export class RegistrarCompraDto {
   @ValidateNested()
   @Type(() => DatosSocioDto)
   socio?: DatosSocioDto;
+
+  /** La solicitud pendiente del socio que quien registra ya vio en pantalla. */
+  @IsOptional()
+  @IsString()
+  solicitudId?: string;
+}
+
+export class DescartarSolicitudDto {
+  @IsOptional()
+  @Transform(recortar)
+  @IsString()
+  @MaxLength(200, { message: 'El motivo no puede pasar de 200 caracteres.' })
+  motivo?: string;
 }
 
 /** Deshacer y anular piden un motivo en texto libre. */

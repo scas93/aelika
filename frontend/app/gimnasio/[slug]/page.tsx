@@ -15,8 +15,9 @@ import {
   type Socio,
 } from "@/lib/gimnasio-tienda-api";
 import Acceso from "./acceso";
-import { Atras, ERROR, EXITO, AVISO, Horario, ListaPaquetes, OpcionMenu, SUAVE, TARJETA } from "./comunes";
+import { Atras, BOTON, ERROR, EXITO, AVISO, Horario, ListaPaquetes, OpcionMenu, SUAVE, TARJETA } from "./comunes";
 import { DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
+import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
 
 interface Datos {
   info: InfoGimnasio;
@@ -50,6 +51,8 @@ export default function TiendaGimnasio() {
   const [fallo, setFallo] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<{ texto: string; clase: string } | null>(null);
   const [claseId, setClaseId] = useState<string | null>(null);
+  /** El paquete que llega marcado a «Comprar paquete» («Pedir de nuevo»). */
+  const [paqueteInicial, setPaqueteInicial] = useState<string | null>(null);
 
   const recargar = useCallback(async () => {
     try {
@@ -114,13 +117,58 @@ export default function TiendaGimnasio() {
     }
   }
 
+  const pendiente = socio?.solicitud?.estado === "PENDIENTE" ? socio.solicitud : null;
+  /** Tras pedir o cambiar: primero se lee la solicitud y luego se enseña cómo pagarla. */
+  const alPedir = async () => {
+    await recargar();
+    setPaqueteInicial(null);
+    ir("recepcion");
+  };
+  const alCancelar = async () => {
+    await recargar();
+    ir("inicio");
+    setMensaje({ texto: "Cancelaste tu solicitud. No se hizo ningún cobro.", clase: EXITO });
+  };
+
   let contenido: React.ReactNode;
-  if (vista === "paquetes")
+  if (socio && vista === "recepcion" && pendiente)
+    contenido = <PagarEnRecepcion negocio={info.nombre} solicitud={pendiente} onListo={inicio} />;
+  else if (socio && vista === "paquetes" && pendiente)
+    contenido = (
+      <SolicitudExistente
+        slug={slug}
+        solicitud={pendiente}
+        onAtras={inicio}
+        onCambiar={() => ir("cambiar")}
+        onCancelada={alCancelar}
+        onError={alFallar}
+      />
+    );
+  else if (socio && (vista === "paquetes" || (vista === "cambiar" && pendiente)))
+    contenido = (
+      <ElegirPaquete
+        key={vista}
+        slug={slug}
+        socio={socio}
+        paquetes={paquetes}
+        inicial={paqueteInicial}
+        reemplaza={vista === "cambiar" ? (pendiente ?? undefined) : undefined}
+        onAtras={inicio}
+        onPedida={alPedir}
+        onError={alFallar}
+      />
+    );
+  else if (vista === "paquetes")
     contenido = (
       <div className="flex flex-col gap-3">
         <Atras onClick={inicio} />
         <h1 className="text-2xl font-extrabold">Paquetes</h1>
         <ListaPaquetes paquetes={paquetes} />
+        {info.accesoDisponible && (
+          <button type="button" className={BOTON} onClick={() => ir("entrar")}>
+            Entra para pedir un paquete
+          </button>
+        )}
       </div>
     );
   else if (!socio && vista === "entrar" && info.accesoDisponible)
@@ -192,7 +240,7 @@ export default function TiendaGimnasio() {
             <p className={SUAVE}>Puedes reservar clases hasta el {fechaConAnio(socio.reservaHasta)}.</p>
           </div>
         )}
-        {socio && !socio.puedeReservar && <p className={AVISO}>Para reservar necesitas un paquete vigente. Cómpralo en recepción.</p>}
+        {socio && !socio.puedeReservar && <p className={AVISO}>Para reservar necesitas un paquete vigente. Pídelo y págalo en recepción.</p>}
         <Horario
           horario={horario}
           onElegir={(c) => {
@@ -202,7 +250,28 @@ export default function TiendaGimnasio() {
         />
       </div>
     );
-  else if (socio) contenido = <InicioSocio socio={socio} ir={ir} />;
+  else if (socio)
+    contenido = (
+      <InicioSocio
+        socio={socio}
+        ir={ir}
+        solicitud={
+          socio.solicitud && (
+            <TarjetaSolicitud
+              slug={slug}
+              socio={socio}
+              onCambiar={() => ir("cambiar")}
+              onPedirDeNuevo={(id) => {
+                setPaqueteInicial(id);
+                ir("paquetes");
+              }}
+              onCancelada={alCancelar}
+              onError={alFallar}
+            />
+          )
+        }
+      />
+    );
   else
     contenido = (
       <div className="flex flex-col gap-3">

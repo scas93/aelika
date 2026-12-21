@@ -176,16 +176,20 @@ export function moduloActivo(modulosDesactivados: string[] | undefined, modulo: 
 }
 
 /** Menú de un gimnasio (ver docs/gimnasio.md). El Operador ve «Hoy» y «Socios»; quién entra a cada submódulo de Ajustes está en gimnasio/ajustes/secciones.ts. */
+export const PENDIENTES_HREF = "/dashboard/gimnasio/pendientes";
+
 export const NAV_GIMNASIO: (NavItem & { roles: Role[] })[] = [
   { href: "/dashboard", label: "Hoy", icon: IconHome, roles: ["OPERADOR", "GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/clases", label: "Clases", icon: IconCalendar, roles: ["GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/socios", label: "Socios", icon: IconUsers, roles: ["OPERADOR", "GERENTE", "DUENO"] },
+  { href: PENDIENTES_HREF, label: "Pendientes", icon: IconReceipt2, roles: ["OPERADOR", "GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/ajustes", label: "Ajustes", icon: IconSettings, roles: ["GERENTE", "DUENO"] },
 ];
 
 /** Títulos del encabezado en un gimnasio: su menú y las pantallas que no están en él. */
 export const TITULOS_GIMNASIO: NavItem[] = [
-  ...NAV_GIMNASIO,
+  // El menú dice «Pendientes»; la pantalla, «Pendientes de pago».
+  ...NAV_GIMNASIO.map((i) => (i.href === PENDIENTES_HREF ? { ...i, label: "Pendientes de pago" } : i)),
   { href: "/dashboard/gimnasio/disciplinas", label: "Disciplinas", icon: IconCalendar },
   { href: "/dashboard/gimnasio/ajustes/negocio", label: "Negocio", icon: IconBuildingStore },
   { href: "/dashboard/gimnasio/ajustes/paquetes", label: "Paquetes", icon: IconPackage },

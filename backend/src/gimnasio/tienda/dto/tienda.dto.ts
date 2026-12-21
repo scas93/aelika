@@ -64,3 +64,24 @@ export class ReservarSocioDto {
   @MaxLength(100, { message: 'La llave del intento es demasiado larga.' })
   llave: string;
 }
+
+export class PedirPaqueteDto {
+  @IsString({ message: 'Elige el paquete.' })
+  @IsNotEmpty({ message: 'Elige el paquete.' })
+  paqueteId: string;
+
+  /** El precio que la pantalla mostró: solo se compara, nunca se cobra lo que mande el cliente. */
+  @IsString({ message: 'Falta el precio.' })
+  @MaxLength(20)
+  precio: string;
+
+  @IsString({ message: 'Falta la llave del intento.' })
+  @MinLength(8, { message: 'Falta la llave del intento.' })
+  @MaxLength(100, { message: 'La llave del intento es demasiado larga.' })
+  llave: string;
+
+  /** «Cambiar paquete»: la solicitud pendiente que esta reemplaza. */
+  @IsOptional()
+  @IsString()
+  reemplaza?: string;
+}

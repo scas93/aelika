@@ -65,7 +65,7 @@ describe("tienda del gimnasio", () => {
     expect(screen.queryByRole("button", { name: "Entrar" })).toBeNull();
   });
 
-  it("el horario cubre 8 días y los paquetes no tienen botón de pedir", async () => {
+  it("el horario cubre 8 días y al visitante, para pedir un paquete, se le manda a entrar", async () => {
     vista = "horario";
     api();
     render(<TiendaGimnasio />);
@@ -75,7 +75,8 @@ describe("tienda del gimnasio", () => {
     vista = "paquetes";
     render(<TiendaGimnasio />);
     expect(await screen.findByText("$890.00")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /comprar|pedir/i })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByRole("button", { name: "Entra para pedir un paquete" })).toBeTruthy();
   });
 
   it("el socio ve lo que el gimnasio canceló o movió, que no tiene paquete y «Cerrar sesión»", async () => {
@@ -86,7 +87,7 @@ describe("tienda del gimnasio", () => {
     expect(avisos.join(" ")).toContain("canceló la clase de Yoga");
     expect(avisos.join(" ")).toContain("Te devolvimos la clase");
     expect(avisos.join(" ")).toContain("movió la clase de Box");
-    expect(screen.getByText(/Cómpralo en recepción/)).toBeTruthy();
+    expect(screen.getByText(/necesitas un paquete vigente\. Pídelo y págalo/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
   });
 
@@ -148,5 +149,77 @@ describe("tienda del gimnasio", () => {
       cleanup();
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe("pedir un paquete (etapa 4b)", () => {
+  const paquete = { id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", precioPorClase: "111.25", masElegido: false, vigenciaDias: 30 };
+  const pedida = {
+    id: "s1", paqueteId: "p1", paquete: "8 clases", precio: "890.00", clases: 8, vigenciaDias: 30,
+    pidioEl: "2026-09-30", pagarAntesDel: "2026-10-02",
+  };
+  const con = (solicitud: object | null) => {
+    const enviados: { ruta: string; cuerpo: unknown }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada, init) => {
+      const ruta = String(entrada).replace("/api-portal/public/gimnasio/somara", "");
+      const json = (c: unknown) => new Response(JSON.stringify(c));
+      if (init?.method === "POST") {
+        enviados.push({ ruta, cuerpo: JSON.parse(String(init.body)) });
+        return json(pedida);
+      }
+      if (ruta === "") return json(info);
+      if (ruta === "/yo") return json({ ...socio, reservaciones: [], solicitud });
+      if (ruta === "/paquetes") return json([paquete]);
+      return json(horario);
+    });
+    return enviados;
+  };
+  beforeEach(() => {
+    vista = "";
+    window.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("un doble clic en «Continuar» manda una sola solicitud, con el precio que se vio", async () => {
+    vista = "paquetes";
+    const enviados = con(null);
+    render(<TiendaGimnasio />);
+    const continuar = (await screen.findByRole("button", { name: "Continuar" })) as HTMLButtonElement;
+    expect(continuar.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /8 clases/ }));
+    fireEvent.click(continuar);
+    fireEvent.click(continuar);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toMatchObject({ ruta: "/yo/solicitudes", cuerpo: { paqueteId: "p1", precio: "890.00" } });
+  });
+
+  it("con una pendiente no se ofrece pedir otra: solo cambiar o cancelar, y cancelar pide confirmar", async () => {
+    vista = "paquetes";
+    const enviados = con({ ...pedida, estado: "PENDIENTE" });
+    render(<TiendaGimnasio />);
+    expect(await screen.findByRole("heading", { name: "Ya tienes una solicitud" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continuar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cambiar paquete" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar solicitud" }));
+    expect(screen.getByRole("dialog").textContent).toContain("No se hizo ningún cobro");
+    expect(enviados).toHaveLength(0);
+  });
+
+  it("el inicio muestra la pendiente y la caducada con «Pedir de nuevo»", async () => {
+    con({ ...pedida, estado: "PENDIENTE" });
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Pendiente de pago")).toBeTruthy();
+    expect(screen.getAllByText(/a más tardar el 2 de octubre de 2026/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/antes del/)).toBeNull();
+    expect(screen.queryByText("Todavía no tienes paquete")).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+    con({ ...pedida, estado: "CADUCADA" });
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Tu solicitud caducó")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pedir de nuevo" })).toBeTruthy();
   });
 });

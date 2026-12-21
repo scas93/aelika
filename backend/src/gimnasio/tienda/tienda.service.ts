@@ -1,4 +1,8 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Tenant } from '../../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { acotarATenant } from '../../prisma/tenant-prisma.service';
@@ -7,6 +11,16 @@ import {
   instanteEnMexico,
   sumarDiasFecha,
 } from '../../common/horario';
+import {
+  MSG_SOLICITUD_NO_ENCONTRADA,
+  aSolicitud,
+  conflicto,
+  estaViva,
+  pendienteViva,
+  revisarCompra,
+  ultimoDiaDeSolicitud,
+} from '../solicitudes';
+import { aDate, aFecha } from '../series';
 import { aClase } from '../clases.service';
 import {
   agotada,
@@ -255,9 +269,147 @@ export class TiendaGimnasioService {
           }
         : null,
       tuvoPaquete: res.hayVencidas,
+      solicitud: await this.solicitudDe(s, filas, ahora),
       puedeReservar: res.vigentes.some((v) => !agotada(v)),
       reservaciones,
     };
+  }
+
+  /**
+   * Lo que el inicio enseña de lo que pidió: la pendiente vigente, o la última si caducó y después no pidió ni compró nada.
+   * No escribe: la caducidad se calcula aquí.
+   */
+  private async solicitudDe(
+    s: SesionDeSocio,
+    compras: { confirmadaAt: Date }[],
+    ahora: Date,
+  ) {
+    const ultima = await this.db(s.tenant.id).solicitudPaquete.findFirst({
+      where: { socioId: s.socio.id },
+      orderBy: [{ creadaAt: 'desc' }, { id: 'desc' }],
+    });
+    if (!ultima || ultima.estado !== 'PENDIENTE') return null;
+    if (estaViva(ultima, ahora))
+      return { ...aSolicitud(ultima), estado: 'PENDIENTE' as const };
+    if (compras.some((c) => c.confirmadaAt > ultima.creadaAt)) return null;
+    return { ...aSolicitud(ultima), estado: 'CADUCADA' as const };
+  }
+
+  /**
+   * Pide un paquete para pagarlo en recepción. Una sola pendiente por socio (candado del socio y `pendienteDe` único); la
+   * misma `llave` devuelve la misma solicitud. Con `reemplaza` se cambia el paquete y se conserva la fecha límite.
+   */
+  async pedirPaquete(
+    s: SesionDeSocio,
+    dto: { paqueteId: string; precio: string; llave: string; reemplaza?: string },
+  ) {
+    const socioId = s.socio.id;
+    return this.db(s.tenant.id).$transaction(async (tx) => {
+      const ahora = new Date();
+      await bloquearSocio(tx, s.tenant.id, socioId);
+      const reintento = await tx.solicitudPaquete.findFirst({
+        where: { llave: dto.llave, socioId },
+      });
+      if (reintento) return aSolicitud(reintento);
+
+      const pendiente = await pendienteViva(tx, socioId, ahora);
+      if (dto.reemplaza && pendiente?.id !== dto.reemplaza)
+        throw conflicto(
+          'SOLICITUD_CAMBIO',
+          'Tu solicitud cambió. Revísala antes de continuar.',
+        );
+      if (pendiente && !dto.reemplaza)
+        throw conflicto('SOLICITUD_PENDIENTE', 'Ya tienes una solicitud.', {
+          solicitud: aSolicitud(pendiente),
+        });
+      if (pendiente && pendiente.paqueteId === dto.paqueteId)
+        return aSolicitud(pendiente);
+
+      const paquete = await tx.paquete.findFirst({
+        where: {
+          id: dto.paqueteId,
+          visible: true,
+          aceptaEfectivo: true,
+          esPrueba: false,
+        },
+      });
+      if (!paquete)
+        throw new NotFoundException(
+          'Ese paquete ya no está disponible. Elige otro.',
+        );
+      if (paquete.precio.toFixed(2) !== dto.precio)
+        throw conflicto(
+          'PRECIO_CAMBIO',
+          `El precio de «${paquete.nombre}» cambió. Revísalo y vuelve a pedirlo.`,
+        );
+      await revisarCompra(tx, socioId, paquete, null, ahora);
+
+      // Suelta el lugar: la anterior (cambio) o una que ya caducó y nadie había vuelto a tocar.
+      if (pendiente)
+        await tx.solicitudPaquete.update({
+          where: { id: pendiente.id },
+          data: {
+            estado: 'CANCELADA',
+            pendienteDe: null,
+            resueltaAt: ahora,
+            resueltaPorId: socioId,
+            resueltaPorOrigen: 'SOCIO',
+            motivo: 'Cambió de paquete.',
+          },
+        });
+      await tx.solicitudPaquete.updateMany({
+        where: { pendienteDe: socioId },
+        data: { pendienteDe: null },
+      });
+      const hoy = fechaEnMexico(ahora);
+      const creada = await tx.solicitudPaquete.create({
+        data: {
+          tenantId: s.tenant.id,
+          socioId,
+          paqueteId: paquete.id,
+          llave: dto.llave,
+          nombrePaquete: paquete.nombre,
+          precio: paquete.precio,
+          clases: paquete.clases,
+          vigenciaDias: paquete.vigenciaDias,
+          pendienteDe: socioId,
+          // Cambiar de paquete no alarga el plazo.
+          diaSolicitud: pendiente ? aDate(aFecha(pendiente.diaSolicitud)) : aDate(hoy),
+          ultimoDia: pendiente
+            ? aDate(aFecha(pendiente.ultimoDia))
+            : aDate(ultimoDiaDeSolicitud(hoy)),
+        },
+      });
+      return aSolicitud(creada);
+    });
+  }
+
+  /** El socio solo alcanza las suyas (404 si no). Cancelar dos veces no falla. */
+  async cancelarSolicitud(s: SesionDeSocio, id: string) {
+    return this.db(s.tenant.id).$transaction(async (tx) => {
+      await bloquearSocio(tx, s.tenant.id, s.socio.id);
+      const solicitud = await tx.solicitudPaquete.findFirst({
+        where: { id, socioId: s.socio.id },
+      });
+      if (!solicitud) throw new NotFoundException(MSG_SOLICITUD_NO_ENCONTRADA);
+      if (solicitud.estado === 'CONFIRMADA')
+        throw conflicto(
+          'SOLICITUD_CONFIRMADA',
+          'Recepción ya confirmó tu pago: tu paquete está en «Mi paquete».',
+        );
+      if (estaViva(solicitud, new Date()))
+        await tx.solicitudPaquete.update({
+          where: { id },
+          data: {
+            estado: 'CANCELADA',
+            pendienteDe: null,
+            resueltaAt: new Date(),
+            resueltaPorId: s.socio.id,
+            resueltaPorOrigen: 'SOCIO',
+          },
+        });
+      return { ok: true };
+    });
   }
 
   /** El horario con las clases que ya son suyas marcadas. */

@@ -1,6 +1,6 @@
 # Gimnasio (tipo `GIMNASIO`)
 
-Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas las etapas 0 (Cimientos), 1 (Catálogo), 2 (Recepción), 3a (Reservas), 3b (Pase de lista y cierre automático) y 4a (Tienda del socio: acceso y reservas).** Lo marcado como etapa 4b en adelante **todavía no existe** en el código.
+Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas las etapas 0 (Cimientos), 1 (Catálogo), 2 (Recepción), 3a (Reservas), 3b (Pase de lista y cierre automático), 4a (Tienda del socio: acceso y reservas) y 4b (Pedir un paquete y pagarlo en recepción).** Lo marcado como etapa 5 en adelante **todavía no existe** en el código.
 
 ## Estado: etapas 0 y 1
 
@@ -150,21 +150,35 @@ Reportes: ventas por periodo y origen (por fecha de confirmación, sin anuladas)
 
 ## Tienda del socio (etapa 4a)
 
-Pantallas en `frontend/app/gimnasio/[slug]/` (en el host de la tienda, `pide.aelika.com/{slug}`); API en `/public/gimnasio/:slug` (`backend/src/gimnasio/tienda/`). No incluye pedir paquetes ni pagar (4b), tarjeta, clase de prueba ni avisos (etapas 5 y 6).
+Pantallas en `frontend/app/gimnasio/[slug]/` (en el host de la tienda, `pide.aelika.com/{slug}`); API en `/public/gimnasio/:slug` (`backend/src/gimnasio/tienda/`). Pedir un paquete está en la sección siguiente. No incluye tarjeta, clase de prueba ni avisos (etapas 5 y 6).
 
 - **Publicar:** solo el operador de la plataforma, `POST /platform/tenants/:idOSlug/publicar` (llave `X-Platform-Key`), solo para gimnasios, idempotente y **sin arrancar la prueba gratis** ni tocar el plan. No hay botón en el panel ni forma de despublicar.
 - **Proxy:** `GET /public/tenants/:slug` sigue en 404 para un gimnasio; si está publicado, el cuerpo trae `tipoStorefront: "GIMNASIO"` y solo con eso `frontend/proxy.ts` manda a `/gimnasio`.
-- **Visitante:** horario de hoy y 7 días más (lugares e instructor, nunca nombres de socios) y paquetes visibles que aceptan efectivo, sin clase de prueba y sin botón de pedir.
+- **Visitante:** horario de hoy y 7 días más (lugares e instructor, nunca nombres de socios) y paquetes visibles que aceptan efectivo, sin clase de prueba; para pedir uno se le manda a entrar.
 - **Acceso:** teléfono de 10 dígitos (`gimnasio/telefono.ts`), código de 6 dígitos (30 min, 5 intentos, reenvío a los 60 s; reenviar repite el mismo código). Un número nuevo verifica y se registra (nombre, correo opcional sin verificar, casilla de aviso de privacidad y mayoría de edad). A un socio de recepción se le pregunta «¿Eres Mariana L.?»; conserva su nombre; con «No» se le manda a recepción. La primera vez acepta la misma casilla antes de entrar (se guardan versión y fecha); quien ya la aceptó no la vuelve a ver, y una sesión sin aceptación deja de valer. Las siguientes veces entra directo.
 - **Sesión:** cookie `__Host-gimnasio_<slug>`, 90 días renovables, tabla `sesiones_socio` (solo el hash). «Cerrar sesión» siempre visible. Cambiar el teléfono del socio en el panel borra sus sesiones y su `telefonoVerificadoAt`.
 - **Límites:** por teléfono 5/hora y 10/día; por gimnasio 100/día (con un aviso al equipo al llegar). Claves de Redis `gym:*`, aparte de las de mayoreo. **No hay tope por IP:** la petición llega por Vercel y Railway y la IP que ve la API es la de un servidor de borde compartido, no la del socio; reenviar la real desde el frontend solo sería confiable con un secreto compartido con el proxy (no existe). Tras 5 códigos erróneos el código queda bloqueado y los siguientes intentos lo dicen hasta pedir uno nuevo. Sin captcha.
 - **Pantallas:** el visitante toca una clase y ve su detalle con «Entra para reservar». Los paquetes marcan «Más elegido» y el precio por clase. El inicio del socio dice el estado del paquete (Activo, Por vencer, Vencido, Sin clases) y ofrece «Ver paquetes» si no tiene; «Mi paquete» muestra el paquete en cola. «Reservar clase» dice cuántas clases tiene y hasta cuándo puede reservar (lo primero entre el fin de vigencia y la ventana de 8 días) y la confirmación, cuántas le quedarán. El diálogo de cancelar dice cuánto falta. De una clase movida no se guarda la hora anterior, así que no se muestra.
 - **Envío:** plantilla y número propios (`Tenant.gimnasioWhatsappNumero`, `gimnasioPlantillaNombre`, `gimnasioPlantillaIdioma`, más `botWebhookUrl`); hoy se capturan directo en la base. Sin ellos la tienda no ofrece «Entrar» ni genera códigos.
 - **Pruebas sin Meta:** `GIMNASIO_CODIGO_EN_LOG=true` escribe el código en el log (con los últimos 4 dígitos). Solo vale en local (sin variables de Railway) o en el proyecto `aelika-staging`; nunca sale en una respuesta HTTP.
-- **Reservas:** las mismas reglas que el panel (`gimnasio/reservaciones-nucleo.ts`), con textos dirigidos al socio. El socio sale de la sesión; la reservación de otro responde 404. Sin paquete vigente se le dice que lo compre en recepción. Las horas de cancelación salen de Ajustes.
+- **Reservas:** las mismas reglas que el panel (`gimnasio/reservaciones-nucleo.ts`), con textos dirigidos al socio. El socio sale de la sesión; la reservación de otro responde 404. Sin paquete vigente se le dice que lo pida y lo pague en recepción. Las horas de cancelación salen de Ajustes.
 - **Cambios del gimnasio:** el inicio y «Mis reservaciones» muestran las clases canceladas por el gimnasio (con la devolución) y las que cambiaron de horario (cancelables sin perder la clase).
 - **Autoría:** `creadoPorOrigen`, `creadaPorOrigen`, `canceladaPorOrigen` y `porOrigen` (`PANEL` | `SOCIO`); con `SOCIO`, el id guardado es el del socio.
 - **Aviso de privacidad:** `/{slug}/aviso-de-privacidad` es un **borrador** marcado como tal (`aviso-de-privacidad/page.tsx`); al poner el definitivo, subir `VERSION_AVISO`.
+
+## Pedir un paquete y pagarlo en recepción (etapa 4b)
+
+Una solicitud (`SolicitudPaquete`, tabla `solicitudes_paquete`, migración `20261223100000_gimnasio_solicitudes`) **no es una compra**: no toca saldos ni aparece en el historial de compras. Lógica en `backend/src/gimnasio/solicitudes.ts` y `solicitudes.service.ts`.
+
+- **Qué se puede pedir:** paquetes visibles que aceptan efectivo (ni la prueba ni los de solo tarjeta). Al pedir se copian nombre, precio, clases y vigencia: **vale lo que el socio vio**, aunque el paquete cambie o se oculte. Si el precio cambió entre que lo vio y que lo pidió, se le avisa y no se crea (`PRECIO_CAMBIO`).
+- **Una pendiente por socio** (columna única `pendienteDe`). Pedir con la misma llave devuelve la misma. Teniendo una, ve «Ya tienes una solicitud»: «Cambiar paquete» (la nueva **conserva la fecha límite**) o «Cancelar solicitud» (con confirmación).
+- **Caducidad:** el día que se pide es el día 1; vale hasta el final del día 3, hora de Ciudad de México. No hay proceso en segundo plano: se calcula al leer (`CADUCADA` no se guarda). Se conserva, sale de recepción y el socio ve «Tu solicitud caducó» con «Pedir de nuevo», hasta que pida otra o tenga una compra posterior.
+- **Cola y límite por persona** se validan al pedir y otra vez al confirmar (`COLA_LLENA`, `LIMITE_POR_PERSONA`). Si ya no procede no se confirma y se dice por qué; la pendiente queda para descartarla.
+- **Confirmar** crea la `CompraPaquete` en ese momento, con las reglas de vigencia y cola de la etapa 2, `origen = RECEPCION` y quién confirmó. Bajo el bloqueo del socio: dos confirmaciones a la vez activan el paquete una sola vez.
+- **Panel (los 3 roles):** «Pendientes» en el menú (con cuántas hay), tarjeta en «Hoy» y pantalla `dashboard/gimnasio/pendientes/` (tabla en pantallas anchas, tarjetas debajo) con «Confirmar pago» y «Descartar» (motivo opcional).
+- **Registrar compra** de un socio con pendiente: la muestra y ofrece confirmarla. Vender el mismo paquete la confirma al precio pedido; vender otro la descarta. La API exige haber visto la pendiente (`solicitudId`, si no 409 `SOLICITUD_PENDIENTE`).
+- **API:** socio `POST /public/gimnasio/:slug/yo/solicitudes` y `…/:id/cancelar` (la de otro responde 404; la solicitud vigente o caducada va en `GET …/yo`); panel `GET /gimnasio/solicitudes` (`?socioId`), `GET …/resumen`, `POST …/:id/confirmar` y `…/:id/descartar`.
+- **Límites conocidos:** una solicitud descartada no se le anuncia al socio (simplemente desaparece) y no hay avisos por WhatsApp (etapa 6).
 
 ## Decisiones sobre los casos difíciles
 
@@ -175,7 +189,7 @@ Pantallas en `frontend/app/gimnasio/[slug]/` (en el host de la tienda, `pide.ael
 | C. Deshacer frente a anular | Dos acciones separadas (ver «Correcciones y reembolsos») |
 | D. Cambio de horario con reservas (puede chocar con otra o caer tras el vencimiento) | Se conserva la reserva, se avisa y se puede cancelar sin costo hasta que la clase empiece |
 
-## Diseño técnico (referencia; 4b en adelante, por construir)
+## Diseño técnico (referencia; 5 en adelante, por construir)
 
 ### Modelo
 
@@ -187,6 +201,7 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 | `CompraPaquete` (existe; sin `Order` en la etapa 2) | Condiciones copiadas al comprar, origen (recepción / en línea), estado, día 1, clases totales y usadas, cierre y motivo, quién confirmó. La etapa 5 la vinculará a `Order` y `Payment` |
 | `Paquete` (existe) | Definición de lo que se vende |
 | `Disciplina`, `SerieClase`, `Clase` (existen) | Inicio, cupo, lugares ocupados, instructor, cancelación |
+| `SolicitudPaquete` (existe) | Lo que el socio pidió en la tienda para pagar en recepción |
 | `Reservacion` | Estado, asistencia, marca de «cancelación libre», quién la creó |
 | `MovimientoClases` | Historial de cada descuento y devolución |
 | `EnvioGimnasio` | Una fila única por aviso, para no duplicar |
@@ -216,8 +231,8 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 | 2. Recepción | Socios, compras en recepción, cola, Deshacer y Anular (la caducidad del pago pendiente pasa a la etapa 4) | Código construido y en `staging` |
 | 3a. Reservas | Reservar, cancelar (con devolución o pérdida), cancelación de clase por el gimnasio, extensión de vigencia, agenda, Hoy y ocupación; migración `20261218120000_gimnasio_reservas` | Código en `staging` |
 | 3b. Lista | Pase de lista, cerrar y reabrir, agregar/quitar en lista y cierre automático a las 3 am; migraciones `20261219120000_gimnasio_lista_enum` y `20261219130000_gimnasio_lista` | Código en `staging` |
-| 4a. Acceso del socio | Publicar, código, sesión, tienda, reservar y cancelar; migración `20261222100000_gimnasio_tienda` | Código construido en local; migración por aplicar |
-| 4b. Pedir paquetes | Pedido de paquete desde la tienda | Por construir |
+| 4a. Acceso del socio | Publicar, código, sesión, tienda, reservar y cancelar; migración `20261222100000_gimnasio_tienda` | Código en `staging` |
+| 4b. Pedir paquetes | Pedir en la tienda, pagar en recepción, «Pendientes» en el panel; migración `20261223100000_gimnasio_solicitudes` | Código construido; despliegue por confirmar |
 | 5. Tarjeta | Compra, reembolsos, revisión de cobros, Pagos y reportes | Por construir |
 | 6. Avisos | Las 8 plantillas y recordatorios | Por construir |
 
@@ -225,4 +240,4 @@ Cada etapa usa migraciones aditivas; un valor de enum nuevo va en su propia migr
 
 ## Pruebas
 
-`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `backend/test/characterization/gimnasio-recepcion.char-spec.ts` (socios, teléfono, compras, cola, límite, idempotencia y concurrencia, Deshacer y Anular, roles y aislamiento; necesita Postgres local), `backend/test/characterization/gimnasio-reservas.char-spec.ts` (reservas, último lugar, concurrencia, ventana, cancelaciones, extensión, reintento y aislamiento), `backend/src/gimnasio/telefono.spec.ts`, `compras.spec.ts` y `reservas.spec.ts` (reglas puras), `frontend/app/dashboard/gimnasio.test.tsx`, `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx` y `gimnasio-recepcion.test.tsx` y `gimnasio-reservas.test.tsx` (incluye clics reales en los botones de opción: ninguno envía el formulario). Etapa 4a: `backend/test/characterization/gimnasio-tienda.char-spec.ts` (publicar, límites, caducidad e intentos, vinculación, sesiones, aislamiento entre socios y que los otros tipos no cambian), `backend/src/gimnasio/tienda/tienda.spec.ts`, `frontend/app/gimnasio/[slug]/page.test.tsx` y `frontend/proxy.test.ts`.
+`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `backend/test/characterization/gimnasio-recepcion.char-spec.ts` (socios, teléfono, compras, cola, límite, idempotencia y concurrencia, Deshacer y Anular, roles y aislamiento; necesita Postgres local), `backend/test/characterization/gimnasio-reservas.char-spec.ts` (reservas, último lugar, concurrencia, ventana, cancelaciones, extensión, reintento y aislamiento), `backend/src/gimnasio/telefono.spec.ts`, `compras.spec.ts` y `reservas.spec.ts` (reglas puras), `frontend/app/dashboard/gimnasio.test.tsx`, `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx` y `gimnasio-recepcion.test.tsx` y `gimnasio-reservas.test.tsx` (incluye clics reales en los botones de opción: ninguno envía el formulario). Etapa 4a: `backend/test/characterization/gimnasio-tienda.char-spec.ts` (publicar, límites, caducidad e intentos, vinculación, sesiones, aislamiento entre socios y que los otros tipos no cambian), `backend/src/gimnasio/tienda/tienda.spec.ts`, `frontend/app/gimnasio/[slug]/page.test.tsx` y `frontend/proxy.test.ts`. Etapa 4b: `backend/test/characterization/gimnasio-solicitudes.char-spec.ts` (una pendiente, caducidad y reintento, precio fijado, confirmación doble, cola y límite, ajenos, otros tipos), `frontend/app/dashboard/gimnasio/gimnasio-pendientes.test.tsx` y los casos de 4b en `page.test.tsx`.

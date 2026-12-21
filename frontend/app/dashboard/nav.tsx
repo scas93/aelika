@@ -4,7 +4,8 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/lib/session-context";
-import { getNavItems, type NavItem } from "./nav-items";
+import { getNavItems, PENDIENTES_HREF, type NavItem } from "./nav-items";
+import { usePendientes } from "./gimnasio/pendientes-aviso";
 import UserMenu from "./_components/UserMenu";
 
 interface DashboardNavProps {
@@ -13,8 +14,9 @@ interface DashboardNavProps {
 }
 
 export default function DashboardNav({ open, onClose }: DashboardNavProps) {
-  const { user } = useSession();
+  const { token, user } = useSession();
   const pathname = usePathname();
+  const pendientes = usePendientes(token, user.tenant.tipoStorefront === "GIMNASIO", pathname);
   const items = getNavItems(user.rol, user.tenant.tipoStorefront, user.tenant.modulosDesactivados);
 
   // Below md this is a left-edge drawer (fixed, off-canvas via
@@ -88,7 +90,7 @@ export default function DashboardNav({ open, onClose }: DashboardNavProps) {
             item.children ? (
               <NavGroup key={item.href} item={item} pathname={pathname} />
             ) : (
-              <NavLink key={item.href} item={item} active={pathname === item.href} />
+              <NavLink key={item.href} item={item} active={pathname === item.href} cuenta={item.href === PENDIENTES_HREF ? pendientes : 0} />
             ),
           )}
         </nav>
@@ -98,7 +100,7 @@ export default function DashboardNav({ open, onClose }: DashboardNavProps) {
   );
 }
 
-function NavLink({ item, active, indent = false }: { item: NavItem; active: boolean; indent?: boolean }) {
+function NavLink({ item, active, indent = false, cuenta = 0 }: { item: NavItem; active: boolean; indent?: boolean; cuenta?: number }) {
   const Icon = item.icon;
   return (
     <Link
@@ -109,6 +111,11 @@ function NavLink({ item, active, indent = false }: { item: NavItem; active: bool
     >
       <Icon size={18} className="shrink-0" />
       <span className={`text-sm ${active ? "font-semibold" : ""}`}>{item.label}</span>
+      {cuenta > 0 && (
+        <span aria-label={`${cuenta} por atender`} className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+          {cuenta}
+        </span>
+      )}
     </Link>
   );
 }

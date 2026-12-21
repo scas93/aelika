@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   diaCorto,
   diasDelHorario,
+  dinero,
   fechaLarga,
   numeroDeDia,
   type ClaseTienda,
@@ -103,12 +104,10 @@ export function Horario({ horario, onElegir }: { horario: HorarioTienda; onElegi
   );
 }
 
-const precio = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
-
 export function ListaPaquetes({ paquetes }: { paquetes: PaqueteTienda[] }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className={SUAVE}>Los paquetes se compran en recepción, en efectivo.</p>
+      <p className={SUAVE}>Los paquetes se pagan en recepción, en efectivo.</p>
       {paquetes.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>Pregunta en recepción por los paquetes.</p>}
       {paquetes.map((p) => (
         <div key={p.id} className={`${TARJETA} flex items-center justify-between gap-3`}>
@@ -123,8 +122,8 @@ export function ListaPaquetes({ paquetes }: { paquetes: PaqueteTienda[] }) {
             </span>
           </div>
           <span className="flex shrink-0 flex-col items-end">
-            <span className="text-lg font-bold">{precio.format(Number(p.precio))}</span>
-            {p.precioPorClase && <span className={SUAVE}>{precio.format(Number(p.precioPorClase))} por clase</span>}
+            <span className="text-lg font-bold">{dinero(p.precio)}</span>
+            {p.precioPorClase && <span className={SUAVE}>{dinero(p.precioPorClase)} por clase</span>}
           </span>
         </div>
       ))}

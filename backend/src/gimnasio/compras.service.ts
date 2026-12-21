@@ -11,7 +11,14 @@ import { fechaEnMexico } from '../common/horario';
 import { aDate } from './series';
 import { exigirTelefonoGimnasio } from './telefono';
 import { RegistrarCompraDto } from './dto/recepcion.dto';
-import { agotada, decidirCompra, resolverCompras } from './compras';
+import { agotada, resolverCompras } from './compras';
+import {
+  aSolicitud,
+  confirmarEnTx,
+  conflicto,
+  pendienteViva,
+  revisarCompra,
+} from './solicitudes';
 import { bloquearFilasDeClase, liquidarDelSocio } from './liquidacion';
 import {
   PRISMA_UNIQUE,
@@ -35,9 +42,6 @@ export const MSG_YA_CERRADA = (estado: string) =>
   `Esta compra ya está ${estado === 'DESHECHA' ? 'deshecha' : 'anulada'}.`;
 export const MSG_USADA =
   'Este paquete ya tiene clases usadas o reservaciones: no se puede deshacer. Usa «Anular por reembolso».';
-
-const plural = (n: number, uno: string, varios: string) =>
-  `${n} ${n === 1 ? uno : varios}`;
 
 @Injectable()
 export class ComprasService {
@@ -123,34 +127,43 @@ export class ComprasService {
           throw new NotFoundException('Socio no encontrado');
       }
 
-      // 2. El paquete: solo los vendibles en recepción, aunque el cliente mande otro.
+      const socio = await tx.socioGimnasio.findFirstOrThrow({
+        where: { id: socioId },
+      });
+
+      // 2. Si el socio pidió un paquete en la tienda, quien registra tiene que haberlo visto (`solicitudId`).
+      const pendiente = await pendienteViva(tx, socioId, ahora);
+      if (dto.solicitudId && pendiente?.id !== dto.solicitudId)
+        throw conflicto(
+          'SOLICITUD_CAMBIO',
+          'La solicitud de este socio cambió mientras registrabas. Revisa de nuevo.',
+        );
+      if (pendiente && !dto.solicitudId)
+        throw conflicto(
+          'SOLICITUD_PENDIENTE',
+          `${socio.nombre} tiene una solicitud pendiente: «${pendiente.nombrePaquete}». Revísala antes de registrar.`,
+          { solicitud: aSolicitud(pendiente) },
+        );
+      // El mismo paquete que pidió: es confirmar su solicitud, al precio que vio (aunque el paquete haya cambiado).
+      if (pendiente && pendiente.paqueteId === dto.paqueteId) {
+        const compra = await confirmarEnTx(
+          tx,
+          pendiente,
+          user.sub,
+          socio.nombre,
+          ahora,
+          dto.llave,
+        );
+        return this.respuesta(tx, compra.id, false, dto);
+      }
+
+      // 3. El paquete: solo los vendibles en recepción, aunque el cliente mande otro. Luego, las reglas.
       const paquete = await tx.paquete.findFirst({ where: { id: dto.paqueteId } });
       if (!paquete || !paquete.visible)
         throw new NotFoundException(MSG_PAQUETE_NO_DISPONIBLE);
       if (paquete.esPrueba) throw new ConflictException(MSG_PRUEBA_EN_RECEPCION);
       if (!paquete.aceptaEfectivo) throw new ConflictException(MSG_SIN_EFECTIVO);
-
-      // 3. Las reglas, con la cola al día.
-      const filas = await alDia(tx, socioId, ahora);
-      const res = resolverCompras(filas.map(aBase), ahora);
-      const decision = decidirCompra(res, ahora);
-      const socio = await tx.socioGimnasio.findFirstOrThrow({
-        where: { id: socioId },
-      });
-      if (decision.tipo === 'RECHAZAR')
-        throw new ConflictException(
-          `${socio.nombre} ya tiene un paquete activo y otro en cola. Cuando termine el activo se podrá vender otro.`,
-        );
-      if (paquete.limitePorPersona !== null) {
-        // De por vida en el gimnasio y por paquete: cuentan las confirmadas y las anuladas por reembolso; una deshecha no.
-        const compradas = filas.filter(
-          (c) => c.paqueteId === paquete.id && c.estado !== 'DESHECHA',
-        ).length;
-        if (compradas >= paquete.limitePorPersona)
-          throw new ConflictException(
-            `«${paquete.nombre}» tiene un límite de ${plural(paquete.limitePorPersona, 'compra', 'compras')} por persona y ${socio.nombre} ya lo alcanzó.`,
-          );
-      }
+      const decision = await revisarCompra(tx, socioId, paquete, socio.nombre, ahora);
 
       // 4. Confirmar: se copian nombre, precio, clases y vigencia; los cambios posteriores del paquete no las alteran.
       const compra = await tx.compraPaquete.create({
@@ -168,6 +181,19 @@ export class ComprasService {
           confirmadaPorId: user.sub,
         } as never,
       });
+      // Compró otro: lo que había pedido ya no aplica.
+      if (pendiente)
+        await tx.solicitudPaquete.update({
+          where: { id: pendiente.id },
+          data: {
+            estado: 'DESCARTADA',
+            pendienteDe: null,
+            resueltaAt: ahora,
+            resueltaPorId: user.sub,
+            resueltaPorOrigen: 'PANEL',
+            motivo: 'Se registró otro paquete en recepción.',
+          },
+        });
       return this.respuesta(tx, compra.id, false, dto);
     });
   }

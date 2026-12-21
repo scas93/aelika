@@ -23,7 +23,8 @@ const llamadasApi = vi.fn(() => new Promise(() => undefined));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   const fetches = Object.fromEntries(Object.keys(actual).filter((k) => k.startsWith("fetch")).map((k) => [k, llamadasApi]));
-  return { ...actual, ...fetches };
+  // El número de «Pendientes» del menú y de «Hoy» no son datos de la pantalla: va aparte.
+  return { ...actual, ...fetches, fetchSolicitudesResumen: vi.fn(() => new Promise(() => undefined)) };
 });
 
 const { default: Layout } = await import("./layout");
@@ -48,9 +49,9 @@ afterEach(cleanup);
 
 describe("panel de un gimnasio", () => {
   const MENU: Record<Role, string[]> = {
-    OPERADOR: ["Hoy", "Socios"],
-    GERENTE: ["Hoy", "Clases", "Socios", "Ajustes"],
-    DUENO: ["Hoy", "Clases", "Socios", "Ajustes"],
+    OPERADOR: ["Hoy", "Socios", "Pendientes"],
+    GERENTE: ["Hoy", "Clases", "Socios", "Pendientes", "Ajustes"],
+    DUENO: ["Hoy", "Clases", "Socios", "Pendientes", "Ajustes"],
   };
   it.each(ROLES)("%s: ve solo su menú, en computadora y en teléfono", (rol) => {
     expect(getNavItems(rol, "GIMNASIO").map((i) => i.label)).toEqual(MENU[rol]);

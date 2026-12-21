@@ -69,7 +69,21 @@ export interface ReservacionSocio {
   porVenir: boolean;
 }
 
+export interface SolicitudSocio {
+  id: string;
+  paqueteId: string;
+  paquete: string;
+  precio: string;
+  clases: number | null;
+  vigenciaDias: number;
+  pidioEl: string;
+  /** Último día para pagarlo. */
+  pagarAntesDel: string;
+}
+
 export interface Socio {
+  /** Lo que pidió para pagar en recepción: vigente, o la última que caducó. */
+  solicitud?: (SolicitudSocio & { estado: "PENDIENTE" | "CADUCADA" }) | null;
   nombre: string;
   hoy: string;
   horasCancelacion: number;
@@ -132,7 +146,13 @@ export const api = {
   reservar: (s: string, claseId: string, llave: string) =>
     llamar<{ id: string }>(s, "/yo/reservaciones", { claseId, llave }),
   cancelar: (s: string, id: string) => llamar<{ devuelta: boolean }>(s, `/yo/reservaciones/${id}/cancelar`, {}),
+  pedirPaquete: (s: string, datos: { paqueteId: string; precio: string; llave: string; reemplaza?: string }) =>
+    llamar<SolicitudSocio>(s, "/yo/solicitudes", datos),
+  cancelarSolicitud: (s: string, id: string) => llamar<{ ok: boolean }>(s, `/yo/solicitudes/${id}/cancelar`, {}),
 };
+
+const pesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+export const dinero = (monto: string) => pesos.format(Number(monto));
 
 const formato = (opciones: Intl.DateTimeFormatOptions) => {
   const f = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", ...opciones });

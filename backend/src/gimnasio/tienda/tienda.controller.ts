@@ -28,6 +28,7 @@ import {
 import {
   ConfirmarSocioDto,
   PedirCodigoSocioDto,
+  PedirPaqueteDto,
   RegistrarSocioDto,
   ReservarSocioDto,
   VerificarCodigoSocioDto,
@@ -217,6 +218,28 @@ export class SocioGimnasioController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.tienda.agenda(await this.sesion(t, req, res));
+  }
+
+  @Post('solicitudes')
+  async pedirPaquete(
+    @Gimnasio() t: Tenant,
+    @Body() dto: PedirPaqueteDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const sesion = await this.sesion(t, req, res);
+    return this.tienda.pedirPaquete(sesion, dto);
+  }
+
+  @HttpCode(200)
+  @Post('solicitudes/:id/cancelar')
+  async cancelarSolicitud(
+    @Gimnasio() t: Tenant,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.tienda.cancelarSolicitud(await this.sesion(t, req, res), id);
   }
 
   @Post('reservaciones')

@@ -16,6 +16,7 @@ import { SociosService } from './socios.service';
 import { ComprasService } from './compras.service';
 import { ReservacionesService } from './reservaciones.service';
 import { ListaService } from './lista.service';
+import { SolicitudesService } from './solicitudes.service';
 import {
   AgregarALista,
   CancelarReservacionDto,
@@ -25,6 +26,7 @@ import {
 import { fechaEnMexico } from '../common/horario';
 import {
   DatosSocioDto,
+  DescartarSolicitudDto,
   MotivoDto,
   RegistrarCompraDto,
 } from './dto/recepcion.dto';
@@ -92,6 +94,39 @@ export class ComprasController {
     @Body() dto: MotivoDto,
   ) {
     return this.compras.anular(user, id, dto.motivo);
+  }
+}
+
+/** Solicitudes de paquete hechas desde la tienda: los tres roles las ven, las confirman y las descartan. */
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE, Role.OPERADOR)
+@Controller('gimnasio/solicitudes')
+export class SolicitudesController {
+  constructor(private readonly solicitudes: SolicitudesService) {}
+
+  @Get()
+  listar(@Query('socioId') socioId?: string) {
+    return this.solicitudes.listar(socioId || undefined);
+  }
+
+  /** Solo el número, para el menú y Hoy. */
+  @Get('resumen')
+  resumen() {
+    return this.solicitudes.resumen();
+  }
+
+  @Post(':id/confirmar')
+  confirmar(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.solicitudes.confirmar(user, id);
+  }
+
+  @Post(':id/descartar')
+  descartar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: DescartarSolicitudDto,
+  ) {
+    return this.solicitudes.descartar(user, id, dto.motivo);
   }
 }
 

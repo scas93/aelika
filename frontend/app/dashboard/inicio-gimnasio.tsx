@@ -6,6 +6,7 @@ import { fetchGimnasioHoy, type ClaseGimnasio } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
 import { ESTADO_CLASE, fechaLarga, sumarDias } from "./gimnasio/modelo";
 import BotonLista from "./gimnasio/boton-lista";
+import { usePendientes } from "./gimnasio/pendientes-aviso";
 import { ErrorBanner, TEXTO_SUAVE, useCarga } from "./gimnasio/ui";
 import Badge from "./_components/Badge";
 import Button from "./_components/Button";
@@ -22,6 +23,7 @@ export default function InicioGimnasio() {
   const { datos, error, cargar } = useCarga(useCallback(() => fetchGimnasioHoy(token, dia), [token, dia]));
   const [registrando, setRegistrando] = useState(false);
   const [reservando, setReservando] = useState<ClaseGimnasio | "nueva" | null>(null);
+  const pendientes = usePendientes(token, true);
 
   const vigentes = (datos?.clases ?? []).filter((c) => c.estado !== "CANCELADA");
   const reservaciones = vigentes.reduce((n, c) => n + (c.reservaciones?.length ?? 0), 0);
@@ -52,6 +54,19 @@ export default function InicioGimnasio() {
           </Button>
         </div>
       </div>
+      {pendientes > 0 && (
+        <Card padding={16} className="flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-admin-ink">
+              {pendientes} {pendientes === 1 ? "pago pendiente" : "pagos pendientes"}
+            </span>
+            <span className={`block ${TEXTO_SUAVE}`}>Socios que van a pagar en recepción</span>
+          </span>
+          <Button variant="secondary" size="barra" onClick={() => router.push("/dashboard/gimnasio/pendientes")}>
+            Ver pendientes
+          </Button>
+        </Card>
+      )}
       {datos.clases.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 text-center">
           <h2 className="text-base font-bold text-admin-ink">{dia === undefined ? "Hoy no hay clases" : "Ayer no hubo clases"}</h2>
