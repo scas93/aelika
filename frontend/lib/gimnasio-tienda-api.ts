@@ -1,0 +1,151 @@
+// Tienda pública del gimnasio. Las llamadas van al MISMO dominio (rewrite /api-portal → API, ver next.config.ts): la cookie de
+// sesión del socio es de primera parte y HttpOnly; aquí nunca se lee ni se guarda un token.
+import type { ColorMarca } from "./marca";
+
+export class TiendaGimnasioError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+  ) {
+    super(message);
+    this.name = "TiendaGimnasioError";
+  }
+}
+
+export interface InfoGimnasio {
+  nombre: string;
+  logoUrl: string | null;
+  colorMarca: ColorMarca | null;
+  ubicacion: string | null;
+  horasCancelacion: number;
+  accesoDisponible: boolean;
+}
+
+export interface ClaseTienda {
+  id: string;
+  disciplina: string;
+  instructor: string;
+  fecha: string;
+  hora: string;
+  horaFin: string;
+  duracionMinutos: number;
+  disponibles: number;
+  estado: "PROXIMA" | "LLENA" | "EN_CURSO" | "TERMINADA" | "CANCELADA";
+  /** Solo con sesión: su reservación en esta clase. */
+  reservacionId?: string | null;
+}
+
+export interface HorarioTienda {
+  hoy: string;
+  hasta: string;
+  clases: ClaseTienda[];
+}
+
+export interface PaqueteTienda {
+  id: string;
+  nombre: string;
+  clases: number | null;
+  precio: string;
+  vigenciaDias: number;
+}
+
+export interface ReservacionSocio {
+  id: string;
+  claseId: string;
+  disciplina: string;
+  instructor: string;
+  fecha: string;
+  hora: string;
+  estado: "ACTIVA" | "CANCELADA_DEVUELTA" | "CANCELADA_PERDIDA" | "CLASE_CANCELADA" | "COMPRA_ANULADA";
+  cambioDeHorario: boolean;
+  canceladaPorElGimnasio: boolean;
+  puedeCancelar: boolean;
+  marcada: boolean;
+  devolveria: boolean;
+  porVenir: boolean;
+}
+
+export interface Socio {
+  nombre: string;
+  hoy: string;
+  horasCancelacion: number;
+  paquete: {
+    nombre: string;
+    ilimitado: boolean;
+    clasesRestantes: number | null;
+    clasesTotales: number | null;
+    venceEl: string;
+    vigenciaExtendida: boolean;
+  } | null;
+  enCola: { nombre: string; clases: number | null; vigenciaDias: number; empiezaComoMaximoEl: string | null } | null;
+  tuvoPaquete: boolean;
+  puedeReservar: boolean;
+  reservaciones: ReservacionSocio[];
+}
+
+async function llamar<T>(slug: string, ruta: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api-portal/public/gimnasio/${encodeURIComponent(slug)}${ruta}`, {
+      method: body === undefined ? "GET" : "POST",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: body === undefined ? {} : { "Content-Type": "application/json", "x-gimnasio-request": "1" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new TiendaGimnasioError("No pudimos conectarnos. Revisa tu internet e intenta de nuevo.", 0);
+  }
+  const cuerpo = (await res.json().catch(() => null)) as { message?: unknown; code?: string } | null;
+  if (!res.ok) {
+    const m = Array.isArray(cuerpo?.message) ? cuerpo.message[0] : cuerpo?.message;
+    throw new TiendaGimnasioError(typeof m === "string" ? m : "Algo salió mal. Intenta de nuevo.", res.status, cuerpo?.code);
+  }
+  return cuerpo as T;
+}
+
+export const api = {
+  info: (s: string) => llamar<InfoGimnasio>(s, ""),
+  horario: (s: string) => llamar<HorarioTienda>(s, "/horario"),
+  paquetes: (s: string) => llamar<PaqueteTienda[]>(s, "/paquetes"),
+  pedirCodigo: (s: string, telefono: string) =>
+    llamar<{ ok: boolean; reenviarEnSegundos: number }>(s, "/acceso/pedir-codigo", { telefono }),
+  verificar: (s: string, telefono: string, codigo: string) =>
+    llamar<{ paso: "LISTO" } | { paso: "CONFIRMAR"; nombre: string } | { paso: "REGISTRAR" }>(s, "/acceso/verificar", {
+      telefono,
+      codigo,
+    }),
+  confirmar: (s: string, soyYo: boolean) => llamar<{ entro: boolean }>(s, "/acceso/confirmar", { soyYo }),
+  registrar: (s: string, datos: { nombre: string; correo?: string; acepta: boolean }) =>
+    llamar<{ entro: boolean }>(s, "/acceso/registro", datos),
+  cerrar: (s: string) => llamar<{ ok: boolean }>(s, "/acceso/cerrar", {}),
+  yo: (s: string) => llamar<Socio>(s, "/yo"),
+  agenda: (s: string) => llamar<HorarioTienda>(s, "/yo/horario"),
+  reservar: (s: string, claseId: string, llave: string) =>
+    llamar<{ id: string }>(s, "/yo/reservaciones", { claseId, llave }),
+  cancelar: (s: string, id: string) => llamar<{ devuelta: boolean }>(s, `/yo/reservaciones/${id}/cancelar`, {}),
+};
+
+const formato = (opciones: Intl.DateTimeFormatOptions) => {
+  const f = new Intl.DateTimeFormat("es-MX", { timeZone: "UTC", ...opciones });
+  return (fecha: string) => f.format(new Date(`${fecha}T12:00:00Z`));
+};
+export const fechaLarga = formato({ weekday: "long", day: "numeric", month: "long" });
+export const fechaConAnio = formato({ day: "numeric", month: "long", year: "numeric" });
+export const diaCorto = formato({ weekday: "short" });
+export const numeroDeDia = formato({ day: "numeric" });
+
+/** Los 8 días de la tienda: hoy y los 7 siguientes. */
+export function diasDelHorario(hoy: string, hasta: string) {
+  const dias: string[] = [];
+  for (let d = new Date(`${hoy}T12:00:00Z`); d.toISOString().slice(0, 10) <= hasta; d.setUTCDate(d.getUTCDate() + 1))
+    dias.push(d.toISOString().slice(0, 10));
+  return dias;
+}
+
+/** La regla de cancelación, con las horas de Ajustes. */
+export const textoCancelacion = (horas: number) =>
+  horas === 0
+    ? "Puedes cancelar hasta que empiece la clase y se te devuelve."
+    : `Si cancelas con ${horas} ${horas === 1 ? "hora" : "horas"} o más, se te devuelve la clase. Con menos tiempo, se pierde.`;

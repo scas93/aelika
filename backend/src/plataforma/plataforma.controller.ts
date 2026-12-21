@@ -41,6 +41,12 @@ export class PlataformaController {
     return this.plataforma.actualizarCuentaNegocio(idOSlug, dto);
   }
 
+  /** Publicar la tienda de un gimnasio. No arranca la prueba gratis ni toca el plan. */
+  @Post('tenants/:idOSlug/publicar')
+  publicar(@Param('idOSlug') idOSlug: string) {
+    return this.plataforma.publicarGimnasio(idOSlug);
+  }
+
   @Get('planes')
   planes() {
     return this.plataforma.listarPlanes();

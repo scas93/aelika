@@ -71,6 +71,8 @@ export function elegirPaquete(
   diaClase: string,
   /** Último día de los vigentes (con ampliación) + 1: cuándo empieza como máximo la cola. */
   textoFecha: (fecha: string) => string,
+  /** A quién va dirigido el texto: al personal (de la persona) o al propio socio. */
+  para: 'PANEL' | 'SOCIO' = 'PANEL',
 ): { compra: Cobrable } | { error: ErrorDeReserva } {
   const conSaldo = vigentes.filter((c) => !agotada(c));
   const cubren = conSaldo
@@ -85,6 +87,18 @@ export function elegirPaquete(
 
   const ultimoFin = vigentes.map((c) => finEfectivo(c)).sort().at(-1) ?? null;
   if (conSaldo.length > 0 && ultimoFin) {
+    const inicioCola = () => textoFecha(sumarDiasFecha(ultimoFin, 1));
+    if (para === 'SOCIO')
+      return {
+        error: {
+          codigo: 'CLASE_FUERA_DE_VIGENCIA',
+          mensaje: `Esta clase es después de que vence tu paquete (${textoFecha(ultimoFin)}).${
+            enCola
+              ? ` Tu siguiente paquete empieza como máximo el ${inicioCola()}: podrás reservar esta clase cuando empiece, si todavía está dentro de los ${DIAS_DE_VENTANA} días.`
+              : ' Para reservarla necesitas un paquete nuevo: cómpralo en recepción.'
+          }`,
+        },
+      };
     const cuando = enCola
       ? ` Su paquete en cola empieza como máximo el ${textoFecha(sumarDiasFecha(ultimoFin, 1))}: podrá reservar esta clase cuando empiece, si todavía cae dentro de los ${DIAS_DE_VENTANA} días.`
       : ' Para reservar esta clase necesita un paquete nuevo.';

@@ -8,7 +8,16 @@ export async function truncateAll(prisma: PrismaService) {
   `;
   if (filas.length === 0) return;
   const lista = filas.map((f) => `"${f.tablename}"`).join(', ');
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${lista} RESTART IDENTITY CASCADE`);
+  // Al arrancar la app, el cierre de listas del gimnasio consulta en segundo plano y puede cruzarse con este borrado
+  // (deadlock de Postgres, 40P01): se reintenta.
+  for (let intento = 1; ; intento++) {
+    try {
+      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${lista} RESTART IDENTITY CASCADE`);
+      return;
+    } catch (error) {
+      if (intento >= 3 || !String(error).includes('40P01')) throw error;
+    }
+  }
 }
 
 const DIAS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'] as const;

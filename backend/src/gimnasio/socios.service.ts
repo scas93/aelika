@@ -214,8 +214,18 @@ export class SociosService {
         }
         const nuevo = await tx.socioGimnasio.update({
           where: { id },
-          data: { nombre: dto.nombre, telefono },
+          data: {
+            nombre: dto.nombre,
+            telefono,
+            // Teléfono nuevo: hay que verificarlo otra vez.
+            ...(telefono !== actual.telefono
+              ? { telefonoVerificadoAt: null }
+              : {}),
+          },
         });
+        // Quien entró con el número anterior pierde el acceso a la tienda.
+        if (telefono !== actual.telefono)
+          await tx.sesionSocio.deleteMany({ where: { socioId: id } });
         await tx.socioCorreccion.create({
           data: {
             socioId: id,

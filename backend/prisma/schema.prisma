@@ -167,6 +167,12 @@ model Tenant {
   // portal no envía WhatsApp (solo el modo "código visible" de pruebas). Se asigna cuando Meta la apruebe.
   portalPlantillaNombre        String?
   portalPlantillaIdioma        String?
+  // Gimnasio (etapa 4a): número de WhatsApp y plantilla de código PROPIOS del gimnasio. Con los tres y el webhook, la tienda
+  // ofrece «Entrar» y manda el código; sin ellos, fuera de local y staging no se ofrece.
+  gimnasioWhatsappNumero       String?
+  gimnasioPlantillaNombre      String?
+  gimnasioPlantillaIdioma      String?
+  sesionesSocio                SesionSocio[]
   // Calendario del portal del cliente B2B (Fase 4, 4c). Todo en hora de Ciudad de México. Ver
   // docs/diseno-operacion.md ("Reglas de pedido") y backend/src/portal/portal-calendario.ts.
   // Hora de entrega "HH:mm" (la misma para todas las entregas del negocio).
@@ -2091,19 +2097,29 @@ model Clase {
 /// Gimnasio, etapa 2 (Recepción). Un socio es una persona identificada por su teléfono de 10 dígitos (único por gimnasio).
 /// Registro propio del gimnasio: no es un `Cliente` de menudeo. El estado del socio se calcula, nunca se guarda.
 model SocioGimnasio {
-  id            String             @id @default(uuid())
-  tenantId      String
-  nombre        String
+  id                   String             @id @default(uuid())
+  tenantId             String
+  nombre               String
   /// Siempre 10 dígitos (validador propio del gimnasio, sin prefijo).
-  telefono      String
-  creadoPorId   String
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  tenant        Tenant             @relation(fields: [tenantId], references: [id])
-  compras       CompraPaquete[]
-  correcciones  SocioCorreccion[]
-  reservaciones Reservacion[]
-  movimientos   MovimientoClases[]
+  telefono             String
+  creadoPorId          String
+  /// Quién lo dio de alta: el personal desde el panel o el propio socio desde la tienda (entonces `creadoPorId` es su id).
+  creadoPorOrigen      OrigenAutor        @default(PANEL)
+  /// Opcional y sin verificar (etapa 4a: se guarda, no se usa).
+  correo               String?
+  /// Primera vez que verificó su teléfono por código. Se borra si el personal cambia el teléfono.
+  telefonoVerificadoAt DateTime?
+  aceptoAvisoAt        DateTime?
+  avisoVersion         String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  tenant               Tenant             @relation(fields: [tenantId], references: [id])
+  compras              CompraPaquete[]
+  correcciones         SocioCorreccion[]
+  reservaciones        Reservacion[]
+  movimientos          MovimientoClases[]
+
+  sesiones SesionSocio[]
 
   @@unique([tenantId, telefono])
   @@index([tenantId, nombre])
@@ -2227,9 +2243,12 @@ model Reservacion {
   /// Se pone al cambiar día u hora de la clase: se puede cancelar hasta que empiece y siempre devuelve la clase.
   cancelacionLibre    Boolean                @default(false)
   creadaPorId         String
+  creadaPorOrigen     OrigenAutor            @default(PANEL)
   createdAt           DateTime               @default(now())
   canceladaAt         DateTime?
   canceladaPorId      String?
+  /// Null = no está cancelada, o la cerró el sistema.
+  canceladaPorOrigen  OrigenAutor?
   resultado           ResultadoReservacion?
   /// Motivo cuando Gerente o Dueño devuelve una clase tardía.
   motivo              String?
@@ -2269,6 +2288,7 @@ model MovimientoClases {
   extendidaHasta DateTime?            @db.Date
   motivo         String?
   porId          String?
+  porOrigen      OrigenAutor?
   createdAt      DateTime             @default(now())
   tenant         Tenant               @relation(fields: [tenantId], references: [id])
   socio          SocioGimnasio        @relation(fields: [socioId], references: [id])
@@ -2279,4 +2299,29 @@ model MovimientoClases {
   @@index([tenantId, socioId, createdAt])
   @@index([tenantId, compraId])
   @@map("movimientos_clases")
+}
+
+/// Quién hizo algo en el gimnasio: el personal (panel) o el socio (tienda).
+enum OrigenAutor {
+  PANEL
+  SOCIO
+}
+
+/// Sesión de un socio en la tienda de su gimnasio (etapa 4a). La cookie guarda el token; aquí solo su hash. 90 días renovables.
+model SesionSocio {
+  id          String        @id @default(uuid())
+  tenantId    String
+  socioId     String
+  /// Teléfono con el que entró: si ya no es el del socio, la sesión no vale.
+  telefono    String
+  tokenHash   String        @unique
+  userAgent   String?
+  creadaAt    DateTime      @default(now())
+  ultimoUsoAt DateTime      @default(now())
+  venceAt     DateTime
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  socio       SocioGimnasio @relation(fields: [socioId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, socioId])
+  @@map("sesiones_socio")
 }

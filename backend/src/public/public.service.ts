@@ -150,9 +150,12 @@ export class PublicService {
     if (!tenant) {
       throw new NotFoundException('Negocio no encontrado');
     }
-    // Gimnasio: todavía no tiene tienda (etapa 4); «no disponible» aunque alguien lo marque como publicado.
+    // Gimnasio: nunca entra a las rutas de comercio; su tienda vive en /public/gimnasio/:slug. Si ya está publicado, el 404
+    // lo dice (`tipoStorefront`) para que el proxy y las pantallas lo manden a su tienda.
     if (tenant.tipoStorefront === TipoStorefront.GIMNASIO) {
-      throw tiendaNoDisponible();
+      throw tenant.estadoTienda === 'PUBLICADA'
+        ? tiendaNoDisponible(TipoStorefront.GIMNASIO)
+        : tiendaNoDisponible();
     }
     // Tienda en borrador: el proxy, /tienda/[slug] y /lealtad/[slug] leen esto primero, así que todas muestran «no disponible».
     assertTiendaPublicada(tenant);

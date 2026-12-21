@@ -75,6 +75,39 @@ export class PlataformaService {
     });
   }
 
+  /**
+   * Publicar la tienda de un gimnasio (la de los demás la publica su Dueño desde el panel). A propósito no llama a
+   * `iniciarCuentaAlPublicar`: la prueba gratis se arranca aparte, cuando el operador lo decida. Repetirlo no cambia nada.
+   */
+  async publicarGimnasio(idOSlug: string) {
+    const actual = await this.obtenerNegocio(idOSlug);
+    if (actual.tipoStorefront !== 'GIMNASIO')
+      throw new ConflictException('Por aquí solo se publican gimnasios');
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.tenant.updateMany({
+        where: { id: actual.id, estadoTienda: 'BORRADOR' },
+        data: { estadoTienda: 'PUBLICADA', publicadaAt: new Date() },
+      });
+      if (count === 1)
+        await registrarCambios(
+          tx,
+          cambiosDe(
+            {
+              entidad: 'NEGOCIO',
+              entidadId: actual.id,
+              negocioId: actual.id,
+              actor: ACTOR_PLATAFORMA,
+            },
+            [['estadoTienda', actual.estadoTienda, 'PUBLICADA']],
+          ),
+        );
+      return tx.tenant.findUniqueOrThrow({
+        where: { id: actual.id },
+        select: SELECT_NEGOCIO,
+      });
+    });
+  }
+
   // ----- Catálogo de planes -----------------------------------------------------------------------------------------------
 
   listarPlanes() {

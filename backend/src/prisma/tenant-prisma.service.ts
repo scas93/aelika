@@ -64,132 +64,142 @@ export class TenantPrismaService {
         );
       }
 
-      const tenantId = user.tenantId;
-      this.extendedClient = this.prisma.$extends({
-        query: {
-          user: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          category: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          product: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          promotion: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          order: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          orderItem: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          detalleB2C: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          detalleReserva: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          detalleB2B: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          entrega: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          entregaItem: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          puntoEnvio: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          diaSinEntrega: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          pedidoB2bReferencia: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          modifierGroup: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          modifierOption: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          payment: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          pedidoB2b: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          pedidoB2bItem: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          pedidoB2bItemDia: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          pedidoB2bCodigoDescuento: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          reglaClienteEstado: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          notificacionCanalConfig: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          notificacionEventoConfig: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          cliente: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          clienteTelefono: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          regla: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          reglaEnvioLog: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          loyaltyCard: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          loyaltyVisit: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          loyaltyRedemption: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          paquete: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          disciplina: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          serieClase: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          clase: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          socioGimnasio: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          socioCorreccion: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          compraPaquete: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          reservacion: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-          movimientoClases: {
-            $allOperations: tenantScopedQuery(tenantId),
-          },
-        },
-      }) as unknown as PrismaService;
+      this.extendedClient = acotarATenant(this.prisma, user.tenantId);
     }
     return this.extendedClient;
   }
+}
+
+/**
+ * El mismo filtro por negocio, para rutas sin sesión del panel que ya resolvieron el negocio por su cuenta (la tienda del
+ * gimnasio, por el slug). `tenantId` nunca viene del cuerpo de la petición.
+ */
+export function acotarATenant(prisma: PrismaService, tenantId: string) {
+  return prisma.$extends({
+    query: {
+      user: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      category: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      product: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      promotion: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      order: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      orderItem: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      detalleB2C: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      detalleReserva: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      detalleB2B: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      entrega: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      entregaItem: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      puntoEnvio: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      diaSinEntrega: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      pedidoB2bReferencia: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      modifierGroup: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      modifierOption: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      payment: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      pedidoB2b: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      pedidoB2bItem: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      pedidoB2bItemDia: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      pedidoB2bCodigoDescuento: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      reglaClienteEstado: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      notificacionCanalConfig: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      notificacionEventoConfig: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      cliente: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      clienteTelefono: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      regla: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      reglaEnvioLog: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      loyaltyCard: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      loyaltyVisit: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      loyaltyRedemption: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      paquete: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      disciplina: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      serieClase: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      clase: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      sesionSocio: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      socioGimnasio: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      socioCorreccion: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      compraPaquete: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      reservacion: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+      movimientoClases: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
+    },
+  }) as unknown as PrismaService;
 }

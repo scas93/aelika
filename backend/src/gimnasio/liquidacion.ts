@@ -70,6 +70,7 @@ export async function liquidarDelSocio(
         resultado: 'CLASE_CANCELADA',
         canceladaAt: ahora,
         canceladaPorId: null,
+        canceladaPorOrigen: null,
       },
     });
     await tx.clase.updateMany({

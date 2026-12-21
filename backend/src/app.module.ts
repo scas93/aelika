@@ -32,6 +32,7 @@ import { EntregaConfirmadaModule } from './entrega-confirmada/entrega-confirmada
 import { ResumenSemanalModule } from './resumen-semanal/resumen-semanal.module';
 import { MonitoreoModule } from './monitoreo/monitoreo.module';
 
+import { TiendaGimnasioModule } from './gimnasio/tienda/tienda.module';
 import { GimnasioModule } from './gimnasio/gimnasio.module';
 import { PlataformaModule } from './plataforma/plataforma.module';
 @Module({
@@ -67,6 +68,7 @@ import { PlataformaModule } from './plataforma/plataforma.module';
     EntregaConfirmadaModule,
     MonitoreoModule,
     GimnasioModule,
+    TiendaGimnasioModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

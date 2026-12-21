@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prefijoStorefront } from "./lib/tipos-negocio";
+import { TIPO_GIMNASIO, prefijoStorefront } from "./lib/tipos-negocio";
 
 // Host que sirve el catálogo público (ej. "pide.aelika.com" en producción,
 // "pide.localhost:3000" en desarrollo). Peticiones a ese host se reescriben
@@ -32,7 +32,7 @@ const TIMEOUT_MS = 2000;
  * red, timeout, respuesta inesperada) — nunca lanza, el caller decide el
  * fallback.
  */
-async function resolverTipoStorefront(slug: string): Promise<{ tipo: string | null; borrador: boolean }> {
+async function resolverTipoStorefront(slug: string): Promise<{ tipo: string | null; borrador: boolean; gimnasio?: boolean }> {
   try {
     const res = await fetch(`${API_URL}/public/tenants/${encodeURIComponent(slug)}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -43,7 +43,9 @@ async function resolverTipoStorefront(slug: string): Promise<{ tipo: string | nu
         const body: unknown = await res.json().catch(() => null);
         const borrador =
           typeof body === "object" && body !== null && (body as { code?: unknown }).code === "TIENDA_NO_DISPONIBLE";
-        return { tipo: null, borrador };
+        // Un gimnasio publicado no existe para las rutas de comercio (404), pero el cuerpo dice su tipo: va a su tienda.
+        const gimnasio = borrador && (body as { tipoStorefront?: unknown }).tipoStorefront === TIPO_GIMNASIO;
+        return gimnasio ? { tipo: TIPO_GIMNASIO, borrador: false, gimnasio } : { tipo: null, borrador };
       }
       console.warn(`proxy: la API respondió ${res.status} al consultar el tipo de storefront`);
       return { tipo: null, borrador: false };
@@ -78,7 +80,9 @@ export async function proxy(request: NextRequest) {
   // Sin slug (ej. host visitado en "/") no hay nada que consultar — mismo
   // fallback que un tenant no encontrado: /tienda, el comportamiento de
   // siempre antes de este cambio.
-  const { tipo: tipoStorefront, borrador } = slug ? await resolverTipoStorefront(slug) : { tipo: null, borrador: false };
+  const { tipo: tipoStorefront, borrador, gimnasio } = slug
+    ? await resolverTipoStorefront(slug)
+    : { tipo: null, borrador: false, gimnasio: false };
 
   // Fallback deliberado a /tienda ante cualquier fallo de la consulta
   // (tenant inexistente, red caída, timeout) — no queremos que un error
@@ -87,7 +91,7 @@ export async function proxy(request: NextRequest) {
   // nunca deja al visitante peor de lo que estaba.
   // Solo mayoreo va a su portal. Hotel, menudeo, «no se pudo determinar» y un tipo desconocido van a /tienda: ahí la página
   // decide (un tipo desconocido muestra «esta tienda no está disponible»).
-  const prefijo = prefijoStorefront(tipoStorefront);
+  const prefijo = gimnasio ? "/gimnasio" : prefijoStorefront(tipoStorefront);
 
   url.pathname = `${prefijo}${url.pathname}`;
   const respuesta = NextResponse.rewrite(url);

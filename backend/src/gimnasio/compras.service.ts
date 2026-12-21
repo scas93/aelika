@@ -225,6 +225,7 @@ export class ComprasService {
               resultado: 'COMPRA_ANULADA',
               canceladaAt: ahora,
               canceladaPorId: user.sub,
+              canceladaPorOrigen: 'PANEL',
             },
           });
           await tx.clase.updateMany({

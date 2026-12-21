@@ -302,9 +302,11 @@ export class ListaService {
         estado: 'ACTIVA' as const,
         cancelacionLibre: false,
         creadaPorId: user.sub,
+        creadaPorOrigen: 'PANEL' as const,
         createdAt: ahora,
         canceladaAt: null,
         canceladaPorId: null,
+        canceladaPorOrigen: null,
         resultado: null,
         motivo: null,
         asistencia: null,
@@ -331,6 +333,7 @@ export class ListaService {
           tipo: 'DESCUENTO',
           cantidad: limitada ? 1 : 0,
           porId: user.sub,
+          porOrigen: 'PANEL',
         } as never,
       });
       await alDia(tx, socioId, ahora);
@@ -366,6 +369,7 @@ export class ListaService {
           resultado: 'QUITADA_EN_LISTA',
           canceladaAt: ahora,
           canceladaPorId: user.sub,
+          canceladaPorOrigen: 'PANEL',
           asistencia: null,
           marcadaPor: null,
           marcadaPorId: null,
@@ -394,6 +398,7 @@ export class ListaService {
             cantidad: 1,
             motivo: 'Quitada de la lista',
             porId: user.sub,
+            porOrigen: 'PANEL',
           } as never,
         });
       }

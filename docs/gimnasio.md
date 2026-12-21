@@ -1,13 +1,13 @@
 # Gimnasio (tipo `GIMNASIO`)
 
-Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas la etapa 0 (Cimientos), la etapa 1 (Catálogo), la etapa 2 (Recepción), la etapa 3a (Reservas) y la etapa 3b (Pase de lista y cierre automático).** Lo marcado como etapa 4 en adelante **todavía no existe** en el código.
+Cuarto tipo de negocio. Primer cliente previsto: Somara. **Construidas las etapas 0 (Cimientos), 1 (Catálogo), 2 (Recepción), 3a (Reservas), 3b (Pase de lista y cierre automático) y 4a (Tienda del socio: acceso y reservas).** Lo marcado como etapa 4b en adelante **todavía no existe** en el código.
 
 ## Estado: etapas 0 y 1
 
 - **Tipo:** `TipoStorefront.GIMNASIO` (migración `20261216120000_gimnasio_enum`, solo agrega el valor, con `IF NOT EXISTS` porque alguna base de desarrollo ya lo tenía agregado a mano).
 - **Permisos:** «conocido» (`TIPOS_SOPORTADOS`) no da acceso a nada. Cada función lista qué admite (`TIPOS_COMERCIO` = menudeo, mayoreo, hotel; o su propia lista), en `backend/src/common/tipo-negocio.ts`.
 - **Panel (API):** `TipoNegocioRutaGuard` (global, entre JWT y roles) responde 403 `TIPO_NEGOCIO_NO_SOPORTADO` en toda ruta con sesión que no esté marcada con `@AdmiteTipos(GIMNASIO)`. Abiertas: `GET /auth/me`, `PATCH /auth/change-password`, `/users` y `/gimnasio/*`. **Cada ruta nueva de gimnasio se abre con `@RutaDeGimnasio()`** (`backend/src/gimnasio/solo-gimnasio.guard.ts`: además la cierra a los otros tipos) y sus `@Roles`.
-- **Público:** tienda, lealtad y portal responden 404 / «no disponible»; el bot (`/internal/bot-config`) 403.
+- **Público:** las rutas de comercio (tienda de menudeo, lealtad, portal de mayoreo) responden 404 / «no disponible» también con la tienda publicada; el bot (`/internal/bot-config`) 403. El gimnasio tiene rutas propias (ver «Tienda del socio»).
 - **Procesos:** el barrido de reglas lo omite sin reportar; el webhook de Stripe y la revisión de cobros no procesan cobros suyos (hoy no pueden existir; si apareciera uno, se reporta).
 - **Alta:** solo `POST /platform/tenants` y **solo fuera del proyecto de producción** (`RAILWAY_PROJECT_NAME`; en `aelika-production` responde 400). El alta autoservicio siempre crea menudeo. Nace con `estadoTienda = BORRADOR`, `estadoCuenta = ACTIVA`, sin marca.
 
@@ -148,6 +148,23 @@ Reportes: ventas por periodo y origen (por fecha de confirmación, sin anuladas)
 - Recordatorios: clase la noche anterior (alrededor de las 8 pm), vencimiento 3 días antes y saldo agotado (cuando, tras reservar, queda en cero). Con paquete en cola no se avisa vencimiento ni saldo agotado.
 - **8 plantillas:** código, confirmación de reservación, recordatorio de clase, recordatorio de vencimiento, confirmación de compra, clase cancelada, cambio de horario y saldo agotado.
 
+## Tienda del socio (etapa 4a)
+
+Pantallas en `frontend/app/gimnasio/[slug]/` (en el host de la tienda, `pide.aelika.com/{slug}`); API en `/public/gimnasio/:slug` (`backend/src/gimnasio/tienda/`). No incluye pedir paquetes ni pagar (4b), tarjeta, clase de prueba ni avisos (etapas 5 y 6).
+
+- **Publicar:** solo el operador de la plataforma, `POST /platform/tenants/:idOSlug/publicar` (llave `X-Platform-Key`), solo para gimnasios, idempotente y **sin arrancar la prueba gratis** ni tocar el plan. No hay botón en el panel ni forma de despublicar.
+- **Proxy:** `GET /public/tenants/:slug` sigue en 404 para un gimnasio; si está publicado, el cuerpo trae `tipoStorefront: "GIMNASIO"` y solo con eso `frontend/proxy.ts` manda a `/gimnasio`.
+- **Visitante:** horario de hoy y 7 días más (lugares e instructor, nunca nombres de socios) y paquetes visibles que aceptan efectivo, sin clase de prueba y sin botón de pedir.
+- **Acceso:** teléfono de 10 dígitos (`gimnasio/telefono.ts`), código de 6 dígitos (30 min, 5 intentos, reenvío a los 60 s; reenviar repite el mismo código). Un número nuevo verifica y se registra (nombre, correo opcional sin verificar, casilla de aviso de privacidad y mayoría de edad). A un socio de recepción se le pregunta «¿Eres Mariana L.?»; conserva su nombre; con «No» se le manda a recepción. Las siguientes veces entra directo.
+- **Sesión:** cookie `__Host-gimnasio_<slug>`, 90 días renovables, tabla `sesiones_socio` (solo el hash). «Cerrar sesión» siempre visible. Cambiar el teléfono del socio en el panel borra sus sesiones y su `telefonoVerificadoAt`.
+- **Límites:** por teléfono 5/hora y 10/día; por gimnasio 100/día (con un aviso al equipo al llegar); por gimnasio e IP 60/día. Claves de Redis `gym:*`, aparte de las de mayoreo. La IP es el **último** salto de `X-Forwarded-For` (lo agrega el proxy que conecta con la API; por confirmar en staging qué IP llega a través de Vercel). Sin captcha.
+- **Envío:** plantilla y número propios (`Tenant.gimnasioWhatsappNumero`, `gimnasioPlantillaNombre`, `gimnasioPlantillaIdioma`, más `botWebhookUrl`); hoy se capturan directo en la base. Sin ellos la tienda no ofrece «Entrar» ni genera códigos.
+- **Pruebas sin Meta:** `GIMNASIO_CODIGO_EN_LOG=true` escribe el código en el log (con los últimos 4 dígitos y la IP que vio la API). Solo vale en local (sin variables de Railway) o en el proyecto `aelika-staging`; nunca sale en una respuesta HTTP.
+- **Reservas:** las mismas reglas que el panel (`gimnasio/reservaciones-nucleo.ts`), con textos dirigidos al socio. El socio sale de la sesión; la reservación de otro responde 404. Sin paquete vigente se le dice que lo compre en recepción. Las horas de cancelación salen de Ajustes.
+- **Cambios del gimnasio:** el inicio y «Mis reservaciones» muestran las clases canceladas por el gimnasio (con la devolución) y las que cambiaron de horario (cancelables sin perder la clase).
+- **Autoría:** `creadoPorOrigen`, `creadaPorOrigen`, `canceladaPorOrigen` y `porOrigen` (`PANEL` | `SOCIO`); con `SOCIO`, el id guardado es el del socio.
+- **Aviso de privacidad:** `/{slug}/aviso-de-privacidad` es un **borrador** marcado como tal (`aviso-de-privacidad/page.tsx`); al poner el definitivo, subir `VERSION_AVISO`.
+
 ## Decisiones sobre los casos difíciles
 
 | Caso | Decisión |
@@ -157,7 +174,7 @@ Reportes: ventas por periodo y origen (por fecha de confirmación, sin anuladas)
 | C. Deshacer frente a anular | Dos acciones separadas (ver «Correcciones y reembolsos») |
 | D. Cambio de horario con reservas (puede chocar con otra o caer tras el vencimiento) | Se conserva la reserva, se avisa y se puede cancelar sin costo hasta que la clase empiece |
 
-## Diseño técnico (etapa 3 en adelante, por construir)
+## Diseño técnico (referencia; 4b en adelante, por construir)
 
 ### Modelo
 
@@ -165,7 +182,7 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 
 | Pieza | Contenido |
 |---|---|
-| `SocioGimnasio` (existe; propio, no es un `Cliente`) | Nombre y teléfono único por gimnasio; la etapa 4 sumará `telefonoVerificadoAt` |
+| `SocioGimnasio` (existe; propio, no es un `Cliente`) | Nombre y teléfono único por gimnasio; la etapa 4a sumó correo, `telefonoVerificadoAt` y la aceptación del aviso |
 | `CompraPaquete` (existe; sin `Order` en la etapa 2) | Condiciones copiadas al comprar, origen (recepción / en línea), estado, día 1, clases totales y usadas, cierre y motivo, quién confirmó. La etapa 5 la vinculará a `Order` y `Payment` |
 | `Paquete` (existe) | Definición de lo que se vende |
 | `Disciplina`, `SerieClase`, `Clase` (existen) | Inicio, cupo, lugares ocupados, instructor, cancelación |
@@ -181,7 +198,6 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 - La revisión de cobros busca pedidos `B2C`: debe reconocer las compras de paquete antes de cobrar con tarjeta.
 - Códigos por WhatsApp (`CodigosStore`, `EnviarCodigoAccesoService`, `SesionPortal`, límites): el registro del gimnasio manda códigos a números no autorizados de antemano; revisar límites contra abuso.
 - El motor de reglas no se usa para los recordatorios (servicio y bitácora propios).
-- El proxy de la tienda hoy solo distingue mayoreo; hay que agregarle el gimnasio.
 
 ### Operaciones delicadas
 
@@ -197,9 +213,10 @@ Todas las tablas nuevas llevan `tenantId` y se registran en `TenantPrismaService
 | 0. Cimientos | Tipo, permisos, menú propio; arrancar el número de WhatsApp y las plantillas (trámite externo, por confirmar) | Código construido; despliegue por confirmar |
 | 1. Catálogo | Paquetes, disciplinas, clases y series | Código construido; despliegue por confirmar |
 | 2. Recepción | Socios, compras en recepción, cola, Deshacer y Anular (la caducidad del pago pendiente pasa a la etapa 4) | Código construido y en `staging` |
-| 3a. Reservas | Reservar, cancelar (con devolución o pérdida), cancelación de clase por el gimnasio, extensión de vigencia, agenda, Hoy y ocupación; migración `20261218120000_gimnasio_reservas` | Código construido en local; migración por aplicar |
-| 3b. Lista | Pase de lista, cerrar y reabrir, agregar/quitar en lista y cierre automático a las 3 am; migraciones `20261219120000_gimnasio_lista_enum` y `20261219130000_gimnasio_lista` | Código construido en local; migraciones por aplicar |
-| 4. Acceso del socio | Código, tienda, reservar y cancelar | Por construir |
+| 3a. Reservas | Reservar, cancelar (con devolución o pérdida), cancelación de clase por el gimnasio, extensión de vigencia, agenda, Hoy y ocupación; migración `20261218120000_gimnasio_reservas` | Código en `staging` |
+| 3b. Lista | Pase de lista, cerrar y reabrir, agregar/quitar en lista y cierre automático a las 3 am; migraciones `20261219120000_gimnasio_lista_enum` y `20261219130000_gimnasio_lista` | Código en `staging` |
+| 4a. Acceso del socio | Publicar, código, sesión, tienda, reservar y cancelar; migración `20261222100000_gimnasio_tienda` | Código construido en local; migración por aplicar |
+| 4b. Pedir paquetes | Pedido de paquete desde la tienda | Por construir |
 | 5. Tarjeta | Compra, reembolsos, revisión de cobros, Pagos y reportes | Por construir |
 | 6. Avisos | Las 8 plantillas y recordatorios | Por construir |
 
@@ -207,4 +224,4 @@ Cada etapa usa migraciones aditivas; un valor de enum nuevo va en su propia migr
 
 ## Pruebas
 
-`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `backend/test/characterization/gimnasio-recepcion.char-spec.ts` (socios, teléfono, compras, cola, límite, idempotencia y concurrencia, Deshacer y Anular, roles y aislamiento; necesita Postgres local), `backend/test/characterization/gimnasio-reservas.char-spec.ts` (reservas, último lugar, concurrencia, ventana, cancelaciones, extensión, reintento y aislamiento), `backend/src/gimnasio/telefono.spec.ts`, `compras.spec.ts` y `reservas.spec.ts` (reglas puras), `frontend/app/dashboard/gimnasio.test.tsx`, `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx` y `gimnasio-recepcion.test.tsx` y `gimnasio-reservas.test.tsx` (incluye clics reales en los botones de opción: ninguno envía el formulario).
+`backend/src/common/tipo-gimnasio.spec.ts`, `backend/test/characterization/gimnasio.char-spec.ts` (recorre **todas** las rutas con sesión y exige 403 salvo las abiertas a propósito), `backend/test/characterization/gimnasio-catalogo.char-spec.ts` (permisos por rol, reglas de paquetes, series y aislamiento), `backend/test/characterization/gimnasio-recepcion.char-spec.ts` (socios, teléfono, compras, cola, límite, idempotencia y concurrencia, Deshacer y Anular, roles y aislamiento; necesita Postgres local), `backend/test/characterization/gimnasio-reservas.char-spec.ts` (reservas, último lugar, concurrencia, ventana, cancelaciones, extensión, reintento y aislamiento), `backend/src/gimnasio/telefono.spec.ts`, `compras.spec.ts` y `reservas.spec.ts` (reglas puras), `frontend/app/dashboard/gimnasio.test.tsx`, `frontend/app/dashboard/gimnasio/gimnasio-pantallas.test.tsx` y `gimnasio-recepcion.test.tsx` y `gimnasio-reservas.test.tsx` (incluye clics reales en los botones de opción: ninguno envía el formulario). Etapa 4a: `backend/test/characterization/gimnasio-tienda.char-spec.ts` (publicar, límites, caducidad e intentos, vinculación, sesiones, aislamiento entre socios y que los otros tipos no cambian), `backend/src/gimnasio/tienda/tienda.spec.ts`, `frontend/app/gimnasio/[slug]/page.test.tsx` y `frontend/proxy.test.ts`.

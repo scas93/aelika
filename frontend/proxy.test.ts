@@ -38,3 +38,35 @@ describe("proxy de la tienda: a dónde manda según el tipo", () => {
     expect(destino(await proxy(peticion()))).toContain("/tienda/demo");
   });
 });
+
+describe("proxy de la tienda: rama del gimnasio", () => {
+  beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => undefined));
+  afterEach(() => vi.restoreAllMocks());
+  const responde = (status: number, cuerpo: object) =>
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(cuerpo), { status }));
+
+  it("un gimnasio publicado va a /gimnasio y sí se indexa", async () => {
+    responde(404, { code: "TIENDA_NO_DISPONIBLE", tipoStorefront: "GIMNASIO" });
+    const res = await proxy(peticion());
+    expect(destino(res)).toContain("/gimnasio/demo");
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+  });
+
+  it("un gimnasio sin publicar se queda como cualquier borrador: /tienda y sin indexar", async () => {
+    responde(404, { code: "TIENDA_NO_DISPONIBLE" });
+    const res = await proxy(peticion());
+    expect(destino(res)).toContain("/tienda/demo");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it.each([
+    ["RETAIL_B2C", "/tienda/demo"],
+    ["HOTEL", "/tienda/demo"],
+    ["RETAIL_B2B", "/mayoreo/demo"],
+  ])("%s sigue yendo a %s", async (tipo, esperado) => {
+    responde(200, { tipoStorefront: tipo });
+    const dest = destino(await proxy(peticion()));
+    expect(dest).toContain(esperado);
+    expect(dest).not.toContain("/gimnasio");
+  });
+});
