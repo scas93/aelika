@@ -4,27 +4,32 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 // ---------------------------------------------------------------------------
 // Limpieza de la base entre pruebas.
 //
-// Método por omisión (`borrado`): la PRIMERA llamada de cada suite hace una limpieza completa con TRUNCATE; las
-// siguientes (una por prueba) hacen `DELETE FROM <tabla>` de TODAS las tablas en orden de dependencias (hijas antes que
-// padres). Un TRUNCATE ... CASCADE de las ~55 tablas cuesta 0.6–1.4 s por prueba (crea y borra los archivos de cada
-// tabla e índice) y era ~64 % del tiempo de la suite; el borrado ordenado cuesta decenas de milisegundos.
+// Método por omisión (`truncate`): TRUNCATE ... CASCADE de todas las tablas antes de cada prueba. Es lo que garantiza
+// que las pruebas de concurrencia sean estables (ver abajo), pero cuesta 0.5–1.4 s por prueba (crea y borra los
+// archivos de ~55 tablas y sus índices), ~60 % del tiempo de la suite.
 //
-// El orden NO es una lista a mano: se calcula en cada suite leyendo las claves foráneas de pg_catalog, así que una
-// migración que agregue una tabla o una clave foránea se incorpora sola. Si aun así la limpieza no puede dejar la base
-// vacía, la suite falla con un mensaje que nombra la tabla (ver `LimpiezaError`), no con un bloqueo.
+// Método opcional (`borrado`, CHAR_LIMPIEZA=borrado): la PRIMERA limpieza de cada suite es completa (TRUNCATE) y las
+// siguientes hacen `DELETE FROM <tabla>` de TODAS las tablas en orden de dependencias (hijas antes que padres). Deja la
+// suite en ~7 min en vez de ~18. El orden NO es una lista a mano: se calcula leyendo las claves foráneas de pg_catalog, así
+// que una migración con una tabla o clave foránea nueva se incorpora sola; si no puede dejar la base vacía, la suite
+// falla nombrando la tabla (ver `LimpiezaError`).
+// PERO NO ES ESTABLE TODAVÍA: con él, 2 pruebas de concurrencia (b2c-reutilizacion-tarjeta «dos requests simultáneos
+// sobre un candidato rechazado» y regla-ejecutar-ahora-reservas «dos ejecuciones simultáneas») fallan ~8 % de las veces
+// (0 de 70 con TRUNCATE). Descartado como causa: pausa tras la limpieza, candado exclusivo previo, VACUUM, calentar el
+// pool, fijar el horizonte de limpieza de Postgres y desactivar tareas de fondo. Sospecha sin confirmar: con el reloj
+// congelado todas las filas comparten `createdAt` y consultas con `orderBy createdAt desc` sin desempate resuelven los
+// empates por el orden físico/el plan, que cambia tras DELETE. Ver test/characterization/README.md.
 //
-// CHAR_LIMPIEZA=truncate  → método anterior (TRUNCATE ... CASCADE en cada prueba), para comparar o ante cualquier duda.
-// CHAR_LIMPIEZA=comparar  → en cada prueba, desde el MISMO estado sucio, aplica cada método dentro de una transacción
-//                           que se deshace, compara tabla por tabla y exige que ambos dejen todo vacío; luego limpia
-//                           con el método nuevo. Lento: solo para validar. CHAR_LIMPIEZA_LOG=<archivo> anota cada
-//                           comparación (JSON por línea).
+// CHAR_LIMPIEZA=comparar → en cada prueba, desde el MISMO estado sucio, aplica cada método dentro de una transacción
+//                          que se deshace, compara tabla por tabla y exige que ambos dejen todo vacío; luego limpia con
+//                          `borrado`. Lento: solo para validar. CHAR_LIMPIEZA_LOG=<archivo> anota cada comparación.
 // ---------------------------------------------------------------------------
 
 export class LimpiezaError extends Error {}
 
 type Modo = 'borrado' | 'truncate' | 'comparar';
 function modoLimpieza(): Modo {
-  const m = process.env.CHAR_LIMPIEZA ?? 'borrado';
+  const m = process.env.CHAR_LIMPIEZA ?? 'truncate';
   if (m !== 'borrado' && m !== 'truncate' && m !== 'comparar') {
     throw new LimpiezaError(`[limpieza] CHAR_LIMPIEZA="${m}" no es válido: usa borrado, truncate o comparar.`);
   }

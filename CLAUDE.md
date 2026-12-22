@@ -84,7 +84,7 @@ Estado base al 2026-10-29: backend `tsc` 37 errores (todos en `test/characteriza
 |---|---|
 | backend `npm run lint` | Lleva `--fix`: **modifica archivos** (y con la base actual reformatea miles de líneas) |
 | backend `npm run format` | `prettier --write`: modifica archivos |
-| backend `npm run test:char` | Necesita **Postgres local** y hace `TRUNCATE ... CASCADE` en la base `<nombre>_test` (se niega a correr si no termina en `_test` o el host no es local); sin red saliente. Ver `backend/test/characterization/README.md`. Nunca `jest -u` |
+| backend `npm run test:char` | Necesita **Postgres local** y corre **toda** la suite de caracterización en tandas de ~25 suites (un proceso por tanda, total único; ~17 min en 8 GB; `npm run test:char -- <nombre>` corre solo las suites que coincidan; `test:char:una` es el modo de un solo proceso) y hace `TRUNCATE ... CASCADE` antes de cada prueba en la base `<nombre>_test` (se niega a correr si no termina en `_test` o el host no es local); sin red saliente. Ver `backend/test/characterization/README.md`. Nunca `jest -u` |
 | backend `npm run test:e2e` | No verificado; asume servicios levantados |
 | backend `npm run build` | `prisma generate` + `nest build`: **escribe `dist/` y `generated/prisma`** (`npm install` también regenera `generated/prisma` por `postinstall`) |
 | frontend `npm run build` | Escribe `.next/` |
