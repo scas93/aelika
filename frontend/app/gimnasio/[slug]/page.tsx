@@ -18,6 +18,7 @@ import Acceso from "./acceso";
 import { Atras, BOTON, ERROR, EXITO, AVISO, Horario, ListaPaquetes, OpcionMenu, SUAVE, TARJETA } from "./comunes";
 import { DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
 import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
+import { Compra, ResultadoDePagoPantalla } from "./pagar";
 
 interface Datos {
   info: InfoGimnasio;
@@ -39,7 +40,7 @@ async function cargarSocio(slug: string): Promise<Socio | null> {
 async function cargar(slug: string): Promise<Datos> {
   const info = await api.info(slug);
   const socio = await cargarSocio(slug);
-  const [horario, paquetes] = await Promise.all([socio ? api.agenda(slug) : api.horario(slug), api.paquetes(slug)]);
+  const [horario, paquetes] = await Promise.all([socio ? api.agenda(slug) : api.horario(slug), socio ? api.paquetesSocio(slug) : api.paquetes(slug)]);
   return { info, socio, horario, paquetes };
 }
 
@@ -53,6 +54,9 @@ export default function TiendaGimnasio() {
   const [claseId, setClaseId] = useState<string | null>(null);
   /** El paquete que llega marcado a «Comprar paquete» («Pedir de nuevo»). */
   const [paqueteInicial, setPaqueteInicial] = useState<string | null>(null);
+  /** El paquete de «Tu compra» y el pago con tarjeta que se está verificando. */
+  const [paqueteCompra, setPaqueteCompra] = useState<PaqueteTienda | null>(null);
+  const [intentoId, setIntentoId] = useState<string | null>(null);
 
   const recargar = useCallback(async () => {
     try {
@@ -130,8 +134,38 @@ export default function TiendaGimnasio() {
     setMensaje({ texto: "Cancelaste tu solicitud. No se hizo ningún cobro.", clase: EXITO });
   };
 
+  const avisoTarjeta = !info.tarjetaDisponible && info.hayPaquetesSoloTarjeta;
+
   let contenido: React.ReactNode;
-  if (socio && vista === "recepcion" && pendiente)
+  if (socio && vista === "pago" && intentoId)
+    contenido = (
+      <ResultadoDePagoPantalla
+        slug={slug}
+        intentoId={intentoId}
+        onInicio={inicio}
+        onReservar={() => ir("reservar")}
+        onPaquetes={() => ir("paquetes")}
+      />
+    );
+  else if (socio && vista === "compra" && paqueteCompra)
+    contenido = (
+      <Compra
+        key={paqueteCompra.id}
+        slug={slug}
+        paquete={paqueteCompra}
+        onAtras={() => ir("paquetes")}
+        onPedirEfectivo={async (llave) => {
+          await api.pedirPaquete(slug, { paqueteId: paqueteCompra.id, precio: paqueteCompra.precio, llave });
+          await alPedir();
+        }}
+        onPagoEnviado={(id) => {
+          setIntentoId(id);
+          ir("pago");
+        }}
+        onError={alFallar}
+      />
+    );
+  else if (socio && vista === "recepcion" && pendiente)
     contenido = <PagarEnRecepcion negocio={info.nombre} solicitud={pendiente} onListo={inicio} />;
   else if (socio && vista === "paquetes" && pendiente)
     contenido = (
@@ -153,8 +187,13 @@ export default function TiendaGimnasio() {
         paquetes={paquetes}
         inicial={paqueteInicial}
         reemplaza={vista === "cambiar" ? (pendiente ?? undefined) : undefined}
+        avisoTarjeta={avisoTarjeta}
         onAtras={inicio}
         onPedida={alPedir}
+        onElegir={(p) => {
+          setPaqueteCompra(p);
+          ir("compra");
+        }}
         onError={alFallar}
       />
     );
@@ -164,6 +203,7 @@ export default function TiendaGimnasio() {
         <Atras onClick={inicio} />
         <h1 className="text-2xl font-extrabold">Paquetes</h1>
         <ListaPaquetes paquetes={paquetes} />
+        {avisoTarjeta && <p className={AVISO}>Pago con tarjeta no disponible por ahora.</p>}
         {info.accesoDisponible && (
           <button type="button" className={BOTON} onClick={() => ir("entrar")}>
             Entra para pedir un paquete
@@ -240,7 +280,7 @@ export default function TiendaGimnasio() {
             <p className={SUAVE}>Puedes reservar clases hasta el {fechaConAnio(socio.reservaHasta)}.</p>
           </div>
         )}
-        {socio && !socio.puedeReservar && <p className={AVISO}>Para reservar necesitas un paquete vigente. Pídelo y págalo en recepción.</p>}
+        {socio && !socio.puedeReservar && <p className={AVISO}>Para reservar necesitas un paquete vigente. Elígelo y págalo aquí o en recepción.</p>}
         <Horario
           horario={horario}
           onElegir={(c) => {

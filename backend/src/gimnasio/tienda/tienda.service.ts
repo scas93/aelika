@@ -43,6 +43,7 @@ import {
   reservarEnNucleo,
   type AutorReserva,
 } from '../reservaciones-nucleo';
+import { PagosGimnasioService } from '../pagos-gimnasio.service';
 import { accesoDisponible } from './tienda-config';
 import type { SesionDeSocio } from './acceso-socio.service';
 
@@ -93,14 +94,29 @@ const autorDe = (s: SesionDeSocio): AutorReserva => ({
  */
 @Injectable()
 export class TiendaGimnasioService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pagos: PagosGimnasioService,
+  ) {}
 
   private db(tenantId: string) {
     return acotarATenant(this.prisma, tenantId);
   }
 
-  info(t: Tenant) {
+  async info(t: Tenant) {
+    const tarjetaDisponible = this.pagos.tarjetaDisponible(t);
+    // Sin Stripe conectado, la prueba y los paquetes de solo tarjeta se ocultan: la tienda lo dice en lugar de callarlo.
+    const ocultosPorTarjeta = tarjetaDisponible
+      ? 0
+      : await this.db(t.id).paquete.count({
+          where: {
+            visible: true,
+            OR: [{ esPrueba: true }, { aceptaEfectivo: false, aceptaTarjeta: true }],
+          },
+        });
     return {
+      tarjetaDisponible,
+      hayPaquetesSoloTarjeta: ocultosPorTarjeta > 0,
       nombre: t.nombre,
       logoUrl: t.logoUrl,
       colorMarca: t.colorMarca,
@@ -150,13 +166,26 @@ export class TiendaGimnasioService {
     };
   }
 
-  /** Solo los que se pueden comprar en recepción con efectivo; la clase de prueba no se muestra. */
-  async paquetes(tenantId: string) {
-    const filas = await this.db(tenantId).paquete.findMany({
-      where: { visible: true, aceptaEfectivo: true, esPrueba: false },
+  /**
+   * Lo que se puede comprar: los de efectivo y, con Stripe conectado, los de tarjeta. La clase de prueba no se muestra a un
+   * visitante (solo a un socio que la puede comprar). Sin Stripe, los de solo tarjeta no salen.
+   */
+  async paquetes(t: Tenant, socioId?: string) {
+    const conectado = this.pagos.tarjetaDisponible(t);
+    const ahora = new Date();
+    const prueba = socioId
+      ? await this.pagos.puedeVerPrueba(t.id, socioId, ahora)
+      : { elegible: false, yaUsada: false };
+    const filas = await this.db(t.id).paquete.findMany({
+      where: { visible: true },
       orderBy: [{ orden: 'asc' }, { createdAt: 'asc' }],
     });
-    return filas.map((p) => ({
+    const visibles = filas.filter((p) =>
+      p.esPrueba
+        ? conectado && p.aceptaTarjeta && prueba.elegible
+        : p.aceptaEfectivo || (p.aceptaTarjeta && conectado),
+    );
+    return visibles.map((p) => ({
       id: p.id,
       nombre: p.nombre,
       clases: p.clases,
@@ -165,7 +194,20 @@ export class TiendaGimnasioService {
         p.clases && p.clases > 1 ? p.precio.div(p.clases).toFixed(2) : null,
       masElegido: p.masElegido,
       vigenciaDias: p.vigenciaDias,
+      esPrueba: p.esPrueba,
+      efectivo: p.aceptaEfectivo && !p.esPrueba,
+      tarjeta: p.aceptaTarjeta && conectado,
     }));
+  }
+
+  /** «Tu clase de prueba ya fue usada»: solo si el gimnasio la ofrece con tarjeta y este socio ya la compró. */
+  async pruebaYaUsada(t: Tenant, socioId: string) {
+    if (!this.pagos.tarjetaDisponible(t)) return false;
+    const hay = await this.db(t.id).paquete.count({
+      where: { visible: true, esPrueba: true, aceptaTarjeta: true },
+    });
+    if (hay === 0) return false;
+    return (await this.pagos.puedeVerPrueba(t.id, socioId, new Date())).yaUsada;
   }
 
   /** Antes de enseñar nada del socio: cierra lo que dejó una clase cancelada y mete la cola que ya tocaba. */
@@ -270,6 +312,9 @@ export class TiendaGimnasioService {
         : null,
       tuvoPaquete: res.hayVencidas,
       solicitud: await this.solicitudDe(s, filas, ahora),
+      tarjetaDisponible: this.pagos.tarjetaDisponible(s.tenant),
+      pruebaYaUsada: await this.pruebaYaUsada(s.tenant, s.socio.id),
+      pagoReembolsado: await this.pagos.reembolsoReciente(s, ahora),
       puedeReservar: res.vigentes.some((v) => !agotada(v)),
       reservaciones,
     };

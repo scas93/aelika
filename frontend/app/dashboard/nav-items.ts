@@ -193,6 +193,7 @@ export const TITULOS_GIMNASIO: NavItem[] = [
   { href: "/dashboard/gimnasio/disciplinas", label: "Disciplinas", icon: IconCalendar },
   { href: "/dashboard/gimnasio/ajustes/negocio", label: "Negocio", icon: IconBuildingStore },
   { href: "/dashboard/gimnasio/ajustes/paquetes", label: "Paquetes", icon: IconPackage },
+  { href: "/dashboard/gimnasio/ajustes/pagos", label: "Pagos", icon: IconCreditCard },
   { href: "/dashboard/gimnasio/ajustes/usuarios", label: "Usuarios", icon: IconUsers },
 ];
 

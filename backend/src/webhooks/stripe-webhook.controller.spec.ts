@@ -22,6 +22,7 @@ function controlador(opciones: { clasico: () => unknown; updateMany?: () => unkn
     stripe as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 }
 

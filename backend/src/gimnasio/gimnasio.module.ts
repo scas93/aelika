@@ -24,8 +24,16 @@ import { ReservacionesService } from './reservaciones.service';
 import { ListaService } from './lista.service';
 import { CierreListasService } from './cierre-listas.service';
 import { SolicitudesService } from './solicitudes.service';
+import { PagosGimnasioModule } from './pagos-gimnasio.module';
+import { StripeModule } from '../stripe/stripe.module';
+import { TenantService } from '../tenant/tenant.service';
+import {
+  ReembolsosAutomaticosController,
+  StripeGimnasioController,
+} from './pagos-panel.controller';
 
 @Module({
+  imports: [PagosGimnasioModule, StripeModule],
   controllers: [
     HoyController,
     PaquetesController,
@@ -38,8 +46,11 @@ import { SolicitudesService } from './solicitudes.service';
     PaquetesVendiblesController,
     ReservacionesController,
     ListaController,
+    StripeGimnasioController,
+    ReembolsosAutomaticosController,
   ],
   providers: [
+    TenantService,
     PaquetesService,
     DisciplinasService,
     ClasesService,

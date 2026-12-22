@@ -14,7 +14,7 @@ import {
 } from "@/lib/gimnasio-tienda-api";
 import { AVISO, Atras, BOTON, BOTON_SECUNDARIO, ERROR, OpcionMenu, SUAVE, TARJETA } from "./comunes";
 
-const SIN_PAQUETE = "Para reservar necesitas un paquete vigente. Pídelo y págalo en recepción.";
+const SIN_PAQUETE = "Para reservar necesitas un paquete vigente. Elígelo y págalo aquí o en recepción.";
 const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message : "Algo salió mal. Intenta de nuevo.");
 
 const clasesDe = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`;
@@ -24,6 +24,7 @@ const ESTADO_PAQUETE: Partial<Record<Socio["estadoPaquete"], [string, string]>> 
   POR_VENCER: ["Por vencer", "bg-amber-50 text-amber-900"],
   VENCIDO: ["Vencido", "bg-red-50 text-red-700"],
   SIN_CLASES: ["Sin clases", "bg-red-50 text-red-700"],
+  PRUEBA: ["Prueba", "bg-sky-50 text-sky-800"],
 };
 
 function ChipEstado({ socio }: { socio: Socio }) {
@@ -97,6 +98,12 @@ export function InicioSocio({
     <div className="flex flex-col gap-3">
       <h1 className="text-2xl font-extrabold">Hola, {socio.nombre.split(" ")[0]}</h1>
       <CambiosDelGimnasio socio={socio} />
+      {socio.pagoReembolsado && (
+        <div role="status" className={AVISO}>
+          <p className="font-semibold">Te reembolsamos tu pago de {socio.pagoReembolsado.paquete}</p>
+          <p>{socio.pagoReembolsado.mensaje}</p>
+        </div>
+      )}
       {solicitud}
       {/* Sin paquete y con algo pedido, la tarjeta de lo pedido dice todo. */}
       {(socio.paquete || !socio.solicitud) && <TarjetaPaquete socio={socio} />}
@@ -122,7 +129,7 @@ export function InicioSocio({
         detalle={proximas.length ? `${proximas.length} por venir` : "No tienes clases por venir"}
         onClick={() => ir("reservaciones")}
       />
-      <OpcionMenu titulo="Comprar paquete" detalle="Pídelo y págalo en recepción" onClick={() => ir("paquetes")} />
+      <OpcionMenu titulo="Comprar paquete" detalle="Elígelo y págalo aquí o en recepción" onClick={() => ir("paquetes")} />
       <OpcionMenu titulo="Mi paquete" detalle="Saldo, vigencia y paquete en cola" onClick={() => ir("paquete")} />
     </div>
   );

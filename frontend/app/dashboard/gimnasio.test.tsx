@@ -65,11 +65,13 @@ describe("panel de un gimnasio", () => {
     expect(destinoPorDefectoTrasLogin("GIMNASIO", rol)).toBe("/dashboard");
   });
 
-  it.each(ROLES)("%s: su inicio es «Hoy» y solo pide las clases del día", (rol) => {
+  // Etapa 5a: además de las clases, el Dueño consulta Stripe y Gerente/Dueño los reembolsos automáticos; el Operador solo las clases.
+  const LLAMADAS_HOY: Record<Role, number> = { OPERADOR: 1, GERENTE: 2, DUENO: 3 };
+  it.each(ROLES)("%s: su inicio es «Hoy» y solo pide lo que le toca", (rol) => {
     comoGimnasio(rol);
     render(<Layout><InicioPage /></Layout>);
     expect(screen.getByRole("heading", { level: 1, name: "Hoy" })).toBeTruthy();
-    expect(llamadasApi).toHaveBeenCalledTimes(1);
+    expect(llamadasApi).toHaveBeenCalledTimes(LLAMADAS_HOY[rol]);
   });
 
   it.each([
@@ -87,7 +89,7 @@ describe("panel de un gimnasio", () => {
 
   it.each([
     ["GERENTE", ["Paquetes"]],
-    ["DUENO", ["Negocio", "Paquetes", "Usuarios"]],
+    ["DUENO", ["Negocio", "Paquetes", "Pagos", "Usuarios"]],
   ] as const)("%s: en Ajustes ve solo sus submódulos", (rol, submodulos) => {
     comoGimnasio(rol);
     render(<IndiceAjustesPage />);

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { CODIGOS_STORE, RedisCodigosStore } from '../../portal/codigos-store';
 import { EnviarCodigoAccesoService } from '../../portal/enviar-codigo-acceso.service';
 import { EstadoEnvioCodigoService } from '../../portal/estado-envio-codigo.service';
+import { PagosGimnasioModule } from '../pagos-gimnasio.module';
 import { AccesoSocioService } from './acceso-socio.service';
 import {
   SocioGimnasioController,
@@ -13,6 +14,7 @@ import { TiendaGimnasioService } from './tienda.service';
 
 /** Tienda pública del gimnasio. Reutiliza las piezas de envío del portal sin tocar su acceso. */
 @Module({
+  imports: [PagosGimnasioModule],
   controllers: [TiendaGimnasioController, SocioGimnasioController],
   providers: [
     AccesoSocioService,

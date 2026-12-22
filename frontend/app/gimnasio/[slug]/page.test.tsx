@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
 }));
 const { default: TiendaGimnasio } = await import("./page");
 
-const info = { nombre: "Gym Uno", logoUrl: null, colorMarca: null, ubicacion: null, horasCancelacion: 6, accesoDisponible: true };
+const info = { nombre: "Gym Uno", logoUrl: null, colorMarca: null, ubicacion: null, horasCancelacion: 6, accesoDisponible: true, tarjetaDisponible: false, hayPaquetesSoloTarjeta: false };
 const clase = {
   id: "c1", disciplina: "TRX", instructor: "Diego", fecha: "2026-09-30", hora: "18:00", horaFin: "18:50",
   duracionMinutos: 50, disponibles: 3, estado: "PROXIMA",
@@ -35,7 +35,8 @@ function api(opciones: { conSesion?: boolean; info?: object } = {}) {
     if (ruta === "") return json({ ...info, ...opciones.info });
     if (ruta === "/yo") return opciones.conSesion ? json(socio) : json({ message: "Tu sesión terminó." }, 401);
     if (ruta === "/horario" || ruta === "/yo/horario") return json(horario);
-    if (ruta === "/paquetes") return json([{ id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", precioPorClase: "111.25", masElegido: true, vigenciaDias: 30 }]);
+    if (ruta === "/paquetes" || ruta === "/yo/paquetes")
+      return json([{ id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", precioPorClase: "111.25", masElegido: true, vigenciaDias: 30, esPrueba: false, efectivo: true, tarjeta: false }]);
     return json({}, 404);
   });
 }
@@ -87,7 +88,7 @@ describe("tienda del gimnasio", () => {
     expect(avisos.join(" ")).toContain("canceló la clase de Yoga");
     expect(avisos.join(" ")).toContain("Te devolvimos la clase");
     expect(avisos.join(" ")).toContain("movió la clase de Box");
-    expect(screen.getByText(/necesitas un paquete vigente\. Pídelo y págalo/)).toBeTruthy();
+    expect(screen.getByText(/necesitas un paquete vigente\. Elígelo y págalo/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
   });
 
@@ -153,7 +154,7 @@ describe("tienda del gimnasio", () => {
 });
 
 describe("pedir un paquete (etapa 4b)", () => {
-  const paquete = { id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", precioPorClase: "111.25", masElegido: false, vigenciaDias: 30 };
+  const paquete = { id: "p1", nombre: "8 clases", clases: 8, precio: "890.00", precioPorClase: "111.25", masElegido: false, vigenciaDias: 30, esPrueba: false, efectivo: true, tarjeta: false };
   const pedida = {
     id: "s1", paqueteId: "p1", paquete: "8 clases", precio: "890.00", clases: 8, vigenciaDias: 30,
     pidioEl: "2026-09-30", pagarAntesDel: "2026-10-02",
@@ -169,7 +170,7 @@ describe("pedir un paquete (etapa 4b)", () => {
       }
       if (ruta === "") return json(info);
       if (ruta === "/yo") return json({ ...socio, reservaciones: [], solicitud });
-      if (ruta === "/paquetes") return json([paquete]);
+      if (ruta === "/paquetes" || ruta === "/yo/paquetes") return json([paquete]);
       return json(horario);
     });
     return enviados;

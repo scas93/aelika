@@ -352,7 +352,7 @@ export class TenantService {
    */
   async createOrContinueStripeAccount(
     tenantId: string,
-    opciones: { destino?: 'alta' | 'ajustes'; origen?: string; correoRespaldo?: string } = {},
+    opciones: { destino?: 'alta' | 'ajustes' | 'gimnasio'; origen?: string; correoRespaldo?: string } = {},
   ) {
     this.exigirStripe();
     const tenant = await this.prisma.tenant.findUniqueOrThrow({
@@ -372,7 +372,8 @@ export class TenantService {
     let accountId = tenant.stripeAccountId;
     // En el alta no se pide el correo de Stripe: se usa el del Admin (se puede cambiar en Ajustes → Pagos).
     const correo =
-      tenant.stripeContactEmail ?? (opciones.destino === 'alta' ? opciones.correoRespaldo : undefined);
+      tenant.stripeContactEmail ??
+      (opciones.destino === 'alta' || opciones.destino === 'gimnasio' ? opciones.correoRespaldo : undefined);
 
     if (!accountId) {
       // configuration.recipient requires a contact email on the account —
@@ -430,9 +431,13 @@ export class TenantService {
     // Stripe regresa al panel desde el que se pidió (solo orígenes de CORS_ORIGINS y rutas fijas: la URL no lleva datos
     // del negocio, que siempre sale de la sesión). Sin origen reconocido quedan las páginas simples de la API.
     const panel = opciones.origen && corsOrigins().includes(opciones.origen) ? opciones.origen : null;
-    const pantalla = panel
-      ? `${panel}${opciones.destino === 'alta' ? '/registrar-negocio' : '/dashboard/ajustes/pagos'}`
-      : null;
+    const rutaDeRegreso =
+      opciones.destino === 'alta'
+        ? '/registrar-negocio'
+        : opciones.destino === 'gimnasio'
+          ? '/dashboard/gimnasio/ajustes/pagos'
+          : '/dashboard/ajustes/pagos';
+    const pantalla = panel ? `${panel}${rutaDeRegreso}` : null;
     const cuenta = accountId;
     const accountLink = await this.conStripe(() =>
       this.stripeService.client.v2.core.accountLinks.create({

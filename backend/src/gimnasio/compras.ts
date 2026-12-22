@@ -23,6 +23,8 @@ export interface CompraBase {
   clasesTotales: number | null;
   clasesUsadas: number;
   confirmadaAt: Date;
+  /** Etapa 5a: la compra es de la clase de prueba (para el estado «Prueba» del socio). */
+  esPrueba?: boolean;
   /** Etapa 3a: fin de vigencia ampliado por clases canceladas por el gimnasio (día incluido). Aparte de `vigenciaDias`. */
   extendidaHasta?: string | null;
 }
@@ -31,7 +33,7 @@ export type EstadoCompra =
   'CONFIRMADA' | 'EN_COLA' | 'VENCIDA' | 'DESHECHA' | 'ANULADA';
 
 export type EstadoSocio =
-  'SIN_PAQUETE' | 'VENCIDO' | 'SIN_CLASES' | 'POR_VENCER' | 'ACTIVO';
+  'SIN_PAQUETE' | 'VENCIDO' | 'SIN_CLASES' | 'POR_VENCER' | 'ACTIVO' | 'PRUEBA';
 
 /** Último día (incluido) de la vigencia: el día de activación cuenta como día 1. */
 export const finDia = (inicioDia: string, vigenciaDias: number) =>
@@ -183,6 +185,8 @@ export function estadoDelSocio(
   const { activa } = res;
   if (activa) {
     if (agotada(activa) && !tieneReservasPorVenir) return 'SIN_CLASES';
+    // Etapa 5a: con la clase de prueba vigente y con saldo, el socio está en «Prueba» (se calcula, no se guarda).
+    if (activa.esPrueba) return 'PRUEBA';
     const fin = finEfectivo(activa);
     return diasRestantes(fin, fechaEnMexico(ahora)) <= DIAS_POR_VENCER
       ? 'POR_VENCER'

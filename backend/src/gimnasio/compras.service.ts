@@ -29,6 +29,7 @@ import {
   bloquearTelefono,
 } from './recepcion-vista';
 import { aSocio, duplicado } from './socios.service';
+import { MSG_ANULAR_TARJETA } from './pagos-gimnasio';
 
 export const MSG_PAQUETE_NO_DISPONIBLE = 'Ese paquete no está disponible.';
 export const MSG_PRUEBA_EN_RECEPCION =
@@ -218,6 +219,15 @@ export class ComprasService {
       const ahora = new Date();
       const inicial = await tx.compraPaquete.findFirst({ where: { id } });
       if (!inicial) throw new NotFoundException('Compra no encontrada');
+      // Una compra pagada con tarjeta no se deshace ni se anula aquí: no devolvería el dinero. El reembolso es desde Pagos.
+      if (
+        inicial.origen === 'EN_LINEA' ||
+        (await tx.intentoPagoPaquete.findFirst({
+          where: { compraId: id },
+          select: { id: true },
+        }))
+      )
+        throw conflicto('REEMBOLSO_CON_TARJETA', MSG_ANULAR_TARJETA);
       await bloquearSocio(tx, user.tenantId, inicial.socioId);
       // Lo que el gimnasio canceló y quedó sin liquidar se cierra antes: así no cuenta como reservación activa.
       await liquidarDelSocio(tx, user.tenantId, inicial.socioId, ahora);

@@ -75,6 +75,7 @@ export const ESTADO_SOCIO: Record<EstadoSocio, { texto: string; variante: BadgeV
   SIN_CLASES: { texto: "Sin clases", variante: "advertencia" },
   VENCIDO: { texto: "Vencido", variante: "peligro" },
   SIN_PAQUETE: { texto: "Sin paquete", variante: "neutro" },
+  PRUEBA: { texto: "Prueba", variante: "info" },
 };
 
 export const ESTADO_COMPRA: Record<EstadoCompraPaquete, { texto: string; variante: BadgeVariant }> = {

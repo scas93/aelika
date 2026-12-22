@@ -178,8 +178,10 @@ export function ElegirPaquete({
   paquetes,
   inicial,
   reemplaza,
+  avisoTarjeta,
   onAtras,
   onPedida,
+  onElegir,
   onError,
 }: {
   slug: string;
@@ -187,8 +189,12 @@ export function ElegirPaquete({
   paquetes: PaqueteTienda[];
   inicial: string | null;
   reemplaza?: SolicitudSocio;
+  /** «Pago con tarjeta no disponible por ahora»: el gimnasio tiene paquetes de tarjeta pero no Stripe conectado. */
+  avisoTarjeta?: boolean;
   onAtras: () => void;
   onPedida: () => Promise<void>;
+  /** Sin `reemplaza`: sigue a «Tu compra» (tarjeta o recepción). */
+  onElegir?: (p: PaqueteTienda) => void;
   onError: (e: unknown) => void;
 }) {
   // Una llave por intento y paquete: un doble toque no crea dos solicitudes.
@@ -198,7 +204,9 @@ export function ElegirPaquete({
   }));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const elegido = paquetes.find((p) => p.id === intento.paqueteId && p.id !== reemplaza?.paqueteId);
+  // «Cambiar paquete» solo reemplaza una solicitud de recepción: ahí solo valen los de efectivo.
+  const disponibles = reemplaza ? paquetes.filter((p) => p.efectivo) : paquetes;
+  const elegido = disponibles.find((p) => p.id === intento.paqueteId && p.id !== reemplaza?.paqueteId);
   const colaLlena = socio.puedeReservar && socio.enCola !== null;
 
   async function pedir(p: PaqueteTienda) {
@@ -218,7 +226,11 @@ export function ElegirPaquete({
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} />
       <h1 className="text-2xl font-extrabold">{reemplaza ? "Cambiar paquete" : "Comprar paquete"}</h1>
-      <p className={SUAVE}>Los paquetes se pagan en recepción, en efectivo.</p>
+      <p className={SUAVE}>
+        {reemplaza ? "Los paquetes se pagan en recepción, en efectivo." : "Elige tu paquete. Lo pagas con tarjeta o en recepción, según el paquete."}
+      </p>
+      {avisoTarjeta && <p className={AVISO}>Pago con tarjeta no disponible por ahora.</p>}
+      {!reemplaza && socio.pruebaYaUsada && <p className={SUAVE}>Ya usaste tu clase de prueba.</p>}
       {reemplaza && <p className={SUAVE}>Conservas la fecha límite: {fechaConAnio(reemplaza.pagarAntesDel)}.</p>}
       {colaLlena ? (
         <p className={AVISO}>Ya tienes un paquete en cola. Cuando termine el activo podrás pedir otro.</p>
@@ -231,9 +243,9 @@ export function ElegirPaquete({
           </p>
         )
       )}
-      {paquetes.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>Pregunta en recepción por los paquetes.</p>}
+      {disponibles.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>Pregunta en recepción por los paquetes.</p>}
       <div role="radiogroup" aria-label="Paquetes" className="flex flex-col gap-3">
-        {paquetes.map((p) => {
+        {disponibles.map((p) => {
           const actual = p.id === reemplaza?.paqueteId;
           const marcado = p.id === elegido?.id;
           return (
@@ -247,6 +259,9 @@ export function ElegirPaquete({
               className={`${TARJETA} flex items-center justify-between gap-3 text-left disabled:opacity-50 ${marcado ? "!border-marca ring-2 ring-marca" : ""}`}
             >
               <span className="flex flex-col items-start">
+                {p.esPrueba && (
+                  <span className="mb-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">Clase de prueba · solo tarjeta</span>
+                )}
                 {p.masElegido && (
                   <span className="mb-1 rounded-full bg-marca px-2 py-0.5 text-xs font-semibold text-marca-texto">Más elegido</span>
                 )}
@@ -266,7 +281,7 @@ export function ElegirPaquete({
           {error}
         </p>
       )}
-      <button type="button" className={BOTON} disabled={!elegido || enviando || colaLlena} onClick={() => elegido && void pedir(elegido)}>
+      <button type="button" className={BOTON} disabled={!elegido || enviando || colaLlena} onClick={() => (elegido ? (reemplaza || !onElegir || !elegido.tarjeta ? void pedir(elegido) : onElegir(elegido)) : undefined)}>
         Continuar
       </button>
     </div>

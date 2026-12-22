@@ -85,3 +85,19 @@ export class PedirPaqueteDto {
   @IsString()
   reemplaza?: string;
 }
+
+/** Pagar un paquete con tarjeta: igual que pedirlo, el precio solo se compara con el del servidor. */
+export class IniciarPagoDto {
+  @IsString({ message: 'Elige el paquete.' })
+  @IsNotEmpty({ message: 'Elige el paquete.' })
+  paqueteId: string;
+
+  @IsString({ message: 'Falta el precio.' })
+  @MaxLength(20)
+  precio: string;
+
+  @IsString({ message: 'Falta la llave del intento.' })
+  @MinLength(8, { message: 'Falta la llave del intento.' })
+  @MaxLength(100, { message: 'La llave del intento es demasiado larga.' })
+  llave: string;
+}

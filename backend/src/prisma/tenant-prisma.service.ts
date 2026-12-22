@@ -197,6 +197,9 @@ export function acotarATenant(prisma: PrismaService, tenantId: string) {
       solicitudPaquete: {
         $allOperations: tenantScopedQuery(tenantId),
       },
+      intentoPagoPaquete: {
+        $allOperations: tenantScopedQuery(tenantId),
+      },
       reservacion: {
         $allOperations: tenantScopedQuery(tenantId),
       },

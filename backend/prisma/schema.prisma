@@ -174,6 +174,7 @@ model Tenant {
   gimnasioPlantillaIdioma      String?
   sesionesSocio                SesionSocio[]
   solicitudesPaquete SolicitudPaquete[]
+  intentosPagoPaquete IntentoPagoPaquete[]
   // Calendario del portal del cliente B2B (Fase 4, 4c). Todo en hora de Ciudad de México. Ver
   // docs/diseno-operacion.md ("Reglas de pedido") y backend/src/portal/portal-calendario.ts.
   // Hora de entrega "HH:mm" (la misma para todas las entregas del negocio).
@@ -2122,6 +2123,7 @@ model SocioGimnasio {
 
   sesiones    SesionSocio[]
   solicitudes SolicitudPaquete[]
+  intentosPago IntentoPagoPaquete[]
 
   @@unique([tenantId, telefono])
   @@index([tenantId, nombre])
@@ -2186,11 +2188,15 @@ model CompraPaquete {
   motivo          String?
   /// Etapa 3a: fin de vigencia ampliado por clases canceladas por el gimnasio (día incluido). Se guarda aparte: los `vigenciaDias` no cambian.
   extendidaHasta  DateTime?           @db.Date
+  /// Etapa 5a: copiado del paquete al comprar; con esto el estado «Prueba» del socio se calcula.
+  esPrueba        Boolean             @default(false)
   tenant          Tenant              @relation(fields: [tenantId], references: [id])
   socio           SocioGimnasio       @relation(fields: [socioId], references: [id])
   reservaciones   Reservacion[]
   movimientos     MovimientoClases[]
   solicitud       SolicitudPaquete?
+  /// Etapa 5a: la compra con tarjeta nace del intento de pago que la originó (uno solo).
+  intentoPago     IntentoPagoPaquete?
 
   @@unique([tenantId, llave])
   @@index([tenantId, socioId, confirmadaAt])
@@ -2372,4 +2378,52 @@ model SolicitudPaquete {
   @@index([tenantId, estado, ultimoDia])
   @@index([tenantId, socioId, creadaAt])
   @@map("solicitudes_paquete")
+}
+
+enum EstadoIntentoPago {
+  PENDIENTE
+  PAGADO
+  REEMBOLSO_PENDIENTE
+  REEMBOLSADO
+  CANCELADO
+}
+
+/// Etapa 5a: un intento de pago con tarjeta de un paquete. No es una compra: la compra nace solo cuando Stripe confirma el pago.
+model IntentoPagoPaquete {
+  id                    String            @id @default(uuid())
+  tenantId              String
+  socioId               String
+  paqueteId             String
+  /// Llave del intento (la genera la pantalla): reenviarla no crea otro intento.
+  llave                 String
+  nombrePaquete         String
+  precio                Decimal           @db.Decimal(10, 2)
+  /// null = ilimitado.
+  clases                Int?
+  vigenciaDias          Int
+  esPrueba              Boolean           @default(false)
+  estado                EstadoIntentoPago @default(PENDIENTE)
+  /// El socio mientras el intento está abierto; null en cualquier otro caso. Único = un intento abierto por socio.
+  pendienteDe           String?           @unique
+  stripePaymentIntentId String?           @unique
+  creadoAt              DateTime          @default(now())
+  /// A las 2 horas sin pagar se cancela.
+  caducaAt              DateTime
+  pagadoAt              DateTime?
+  compraId              String?           @unique
+  /// Si el pago llegó y el paquete ya no se podía activar: el código (COLA_LLENA, LIMITE_POR_PERSONA, PRUEBA_NO_VALIDA, PAQUETE_NO_DISPONIBLE) y el texto que ve el socio.
+  motivoReembolso       String?
+  mensajeReembolso      String?
+  stripeRefundId        String?
+  reembolsadoAt         DateTime?
+  canceladoAt           DateTime?
+  tenant                Tenant            @relation(fields: [tenantId], references: [id])
+  socio                 SocioGimnasio     @relation(fields: [socioId], references: [id], onDelete: Cascade)
+  compra                CompraPaquete?    @relation(fields: [compraId], references: [id])
+
+  @@unique([tenantId, llave])
+  @@index([tenantId, estado, caducaAt])
+  @@index([tenantId, socioId, creadoAt])
+  @@index([tenantId, estado, reembolsadoAt])
+  @@map("intentos_pago_paquete")
 }

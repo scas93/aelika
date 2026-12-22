@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from '../stripe/stripe.service';
 import { EstadoPago, TipoOrden } from '../../generated/prisma/client';
 import { reportar } from './monitoreo';
+import { METADATO_TIPO, TIPO_COBRO_GIMNASIO } from '../gimnasio/pagos-gimnasio';
 import {
   TIPOS_COMERCIO,
   admiteTipo,
@@ -50,10 +51,35 @@ export class RevisionCobrosService {
 
     for await (const pi of cobros) {
       const { orderId, slug } = pi.metadata ?? {};
+      // Un cobro de un paquete de gimnasio se revisa contra su intento de pago, no contra un pedido (no hay Order).
+      if (pi.metadata?.[METADATO_TIPO] === TIPO_COBRO_GIMNASIO) {
+        if (pi.status !== 'succeeded') continue;
+        const cargoGim = typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
+        if (ahora.getTime() - (cargoGim?.created ?? pi.created) * 1000 < GRACIA_WEBHOOK_MS) continue;
+        revisados++;
+        const intento = await this.prisma.intentoPagoPaquete.findFirst({
+          where: pi.metadata.intentoId
+            ? { OR: [{ stripePaymentIntentId: pi.id }, { id: pi.metadata.intentoId }] }
+            : { stripePaymentIntentId: pi.id },
+          select: { id: true, estado: true },
+        });
+        // Pagado (compra creada) o reembolsado: todo en orden. Cualquier otra cosa es un cobro sin resolver.
+        if (intento && (intento.estado === 'PAGADO' || intento.estado === 'REEMBOLSADO')) continue;
+        sinConfirmar++;
+        const situacionGim = intento ? `el intento sigue en ${intento.estado}` : 'no existe el intento';
+        this.logger.error(`Cobro de gimnasio sin resolver: PaymentIntent ${pi.id}, ${situacionGim}`);
+        reportar(new Error(`Cobro de gimnasio sin resolver: ${situacionGim} (PaymentIntent ${pi.id})`), {
+          paso: 'cobro_sin_pedido',
+          clave: pi.id,
+          negocio: slug,
+          cadaMs: RECORDATORIO_MS,
+        });
+        continue;
+      }
       // Sin orderId no es un cobro de la tienda.
       if (pi.status !== 'succeeded' || !orderId) continue;
       const negocio = await this.resolverNegocio(pi.metadata, negocios);
-      // Un cobro de un gimnasio tampoco es de la tienda de pedidos; hoy no puede existir, así que si aparece se reporta.
+      // Un pedido de un negocio de otro tipo no es de la tienda: si aparece, se reporta.
       if (negocio && !admiteTipo(negocio.tipoStorefront, TIPOS_COMERCIO)) {
         reportarTipoNoSoportado(
           'revisión de cobros',

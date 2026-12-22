@@ -1,8 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { fetchGimnasioHoy, type ClaseGimnasio } from "@/lib/api";
+import {
+  fetchGimnasioHoy,
+  fetchReembolsosAutomaticos,
+  fetchStripeGimnasio,
+  type ClaseGimnasio,
+  type ReembolsoAutomatico,
+} from "@/lib/api";
 import { useSession } from "@/lib/session-context";
 import { ESTADO_CLASE, fechaLarga, sumarDias } from "./gimnasio/modelo";
 import BotonLista from "./gimnasio/boton-lista";
@@ -24,6 +30,20 @@ export default function InicioGimnasio() {
   const [registrando, setRegistrando] = useState(false);
   const [reservando, setReservando] = useState<ClaseGimnasio | "nueva" | null>(null);
   const pendientes = usePendientes(token, true);
+  // Etapa 5a: el Dueño ve un aviso si Stripe no está conectado; Gerente y Dueño ven los pagos reembolsados solos.
+  const [sinStripe, setSinStripe] = useState(false);
+  const [reembolsos, setReembolsos] = useState<ReembolsoAutomatico[]>([]);
+  useEffect(() => {
+    // Si algo falla, el aviso simplemente no aparece: no es motivo para romper «Hoy».
+    if (user.rol === "DUENO")
+      Promise.resolve(fetchStripeGimnasio(token))
+        .then((r) => setSinStripe(Boolean(r) && r.estado !== "CONECTADA" && r.configurado))
+        .catch(() => undefined);
+    if (user.rol !== "OPERADOR")
+      Promise.resolve(fetchReembolsosAutomaticos(token))
+        .then((r) => setReembolsos(Array.isArray(r) ? r : []))
+        .catch(() => undefined);
+  }, [token, user.rol]);
 
   const vigentes = (datos?.clases ?? []).filter((c) => c.estado !== "CANCELADA");
   const reservaciones = vigentes.reduce((n, c) => n + (c.reservaciones?.length ?? 0), 0);
@@ -54,6 +74,31 @@ export default function InicioGimnasio() {
           </Button>
         </div>
       </div>
+      {sinStripe && (
+        <Card padding={16} className="flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-admin-ink">Conecta Stripe para cobrar con tarjeta</span>
+            <span className={`block ${TEXTO_SUAVE}`}>Mientras tanto, tus socios solo ven los paquetes de efectivo.</span>
+          </span>
+          <Button variant="secondary" size="barra" onClick={() => router.push("/dashboard/gimnasio/ajustes/pagos")}>
+            Conectar Stripe
+          </Button>
+        </Card>
+      )}
+      {reembolsos.length > 0 && (
+        <Card padding={16} className="flex flex-col gap-2">
+          <span className="text-[15px] font-semibold text-admin-ink">
+            {reembolsos.length} {reembolsos.length === 1 ? "pago reembolsado" : "pagos reembolsados"} automáticamente (últimos 30 días)
+          </span>
+          <ul className="flex flex-col gap-1">
+            {reembolsos.slice(0, 5).map((r) => (
+              <li key={r.id} className={TEXTO_SUAVE}>
+                {r.socio} · {r.paquete} · ${r.precio} · {r.reembolsado ? "reembolsado" : "reembolso en curso"}. {r.mensaje}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {pendientes > 0 && (
         <Card padding={16} className="flex flex-wrap items-center justify-between gap-3">
           <span className="min-w-0">

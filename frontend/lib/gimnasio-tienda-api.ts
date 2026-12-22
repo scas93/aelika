@@ -20,6 +20,10 @@ export interface InfoGimnasio {
   ubicacion: string | null;
   horasCancelacion: number;
   accesoDisponible: boolean;
+  /** Stripe conectado y cobros habilitados. Sin él, la tienda solo ofrece efectivo y lo dice. */
+  tarjetaDisponible: boolean;
+  /** Hay paquetes (la prueba o los de solo tarjeta) que no se muestran porque no hay Stripe. */
+  hayPaquetesSoloTarjeta: boolean;
 }
 
 export interface ClaseTienda {
@@ -50,6 +54,40 @@ export interface PaqueteTienda {
   precioPorClase: string | null;
   masElegido: boolean;
   vigenciaDias: number;
+  esPrueba: boolean;
+  /** Se puede pagar en recepción (nunca la prueba). */
+  efectivo: boolean;
+  /** Se puede pagar con tarjeta (y el gimnasio tiene Stripe conectado). */
+  tarjeta: boolean;
+}
+
+export interface VistaCompra {
+  paquete: { id: string; nombre: string; clases: number | null; precio: string; vigenciaDias: number; esPrueba: boolean };
+  metodos: { tarjeta: boolean; efectivo: boolean };
+  tarjetaNoDisponible: boolean;
+  /** Queda en cola y empieza como máximo el día `empiezaEl`; si no, se activa hoy. */
+  enCola: boolean;
+  empiezaEl: string | null;
+}
+
+export interface InicioDePago {
+  id: string;
+  estado: "PENDIENTE" | "PAGADO" | "REEMBOLSO_PENDIENTE" | "REEMBOLSADO" | "CANCELADO";
+  clientSecret: string | null;
+  paquete: string;
+  total: string;
+  esPrueba: boolean;
+}
+
+export interface ResultadoDePago {
+  id: string;
+  estado: "PENDIENTE" | "PAGADO" | "REEMBOLSANDO" | "REEMBOLSADO" | "CANCELADO";
+  paquete: string;
+  total: string;
+  esPrueba: boolean;
+  /** Si se reembolsó: por qué. */
+  mensaje: string | null;
+  compra: { enCola: boolean; empiezaEl: string | null; venceEl: string | null; clases: number | null } | null;
 }
 
 export interface ReservacionSocio {
@@ -87,7 +125,12 @@ export interface Socio {
   nombre: string;
   hoy: string;
   horasCancelacion: number;
-  estadoPaquete: "SIN_PAQUETE" | "VENCIDO" | "SIN_CLASES" | "POR_VENCER" | "ACTIVO";
+  estadoPaquete: "SIN_PAQUETE" | "VENCIDO" | "SIN_CLASES" | "POR_VENCER" | "ACTIVO" | "PRUEBA";
+  tarjetaDisponible?: boolean;
+  /** Ya compró su clase de prueba (no se puede otra). */
+  pruebaYaUsada?: boolean;
+  /** Un pago con tarjeta que se le reembolsó solo (últimos 7 días). */
+  pagoReembolsado?: { id: string; paquete: string; total: string; mensaje: string } | null;
   /** Último día en que hoy puede reservar; null sin clases disponibles. */
   reservaHasta: string | null;
   paquete: {
@@ -148,6 +191,11 @@ export const api = {
   cancelar: (s: string, id: string) => llamar<{ devuelta: boolean }>(s, `/yo/reservaciones/${id}/cancelar`, {}),
   pedirPaquete: (s: string, datos: { paqueteId: string; precio: string; llave: string; reemplaza?: string }) =>
     llamar<SolicitudSocio>(s, "/yo/solicitudes", datos),
+  paquetesSocio: (s: string) => llamar<PaqueteTienda[]>(s, "/yo/paquetes"),
+  vistaDeCompra: (s: string, paqueteId: string) => llamar<VistaCompra>(s, `/yo/paquetes/${paqueteId}/compra`),
+  iniciarPago: (s: string, datos: { paqueteId: string; precio: string; llave: string }) =>
+    llamar<InicioDePago>(s, "/yo/pagos", datos),
+  estadoDePago: (s: string, id: string) => llamar<ResultadoDePago>(s, `/yo/pagos/${id}`),
   cancelarSolicitud: (s: string, id: string) => llamar<{ ok: boolean }>(s, `/yo/solicitudes/${id}/cancelar`, {}),
 };
 

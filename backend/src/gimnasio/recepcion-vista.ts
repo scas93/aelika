@@ -21,6 +21,7 @@ export const aBase = (c: CompraPaqueteModel): CompraBase => ({
   clasesUsadas: c.clasesUsadas,
   confirmadaAt: c.confirmadaAt,
   extendidaHasta: c.extendidaHasta ? aFecha(c.extendidaHasta) : null,
+  esPrueba: c.esPrueba,
 });
 
 /** Operaciones sobre un socio van en fila (dos operadores a la vez no rompen «un activo y uno en cola»). Orden de bloqueo: teléfono → socio. */
@@ -85,6 +86,9 @@ export function aCompraVista(
     clasesUsadas: c.clasesUsadas,
     clasesRestantes: restantes,
     vigenciaDias: c.vigenciaDias,
+    /** Etapa 5a: «En línea» = pagada con tarjeta por el propio socio; «Recepción» = la registró el personal. */
+    origen: c.origen,
+    esPrueba: c.esPrueba,
     estado: v.estado,
     inicioDia: v.inicioDia,
     finDia: v.finDia,

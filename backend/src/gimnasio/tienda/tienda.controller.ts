@@ -27,6 +27,7 @@ import {
 } from './acceso-socio.service';
 import {
   ConfirmarSocioDto,
+  IniciarPagoDto,
   PedirCodigoSocioDto,
   PedirPaqueteDto,
   RegistrarSocioDto,
@@ -34,6 +35,7 @@ import {
   VerificarCodigoSocioDto,
 } from './dto/tienda.dto';
 import { LIMITES_SOCIO, SESION_SOCIO_MS } from './tienda-config';
+import { PagosGimnasioService } from '../pagos-gimnasio.service';
 import { Gimnasio, TiendaGimnasioGuard } from './tienda.guard';
 import { TiendaGimnasioService } from './tienda.service';
 
@@ -77,7 +79,7 @@ export class TiendaGimnasioController {
 
   @Get('paquetes')
   paquetes(@Gimnasio() t: Tenant) {
-    return this.tienda.paquetes(t.id);
+    return this.tienda.paquetes(t);
   }
 
   @HttpCode(200)
@@ -180,6 +182,7 @@ export class SocioGimnasioController {
   constructor(
     private readonly tienda: TiendaGimnasioService,
     private readonly acceso: AccesoSocioService,
+    private readonly pagos: PagosGimnasioService,
   ) {}
 
   /** Revalida contra la base y renueva la cookie; sin sesión válida → 401. */
@@ -218,6 +221,51 @@ export class SocioGimnasioController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.tienda.agenda(await this.sesion(t, req, res));
+  }
+
+  /** Los paquetes que este socio puede comprar (incluida la clase de prueba si le toca). */
+  @Get('paquetes')
+  async paquetes(
+    @Gimnasio() t: Tenant,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const sesion = await this.sesion(t, req, res);
+    return this.tienda.paquetes(t, sesion.socio.id);
+  }
+
+  /** «Tu compra»: cuándo empezaría y con qué se puede pagar. No escribe. */
+  @Get('paquetes/:id/compra')
+  async vistaDeCompra(
+    @Gimnasio() t: Tenant,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.pagos.vistaDeCompra(await this.sesion(t, req, res), id);
+  }
+
+  /** Empieza el pago con tarjeta: crea el intento y devuelve el secreto para el formulario de Stripe. */
+  @HttpCode(200)
+  @Post('pagos')
+  async iniciarPago(
+    @Gimnasio() t: Tenant,
+    @Body() dto: IniciarPagoDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.pagos.iniciar(await this.sesion(t, req, res), dto);
+  }
+
+  /** El resultado del pago: verificando, pagado (activo o en cola), reembolsado o cancelado. */
+  @Get('pagos/:id')
+  async estadoDePago(
+    @Gimnasio() t: Tenant,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.pagos.estado(await this.sesion(t, req, res), id);
   }
 
   @Post('solicitudes')

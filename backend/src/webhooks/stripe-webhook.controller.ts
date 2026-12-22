@@ -9,6 +9,7 @@ import { StripeService } from '../stripe/stripe.service';
 import { NotificacionesQueueService } from '../notificaciones/queue/notificaciones-queue.service';
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { PublicService } from '../public/public.service';
+import { PagosGimnasioService, esCobroDeGimnasio } from '../gimnasio/pagos-gimnasio.service';
 import { EstadoPago, NotificacionEvento } from '../../generated/prisma/client';
 import { mensajeSeguro } from '../monitoreo/limpiar';
 import { marcarReportado, reportar } from '../monitoreo/monitoreo';
@@ -41,6 +42,7 @@ export class StripeWebhookController {
     private readonly stripeService: StripeService,
     private readonly notificacionesQueueService: NotificacionesQueueService,
     private readonly publicService: PublicService,
+    private readonly pagosGimnasio: PagosGimnasioService,
   ) {}
 
   private readonly logger = new Logger(StripeWebhookController.name);
@@ -125,6 +127,15 @@ export class StripeWebhookController {
 
   /** PaymentIntent events (metodoPago = TARJETA) — see PublicService.createOrder. */
   private async handleClassicEvent(event: Stripe.Event) {
+    // Un cobro de un paquete de gimnasio (lo dicen los metadatos del PaymentIntent) sigue su propio camino: no toca pedidos,
+    // Payment ni Cliente. Todo lo demás sigue exactamente como antes.
+    if (event.type.startsWith('payment_intent.')) {
+      const cobro = event.data.object as Stripe.PaymentIntent;
+      if (esCobroDeGimnasio(cobro)) {
+        await this.pagosGimnasio.procesarEvento(event.type, cobro);
+        return;
+      }
+    }
     if (
       event.type !== 'payment_intent.succeeded' &&
       event.type !== 'payment_intent.payment_failed' &&

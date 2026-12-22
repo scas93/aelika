@@ -63,6 +63,10 @@ Un pedido cuenta cuando está pagado (`estadoPago = PAGADO`); un TARJETA en `PEN
 
 Solo con tarjeta disponible (cobros activos y `aceptaTarjeta`). Mínimo de cobro de Stripe en MXN: 10.00 (docs.stripe.com/currencies); un total entre 0 y 10 se rechaza antes de crear el pedido (400 `TOTAL_BAJO_MINIMO_TARJETA`). Si Stripe se desactiva con el efectivo apagado, el negocio queda sin métodos de pago (409 `SIN_METODOS_DE_PAGO`) hasta reactivar Stripe o volver a encender el efectivo. Detalle en pedidos-b2c.md.
 
+## Gimnasio (cobro de paquetes, etapa 5a)
+
+El gimnasio no usa `Order` ni `Payment`: su PaymentIntent lleva el metadato `aelikaTipo = GIMNASIO_PAQUETE` (más `intentoId`, `tenantId`, `slug`) y `StripeWebhookController.handleClassicEvent` lo manda a `PagosGimnasioService.procesarEvento` **antes** del camino de pedidos, que no cambia. Destination charge sin comisión; reembolso automático con `reverse_transfer`. Detalle, estados y reglas en docs/gimnasio.md («Cobro con tarjeta y clase de prueba»). La revisión de cobros (`monitoreo/revision-cobros.service.ts`) reconoce esos cobros por el metadato y compara contra `intentos_pago_paquete`.
+
 ## Reembolsos y Pagos
 
 - `OrdersService.reembolsar` (Gerente/Dueño): `stripe.refunds.create`; `Order.stripeRefundId`; ningún webhook lo confirma (la respuesta de la API es la confirmación). Verifica el detalle B2C antes de tocar Stripe. Best-effort: el cliente pierde esa visita.

@@ -3060,7 +3060,7 @@ const conCuerpo = (token: string, method: string, body?: unknown) => ({
 
 // ── Gimnasio, etapa 2 (Recepción): socios y compras de paquete. ──
 
-export type EstadoSocio = "SIN_PAQUETE" | "VENCIDO" | "SIN_CLASES" | "POR_VENCER" | "ACTIVO";
+export type EstadoSocio = "SIN_PAQUETE" | "VENCIDO" | "SIN_CLASES" | "POR_VENCER" | "ACTIVO" | "PRUEBA";
 export type EstadoCompraPaquete = "CONFIRMADA" | "EN_COLA" | "VENCIDA" | "DESHECHA" | "ANULADA";
 
 export interface SocioGimnasio {
@@ -3102,6 +3102,9 @@ export interface CompraPaqueteVista {
   confirmadaEl: string;
   confirmadaHora: string;
   confirmadaPor: string | null;
+  /** Etapa 5a: «EN_LINEA» = el propio socio la pagó con tarjeta; «RECEPCION» = la registró el personal. */
+  origen?: "RECEPCION" | "EN_LINEA";
+  esPrueba?: boolean;
   cierre: { fecha: string; motivo: string | null; por: string | null } | null;
 }
 
@@ -3277,6 +3280,33 @@ export const renombrarDisciplina = (token: string, id: string, nombre: string) =
   request<{ id: string }>(`/gimnasio/disciplinas/${id}`, conCuerpo(token, "PATCH", { nombre }));
 export const quitarDisciplina = (token: string, id: string) =>
   request<{ ok: true }>(`/gimnasio/disciplinas/${id}`, conCuerpo(token, "DELETE"));
+
+// ── Gimnasio, etapa 5a: Stripe del gimnasio y reembolsos automáticos. ──
+
+export type EstadoStripeGimnasio = "SIN_CONECTAR" | "EN_PROCESO" | "CONECTADA";
+export interface StripeGimnasio {
+  estado: EstadoStripeGimnasio;
+  /** null = no se pudo consultar a Stripe. */
+  depositosHabilitados: boolean | null;
+  /** false = este entorno no tiene Stripe (típico en local). */
+  configurado: boolean;
+}
+export interface ReembolsoAutomatico {
+  id: string;
+  socio: string;
+  paquete: string;
+  precio: string;
+  motivo: string;
+  mensaje: string;
+  fecha: string;
+  reembolsado: boolean;
+}
+export const fetchStripeGimnasio = (token: string) =>
+  request<StripeGimnasio>("/gimnasio/ajustes/pagos", { headers: authHeaders(token) });
+export const conectarStripeGimnasio = (token: string) =>
+  request<{ url: string }>("/gimnasio/ajustes/pagos/conectar", conCuerpo(token, "POST", {}));
+export const fetchReembolsosAutomaticos = (token: string) =>
+  request<ReembolsoAutomatico[]>("/gimnasio/reembolsos-automaticos", { headers: authHeaders(token) });
 
 export const fetchAjustesGimnasio = (token: string) => request<AjustesGimnasio>("/gimnasio/ajustes", { headers: authHeaders(token) });
 export const guardarAjustesGimnasio = (token: string, datos: Omit<AjustesGimnasio, "colorMarca"> & { colorMarca?: AjustesGimnasio["colorMarca"] }) =>

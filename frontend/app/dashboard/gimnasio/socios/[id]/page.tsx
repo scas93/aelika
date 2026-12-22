@@ -215,8 +215,8 @@ function Compra({ c, conBotones }: { c: CompraPaqueteVista; conBotones?: (a: "de
         {c.vigenciaExtendidaHasta && " Vigencia ampliada por clases que el gimnasio canceló."}
       </p>
       <p className={TEXTO_SUAVE}>
-        Confirmada el {fechaConAnio(c.confirmadaEl)} a las {c.confirmadaHora}
-        {c.confirmadaPor ? ` por ${c.confirmadaPor}` : ""}.
+        {c.origen === "EN_LINEA" ? "Pagada en línea con tarjeta" : "Confirmada"} el {fechaConAnio(c.confirmadaEl)} a las {c.confirmadaHora}
+        {c.origen === "EN_LINEA" ? "." : c.confirmadaPor ? ` por ${c.confirmadaPor}` : "."}
       </p>
       {c.cierre && (
         <p className={TEXTO_SUAVE}>
@@ -224,7 +224,10 @@ function Compra({ c, conBotones }: { c: CompraPaqueteVista; conBotones?: (a: "de
           {c.cierre.por ? ` por ${c.cierre.por}` : ""}. Motivo: {c.cierre.motivo}
         </p>
       )}
-      {conBotones && abierta && (
+      {conBotones && abierta && c.origen === "EN_LINEA" && (
+        <p className={TEXTO_SUAVE}>Se pagó con tarjeta: los reembolsos con tarjeta se hacen desde Pagos (llega en la siguiente etapa).</p>
+      )}
+      {conBotones && abierta && c.origen !== "EN_LINEA" && (
         <div className="flex flex-wrap gap-2 pt-1">
           {c.clasesUsadas === 0 && (
             <Button variant="secondary" size="tabla" onClick={() => conBotones("deshacer")}>

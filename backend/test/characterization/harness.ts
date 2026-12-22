@@ -16,6 +16,7 @@ import { WalletPassService } from '../../src/lealtad/wallet-pass.service';
 import { ReglaBarridoService } from '../../src/notificaciones-reglas/regla-barrido.service';
 import { ResumenSemanalCronService } from '../../src/resumen-semanal/resumen-semanal-cron.service';
 import { CierreListasService } from '../../src/gimnasio/cierre-listas.service';
+import { CaducidadIntentosService } from '../../src/gimnasio/caducidad-intentos.service';
 import { RevisionCobrosCronService } from '../../src/monitoreo/revision-cobros-cron.service';
 import { CorreoProvider } from '../../src/notificaciones/providers/correo.provider';
 import {
@@ -276,6 +277,9 @@ export async function createHarness(
       },
       inject: [PrismaService],
     })
+    // Caducar intentos de pago sin pagar: sin gancho de arranque ni @Cron; las pruebas llaman `PagosGimnasioService.caducar` a mano.
+    .overrideProvider(CaducidadIntentosService)
+    .useValue({})
     // Resend nunca se contacta: el correo del resumen semanal va a este fake (recibe el objeto de `enviarConAdjuntos`).
     .overrideProvider(CorreoProvider)
     .useValue({
