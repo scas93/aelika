@@ -15,6 +15,8 @@ import { ReglaEnvioService } from '../../src/notificaciones-reglas/regla-envio.s
 import { WalletPassService } from '../../src/lealtad/wallet-pass.service';
 import { ReglaBarridoService } from '../../src/notificaciones-reglas/regla-barrido.service';
 import { ResumenSemanalCronService } from '../../src/resumen-semanal/resumen-semanal-cron.service';
+import { CierreListasService } from '../../src/gimnasio/cierre-listas.service';
+import { RevisionCobrosCronService } from '../../src/monitoreo/revision-cobros-cron.service';
 import { CorreoProvider } from '../../src/notificaciones/providers/correo.provider';
 import {
   CODIGOS_STORE,
@@ -260,6 +262,20 @@ export async function createHarness(
     // El disparador (@Cron + arranque) del resumen semanal no corre solo en la suite; las pruebas llaman al barrido a mano.
     .overrideProvider(ResumenSemanalCronService)
     .useValue({})
+    // Tareas de fondo apagadas: el cron de revisión de cobros no corre solo, y el cierre automático de listas no corre al
+    // arrancar la app ni cada hora (en la suite chocaba con el borrado de la base: deadlock 40P01). El cierre se sustituye
+    // por un objeto que SOLO expone `cerrarVencidas` (instancia real, sin ganchos de arranque ni @Cron): las pruebas de
+    // `gimnasio-lista` lo llaman a mano. La revisión de cobros tiene su prueba directa en src/monitoreo/revision-cobros.service.spec.ts.
+    .overrideProvider(RevisionCobrosCronService)
+    .useValue({})
+    .overrideProvider(CierreListasService)
+    .useFactory({
+      factory: (prisma: PrismaService) => {
+        const real = new CierreListasService(prisma);
+        return { cerrarVencidas: (ahora?: Date) => real.cerrarVencidas(ahora) };
+      },
+      inject: [PrismaService],
+    })
     // Resend nunca se contacta: el correo del resumen semanal va a este fake (recibe el objeto de `enviarConAdjuntos`).
     .overrideProvider(CorreoProvider)
     .useValue({
