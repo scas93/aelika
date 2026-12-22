@@ -20,6 +20,8 @@ import {
   estadoYResolucion,
   type NombresDeUsuario,
 } from './recepcion-vista';
+import { accionDeCobro, estadoDeCobro } from './pagos-panel';
+import { aCobro } from './reembolsos-gimnasio.service';
 import type { SocioGimnasioModel } from '../../generated/prisma/models/SocioGimnasio';
 
 export const POR_PAGINA = 20;
@@ -131,6 +133,7 @@ export class SociosService {
     if (!socio) throw new NotFoundException('Socio no encontrado');
     const compras = await db.compraPaquete.findMany({
       where: { socioId: id },
+      include: { intentoPago: true },
       orderBy: [{ confirmadaAt: 'desc' }, { id: 'desc' }],
     });
     const ids = [
@@ -160,7 +163,20 @@ export class SociosService {
       ahora,
       tenant.horasCancelacionGimnasio,
     );
-    const vista = (c: (typeof compras)[number]) => aCompraVista(c, res, nombres);
+    // Lo pagado con tarjeta lleva su pago: desde la ficha, «Reembolsar» usa la misma operación que Pagos.
+    const vista = (c: (typeof compras)[number]) => ({
+      ...aCompraVista(c, res, nombres),
+      pago: c.intentoPago
+        ? {
+            id: c.intentoPago.id,
+            estado: estadoDeCobro(aCobro(c.intentoPago)),
+            accion: accionDeCobro(
+              aCobro(c.intentoPago),
+              c.estado === 'CONFIRMADA',
+            ),
+          }
+        : null,
+    });
     return {
       ...aSocio(socio),
       creadoEl: fechaEnMexico(socio.createdAt),

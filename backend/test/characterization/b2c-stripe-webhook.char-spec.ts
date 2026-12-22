@@ -17,6 +17,23 @@ describe('B2C · webhook de Stripe (payment_intent.*)', () => {
   const estado = async (id: string) => (await s.h.prisma.order.findUniqueOrThrow({ where: { id } })).estadoPago;
   const evento = (tipo: Parameters<typeof eventoPaymentIntent>[0], piId: string) => eventoPaymentIntent(tipo, piId, 4500);
 
+  it('reembolsos y disputas de un cobro de comercio: responde 200 y no cambia pedido, Payment ni avisos (solo le interesan al gimnasio)', async () => {
+    const { order, piId } = await pedido();
+    await postWebhook(s.h, evento('payment_intent.succeeded', piId)).expect(200);
+    await cederEventLoop();
+    const antes = await s.h.prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    const pagos = await s.h.prisma.payment.findMany();
+    s.h.fakes.queueAdd.mockClear();
+    for (const type of ['charge.refunded', 'charge.dispute.created', 'charge.dispute.closed']) {
+      const base = evento('payment_intent.succeeded', piId) as unknown as Record<string, unknown>;
+      await postWebhook(s.h, { ...base, id: `evt_${type}`, type, data: { object: { id: 'ch_1', payment_intent: piId, amount_refunded: 4500, status: 'lost' } } }).expect(200);
+    }
+    await cederEventLoop();
+    expect(await s.h.prisma.order.findUniqueOrThrow({ where: { id: order.id } })).toEqual(antes);
+    expect(await s.h.prisma.payment.findMany()).toEqual(pagos);
+    expect(s.h.fakes.queueAdd).not.toHaveBeenCalled();
+  });
+
   it('PENDIENTE → PROCESANDO: solo actualiza estadoPago, sin Payment ni notificaciones', async () => {
     const { order, piId } = await pedido();
     const res = await postWebhook(s.h, evento('payment_intent.processing', piId));

@@ -5,6 +5,7 @@ import { tokenFor } from './auth';
 import { conectarStripe } from './db';
 import { auth, cederEventLoop, postWebhook, usarSuite } from './helpers';
 import { PagosGimnasioService } from '../../src/gimnasio/pagos-gimnasio.service';
+import { ReembolsosGimnasioService } from '../../src/gimnasio/reembolsos-gimnasio.service';
 
 // Gimnasio, etapa 5a (docs/gimnasio.md, «Pago con tarjeta»): intento de pago, compra solo al confirmar Stripe, reembolso automático,
 // clase de prueba, intentos caducados y Stripe en Ajustes. Stripe es el falso del harness; el webhook va firmado de verdad.
@@ -940,6 +941,439 @@ describe('Gimnasio · pago con tarjeta', () => {
       expect(r.status).toBe(200);
       expect(r.body).toEqual({ url: 'https://connect.stripe.test/onboarding' });
       expect(crear).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ───────────────────────── Etapa 5b: Pagos, reembolsos y disputas ─────────────────────────
+
+  describe('Pagos y reembolsos (5b)', () => {
+    /** Socio que pagó con tarjeta: deja el intento PAGADO, su compra y la petición para reembolsarlo. */
+    async function pagado(g: Gym, p?: Paq, telefono = TEL) {
+      const paq = p ?? (await paquete(g));
+      const cookie = await entrar(g, telefono);
+      const id = await abrir(g, cookie, paq);
+      expect((await pagar(id)).status).toBe(200);
+      return { id, cookie, paq };
+    }
+    const reembolsar = (
+      api: ReturnType<Gym['panel']>,
+      id: string,
+      motivo = 'Se lesionó',
+    ) =>
+      api.post(`/gimnasio/pagos/${id}/reembolsar`, { motivo, confirmar: true });
+    const lista = async (g: Gym, canal = 'EN_LINEA', extra = '') =>
+      (await g.panel().get(`/gimnasio/pagos?canal=${canal}${extra}`)).body;
+    const stripeReembolsa = (status = 'succeeded') =>
+      s.h.fakes.refundsCreate.mockResolvedValue({ id: 're_panel_1', status });
+    const errorDeStripe = (type: string, code?: string) =>
+      Object.assign(new Error('Saldo insuficiente'), { type, code });
+
+    async function eventoDeCargo(
+      tipo:
+        'charge.refunded' | 'charge.dispute.created' | 'charge.dispute.closed',
+      intentoId: string,
+      objeto: Record<string, unknown> = {},
+    ) {
+      const i = await intento(intentoId);
+      return postWebhook(s.h, {
+        id: `evt_${Math.random().toString(36).slice(2)}`,
+        object: 'event',
+        api_version: '2024-06-20',
+        created: 1790000000,
+        type: tipo,
+        livemode: false,
+        pending_webhooks: 1,
+        request: { id: null, idempotency_key: null },
+        data: {
+          object: {
+            id: tipo === 'charge.refunded' ? 'ch_1' : 'du_1',
+            payment_intent: i.stripePaymentIntentId,
+            ...objeto,
+          },
+        },
+      });
+    }
+    const correos = () =>
+      s.h.fakes.correoEnviar.mock.calls.map(([para]) => para).sort();
+
+    async function reservar(g: Gym, cookie: string) {
+      const disciplina = await s.h.prisma.disciplina.create({
+        data: { tenantId: g.tenant.id, nombre: 'Funcional' },
+      });
+      const clase = await s.h.prisma.clase.create({
+        data: {
+          tenantId: g.tenant.id,
+          disciplinaId: disciplina.id,
+          instructor: 'ZZ',
+          inicio: new Date('2026-10-02T16:00:00.000Z'),
+          duracionMinutos: 50,
+          cupo: 5,
+        } as never,
+      });
+      const r = await post(
+        g,
+        '/yo/reservaciones',
+        { claseId: clase.id, llave: llave() },
+        cookie,
+      );
+      expect(r.status).toBe(201);
+      return clase.id;
+    }
+
+    it('permisos: Gerente y Dueño ven Pagos y reembolsan; el Operador recibe 403; otro negocio, 404', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      for (const api of [g.panel, g.gerente]) {
+        expect((await api().get('/gimnasio/pagos?canal=EN_LINEA')).status).toBe(
+          200,
+        );
+        expect((await api().get('/gimnasio/pagos/disputas')).status).toBe(200);
+      }
+      expect(
+        (await g.operador().get('/gimnasio/pagos?canal=EN_LINEA')).status,
+      ).toBe(403);
+      expect((await g.operador().get('/gimnasio/pagos/disputas')).status).toBe(
+        403,
+      );
+      expect((await reembolsar(g.operador(), id)).status).toBe(403);
+      const otro = await gimnasio({ slug: 'otro-gym' });
+      expect((await reembolsar(otro.panel(), id)).status).toBe(404);
+      expect((await lista(otro)).filas).toEqual([]);
+      expect(s.h.fakes.refundsCreate).not.toHaveBeenCalled();
+    });
+
+    it('exige motivo y confirmación', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      for (const cuerpo of [
+        { confirmar: true },
+        { motivo: '  ', confirmar: true },
+        { motivo: 'x' },
+        { motivo: 'x', confirmar: false },
+      ])
+        expect(
+          (await g.panel().post(`/gimnasio/pagos/${id}/reembolsar`, cuerpo))
+            .status,
+        ).toBe(400);
+      expect(s.h.fakes.refundsCreate).not.toHaveBeenCalled();
+    });
+
+    it('reembolso total: revierte la transferencia, anula, cancela reservaciones futuras, registra quién y por qué, y es idempotente', async () => {
+      const g = await gimnasio();
+      const { id, cookie } = await pagado(g);
+      const claseId = await reservar(g, cookie);
+      stripeReembolsa();
+
+      const r = await reembolsar(g.gerente(), id);
+      expect([r.status, r.body.estado]).toEqual([200, 'REEMBOLSADO']);
+      const [parametros] = s.h.fakes.refundsCreate.mock.calls[0];
+      expect(parametros).toMatchObject({ reverse_transfer: true });
+      expect(parametros.amount).toBeUndefined();
+      const gerente = await s.h.prisma.user.findFirstOrThrow({
+        where: { email: 'gerente@gym-tarjeta.test' },
+      });
+      expect(await intento(id)).toMatchObject({
+        estado: 'REEMBOLSADO',
+        stripeRefundId: 're_panel_1',
+        reembolsoSolicitadoPorId: gerente.id,
+        reembolsoMotivo: 'Se lesionó',
+      });
+      expect((await compras(g))[0]).toMatchObject({
+        estado: 'ANULADA',
+        cerradaPorId: gerente.id,
+      });
+      expect(await s.h.prisma.reservacion.findFirstOrThrow({})).toMatchObject({
+        estado: 'CANCELADA',
+        resultado: 'COMPRA_ANULADA',
+      });
+      expect(
+        (await s.h.prisma.clase.findUniqueOrThrow({ where: { id: claseId } }))
+          .ocupados,
+      ).toBe(0);
+
+      // El socio ve que se reembolsó y por qué; no aparece como reembolso automático.
+      expect((await yo(g, cookie)).pagoReembolsado).toMatchObject({
+        mensaje: expect.stringContaining('Se lesionó'),
+      });
+      expect(
+        (await g.panel().get('/gimnasio/reembolsos-automaticos')).body,
+      ).toEqual([]);
+      const l = await lista(g);
+      expect(l.filas[0]).toMatchObject({
+        estado: 'REEMBOLSADO',
+        accion: null,
+        reembolsado: '890.00',
+      });
+      expect(l.totales).toMatchObject({
+        cobrado: '890.00',
+        reembolsado: '890.00',
+        neto: '0.00',
+      });
+
+      const otra = await reembolsar(g.panel(), id);
+      expect([otra.status, otra.body.estado]).toEqual([200, 'REEMBOLSADO']);
+      expect(s.h.fakes.refundsCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('doble clic o dos personas a la vez: un solo reembolso', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      stripeReembolsa();
+      const respuestas = await Promise.all([
+        reembolsar(g.panel(), id),
+        reembolsar(g.gerente(), id),
+      ]);
+      expect(
+        respuestas.map((r) => r.status).filter((x) => x === 200).length,
+      ).toBeGreaterThanOrEqual(1);
+      expect(
+        respuestas.every(
+          (r) => r.status === 200 || r.body.code === 'REEMBOLSO_EN_CURSO',
+        ),
+      ).toBe(true);
+      expect(s.h.fakes.refundsCreate).toHaveBeenCalledTimes(1);
+      expect((await compras(g))[0].estado).toBe('ANULADA');
+    });
+
+    it('Stripe lo rechaza: el paquete no cambia, se le dice a quien lo pidió y se puede reintentar con otra llave', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      s.h.fakes.refundsCreate.mockRejectedValueOnce(
+        errorDeStripe('StripeInvalidRequestError', 'balance_insufficient'),
+      );
+      const r = await reembolsar(g.panel(), id);
+      expect([r.status, r.body.code]).toEqual([409, 'REEMBOLSO_RECHAZADO']);
+      expect((await compras(g))[0].estado).toBe('CONFIRMADA');
+      expect(await intento(id)).toMatchObject({
+        estado: 'PAGADO',
+        reembolsoSolicitadoAt: null,
+        reembolsoVersion: 1,
+      });
+      expect((await lista(g)).filas[0]).toMatchObject({
+        estado: 'PAGADO',
+        accion: 'REEMBOLSAR',
+      });
+
+      stripeReembolsa();
+      expect((await reembolsar(g.panel(), id)).status).toBe(200);
+      const llaves = s.h.fakes.refundsCreate.mock.calls.map(
+        ([, o]) => o.idempotencyKey,
+      );
+      expect(new Set(llaves).size).toBe(2);
+    });
+
+    it('Stripe tarda o no responde: queda «En reembolso», el paquete sigue y se resuelve después', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      s.h.fakes.refundsCreate.mockRejectedValueOnce(
+        errorDeStripe('StripeConnectionError'),
+      );
+      const r = await reembolsar(g.panel(), id);
+      expect([r.status, r.body.estado]).toEqual([200, 'EN_CURSO']);
+      expect((await compras(g))[0].estado).toBe('CONFIRMADA');
+      expect((await lista(g)).filas[0]).toMatchObject({
+        estado: 'EN_REEMBOLSO',
+        accion: 'REVISAR',
+      });
+
+      // Pendiente en Stripe: tampoco cambia nada.
+      stripeReembolsa('pending');
+      avanzar(120);
+      await s.h.app.get(ReembolsosGimnasioService).resolverPendientes();
+      expect((await compras(g))[0].estado).toBe('CONFIRMADA');
+
+      const consultar = jest
+        .fn()
+        .mockResolvedValue({ id: 're_panel_1', status: 'succeeded' });
+      (s.h.stripe.refunds as unknown as { retrieve: unknown }).retrieve =
+        consultar;
+      avanzar(120);
+      await s.h.app.get(ReembolsosGimnasioService).resolverPendientes();
+      expect((await compras(g))[0].estado).toBe('ANULADA');
+      expect((await intento(id)).estado).toBe('REEMBOLSADO');
+      // La misma llave las dos veces: Stripe no puede devolver dos veces.
+      const llaves = s.h.fakes.refundsCreate.mock.calls.map(
+        ([, o]) => o.idempotencyKey,
+      );
+      expect(new Set(llaves).size).toBe(1);
+    });
+
+    it('una compra con tarjeta no se anula ni se deshace por el camino de efectivo', async () => {
+      const g = await gimnasio();
+      await pagado(g);
+      const compra = (await compras(g))[0];
+      for (const accion of ['anular', 'deshacer']) {
+        const r = await g
+          .panel()
+          .post(`/gimnasio/compras/${compra.id}/${accion}`, { motivo: 'x' });
+        expect([r.status, r.body.code]).toEqual([409, 'REEMBOLSO_CON_TARJETA']);
+      }
+      const socio = await socioDe(g);
+      const ficha = (await g.panel().get(`/gimnasio/socios/${socio.id}`)).body;
+      expect(ficha.activa.pago).toMatchObject({
+        estado: 'PAGADO',
+        accion: 'REEMBOLSAR',
+      });
+    });
+
+    it('reembolso hecho fuera de Aelika: se marca, el paquete sigue, y anularlo no le pide nada a Stripe', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      expect(
+        (await eventoDeCargo('charge.refunded', id, { amount_refunded: 89000 }))
+          .status,
+      ).toBe(200);
+      let fila = (await lista(g)).filas[0];
+      expect(fila).toMatchObject({
+        estado: 'REEMBOLSADO_FUERA',
+        accion: 'ANULAR',
+        paqueteActivo: true,
+      });
+      expect(fila.aviso).toMatch(/sigue activo/);
+      expect((await compras(g))[0].estado).toBe('CONFIRMADA');
+
+      const r = await reembolsar(g.panel(), id, 'Ya devuelto en Stripe');
+      expect([r.status, r.body.estado]).toEqual([200, 'ANULADO']);
+      expect(s.h.fakes.refundsCreate).not.toHaveBeenCalled();
+      expect((await compras(g))[0].estado).toBe('ANULADA');
+      fila = (await lista(g)).filas[0];
+      expect(fila).toMatchObject({
+        estado: 'REEMBOLSADO_FUERA',
+        accion: null,
+        aviso: null,
+      });
+    });
+
+    it('el aviso de Stripe de un reembolso propio no se toma como de fuera', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      stripeReembolsa();
+      expect((await reembolsar(g.panel(), id)).status).toBe(200);
+      expect(
+        (await eventoDeCargo('charge.refunded', id, { amount_refunded: 89000 }))
+          .status,
+      ).toBe(200);
+      expect(await intento(id)).toMatchObject({
+        estado: 'REEMBOLSADO',
+        reembolsoExternoAt: null,
+      });
+    });
+
+    it('disputa creada: «En disputa», correo a Gerente y Dueño (una vez), tarjeta en Hoy, sin anular ni reembolsar; al cerrarse se actualiza', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      s.h.fakes.correoEnviar.mockClear();
+      for (let i = 0; i < 2; i++)
+        expect(
+          (
+            await eventoDeCargo('charge.dispute.created', id, {
+              status: 'needs_response',
+              reason: 'fraudulent',
+            })
+          ).status,
+        ).toBe(200);
+      expect(correos()).toEqual([
+        'dueno@gym-tarjeta.test',
+        'gerente@gym-tarjeta.test',
+      ]);
+      expect((await lista(g)).filas[0]).toMatchObject({
+        estado: 'EN_DISPUTA',
+        accion: null,
+      });
+      expect((await g.gerente().get('/gimnasio/pagos/disputas')).body).toEqual([
+        expect.objectContaining({ socio: 'Ana Pérez', paquete: 'Paquete 8' }),
+      ]);
+      expect((await compras(g))[0].estado).toBe('CONFIRMADA');
+      const r = await reembolsar(g.panel(), id);
+      expect([r.status, r.body.code]).toEqual([409, 'EN_DISPUTA']);
+
+      expect(
+        (await eventoDeCargo('charge.dispute.closed', id, { status: 'lost' }))
+          .status,
+      ).toBe(200);
+      // Un «creada» que llega tarde no la reabre.
+      await eventoDeCargo('charge.dispute.created', id, {
+        status: 'needs_response',
+      });
+      const l = await lista(g);
+      expect(l.filas[0]).toMatchObject({
+        estado: 'DISPUTA_PERDIDA',
+        accion: 'ANULAR',
+      });
+      expect(l.totales).toMatchObject({
+        reembolsado: '0.00',
+        perdidoEnDisputas: '890.00',
+        neto: '890.00',
+      });
+      expect((await g.panel().get('/gimnasio/pagos/disputas')).body).toEqual(
+        [],
+      );
+      expect((await compras(g))[0].estado).toBe('CONFIRMADA');
+    });
+
+    it('disputa ganada vuelve a «Pagado»; un evento de cargo de otro cobro no hace nada', async () => {
+      const g = await gimnasio();
+      const { id } = await pagado(g);
+      await eventoDeCargo('charge.dispute.created', id);
+      await eventoDeCargo('charge.dispute.closed', id, { status: 'won' });
+      expect((await lista(g)).filas[0]).toMatchObject({
+        estado: 'PAGADO',
+        accion: 'REEMBOLSAR',
+      });
+      const antes = await intento(id);
+      await eventoDeCargo('charge.refunded', id, {
+        payment_intent: 'pi_de_menudeo',
+        amount_refunded: 100,
+      });
+      expect(await intento(id)).toEqual(antes);
+    });
+
+    it('En recepción: precio, quién confirmó, anulada y deshecha; los intentos sin pagar no salen en línea; filtros y totales', async () => {
+      const g = await gimnasio();
+      const p = await paquete(g);
+      const cookie = await entrar(g);
+      await abrir(g, cookie, p); // sin pagar: no es dinero.
+      expect((await vender(g, p)).status).toBe(201);
+      const [compra] = await compras(g);
+      expect((await lista(g)).filas).toEqual([]);
+      let rec = await lista(g, 'RECEPCION');
+      expect(rec.filas[0]).toMatchObject({
+        monto: '890.00',
+        estado: 'PAGADO',
+        metodo: 'EFECTIVO',
+        confirmadaPor: 'Persona DUENO',
+        accion: 'ANULAR',
+      });
+      expect(
+        (
+          await g
+            .gerente()
+            .post(`/gimnasio/compras/${compra.id}/anular`, {
+              motivo: 'Devuelto',
+            })
+        ).status,
+      ).toBe(201);
+      rec = await lista(g, 'RECEPCION', '&estado=ANULADO&q=ana');
+      expect(rec.total).toBe(1);
+      expect(rec.totales).toMatchObject({
+        cobrado: '890.00',
+        reembolsado: '890.00',
+        neto: '0.00',
+      });
+      expect((await lista(g, 'RECEPCION', '&q=nadie')).total).toBe(0);
+      expect(
+        (await lista(g, 'RECEPCION', '&desde=2026-10-01&hasta=2026-10-31'))
+          .total,
+      ).toBe(0);
+      expect(
+        (
+          await g
+            .panel()
+            .get(
+              '/gimnasio/pagos?canal=RECEPCION&desde=2026-10-31&hasta=2026-10-01',
+            )
+        ).status,
+      ).toBe(400);
     });
   });
 });

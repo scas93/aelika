@@ -26,7 +26,7 @@ export const MSG_PRUEBA_SIN_VERIFICAR =
 export const MSG_INTENTO_CADUCADO =
   'Tu intento de pago caducó. No se hizo ningún cargo; vuelve a intentarlo.';
 export const MSG_ANULAR_TARJETA =
-  'Esta compra se pagó con tarjeta. Los reembolsos con tarjeta se hacen desde Pagos (llega en la siguiente etapa), no con «Deshacer» ni «Anular».';
+  'Esta compra se pagó con tarjeta: no se puede deshacer ni anular así. Usa «Reembolsar» (desde Pagos o la ficha del socio).';
 export const MSG_REEMBOLSO_AUTOMATICO =
   'Te reembolsamos tu pago. Recibirás el dinero en tu tarjeta en unos días.';
 

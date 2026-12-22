@@ -24,7 +24,7 @@ SDK oficial `stripe@22.5.0`. Campos de `Tenant`: `stripeAccountId` (único), `st
 
 - Intenta primero `stripe.webhooks.constructEventAsync` (eventos clásicos v1, ej. `payment_intent.*`) y si falla cae a `stripe.parseEventNotificationAsync` (eventos v2 "thin"). Misma verificación de firma (`stripe-signature` + HMAC); las variables son `STRIPE_WEBHOOK_SECRET` y `STRIPE_WEBHOOK_SECRET_V2`.
 - Los eventos v2 llegan "thin" (`related_object.id`/`.type`/`.url`), así que el handler vuelve a pedir la cuenta (`accounts.retrieve(id, { include: [...] })`, mismo código que `getStripeStatus`) en vez de confiar en el payload.
-- Escucha `v2.core.account[configuration.merchant].capability_status_updated` y el equivalente `recipient`, más `payment_intent.succeeded` / `.payment_failed` (clásicos); `payment_intent.processing` mueve a `PROCESANDO`. `payment_intent.canceled` y cualquier otro tipo se ignoran con 200.
+- Escucha `v2.core.account[configuration.merchant].capability_status_updated` y el equivalente `recipient`, más `payment_intent.succeeded` / `.payment_failed` (clásicos); `payment_intent.processing` mueve a `PROCESANDO`. `payment_intent.canceled` y cualquier otro tipo se ignoran con 200. **Excepción, solo gimnasio (5b):** `charge.refunded`, `charge.dispute.created` y `charge.dispute.closed` van a `ReembolsosGimnasioService`, que reconoce el cobro por su PaymentIntent; si no es del gimnasio no hace nada. El destino de webhook (staging y producción) tiene que incluir esos tres eventos.
 - **Pruebas locales:** no registrar un Event Destination v2 permanente contra la cuenta real (quedaría huérfano apuntando a `localhost`). Usar `stripe listen --forward-to localhost:3001/webhooks/stripe --thin-events "<tipos>" --forward-thin-to localhost:3001/webhooks/stripe` (un solo `stripe listen` con ambos flags; `--forward-to` es necesario para reenviar también los clásicos). El `whsec_...` que imprime cambia cada vez que se vuelve a correr; hay que actualizar `STRIPE_WEBHOOK_SECRET` en el `.env`. **La CLI debe estar logueada (`stripe login`) en la MISMA cuenta que `STRIPE_SECRET_KEY`** (compara `stripe config --list` con el prefijo de la key); si no, los eventos nunca llegan. Se puede forzar con `stripe listen --api-key sk_test_...` o exportando `STRIPE_API_KEY`. Con un backend público real hay que crear el Event Destination permanente con `stripe.v2.core.eventDestinations.create(...)`.
 - **Tipo no soportado:** los `updateMany` de `payment_intent.*` llevan el filtro `SOLO_SOPORTADOS` (`common/tipo-negocio.ts`: pedido de tipo `B2C`/`B2B`/`RESERVA` y negocio de menudeo, mayoreo u hotel; para estos tres es idéntico a no filtrar). Un cobro cuyo pedido no lo cumple no se procesa (sin `Payment`, sin recálculo del cliente, sin avisos): se registra, se reporta `tipo_no_soportado` y se responde 200. Hallazgo previo: antes de este blindaje el webhook actualizaba cualquier `Order` por `stripePaymentIntentId` sin mirar su tipo ni el del negocio.
 - Colección de peticiones: `bruno/aelika-stripe/`.
@@ -65,7 +65,15 @@ Solo con tarjeta disponible (cobros activos y `aceptaTarjeta`). Mínimo de cobro
 
 ## Gimnasio (cobro de paquetes, etapa 5a)
 
-El gimnasio no usa `Order` ni `Payment`: su PaymentIntent lleva el metadato `aelikaTipo = GIMNASIO_PAQUETE` (más `intentoId`, `tenantId`, `slug`) y `StripeWebhookController.handleClassicEvent` lo manda a `PagosGimnasioService.procesarEvento` **antes** del camino de pedidos, que no cambia. Destination charge sin comisión; reembolso automático con `reverse_transfer`. Detalle, estados y reglas en docs/gimnasio.md («Cobro con tarjeta y clase de prueba»). La revisión de cobros (`monitoreo/revision-cobros.service.ts`) reconoce esos cobros por el metadato y compara contra `intentos_pago_paquete`.
+El gimnasio no usa `Order` ni `Payment`: su PaymentIntent lleva el metadato `aelikaTipo = GIMNASIO_PAQUETE` (más `intentoId`, `tenantId`, `slug`) y `StripeWebhookController.handleClassicEvent` lo manda a `PagosGimnasioService.procesarEvento` **antes** del camino de pedidos, que no cambia. Destination charge sin comisión; reembolsos (automático y desde «Pagos») con `reverse_transfer`. En una disputa, Stripe descuenta del saldo de la plataforma. Detalle, estados y reglas en docs/gimnasio.md («Cobro con tarjeta y clase de prueba»). La revisión de cobros (`monitoreo/revision-cobros.service.ts`) reconoce esos cobros por el metadato y compara contra `intentos_pago_paquete`.
+
+## Disputas perdidas del gimnasio (política)
+
+Con destination charges, Stripe descuenta una disputa (y su comisión) del saldo de **Aelika** (la plataforma), no de la cuenta del gimnasio. Decisión de negocio vigente:
+
+- De momento **las absorbe Aelika** y se le cobran al gimnasio **a mano**, revirtiendo la transferencia del cobro en el panel de Stripe.
+- **No hay reversión automática** ni registro en Aelika de que ya se recuperó.
+- En «Pagos» del gimnasio **no restan del neto**: salen aparte como «Disputas perdidas: por recuperar», con el aviso de que Aelika las recupera según los términos del servicio.
 
 ## Reembolsos y Pagos
 

@@ -20,6 +20,7 @@ import {
 } from './recepcion.controller';
 import { SociosService } from './socios.service';
 import { ComprasService } from './compras.service';
+import { PagosPanelService } from './pagos-panel.service';
 import { ReservacionesService } from './reservaciones.service';
 import { ListaService } from './lista.service';
 import { CierreListasService } from './cierre-listas.service';
@@ -28,6 +29,7 @@ import { PagosGimnasioModule } from './pagos-gimnasio.module';
 import { StripeModule } from '../stripe/stripe.module';
 import { TenantService } from '../tenant/tenant.service';
 import {
+  PagosPanelController,
   ReembolsosAutomaticosController,
   StripeGimnasioController,
 } from './pagos-panel.controller';
@@ -48,6 +50,7 @@ import {
     ListaController,
     StripeGimnasioController,
     ReembolsosAutomaticosController,
+    PagosPanelController,
   ],
   providers: [
     TenantService,
@@ -56,6 +59,7 @@ import {
     ClasesService,
     SociosService,
     ComprasService,
+    PagosPanelService,
     SolicitudesService,
     ReservacionesService,
     ListaService,

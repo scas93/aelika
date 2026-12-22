@@ -32,6 +32,7 @@ const { default: InicioPage } = await import("./page");
 const { default: CatalogoPage } = await import("./catalogo/page");
 const { default: PaquetesPage } = await import("./gimnasio/ajustes/paquetes/page");
 const { default: ClasesPage } = await import("./gimnasio/clases/page");
+const { default: PagosGimPage } = await import("./gimnasio/pagos/page");
 const { default: AjustesGimPage } = await import("./gimnasio/ajustes/negocio/page");
 const { default: IndiceAjustesPage } = await import("./gimnasio/ajustes/page");
 const { default: UsuariosPage } = await import("./gimnasio/ajustes/usuarios/page");
@@ -50,8 +51,8 @@ afterEach(cleanup);
 describe("panel de un gimnasio", () => {
   const MENU: Record<Role, string[]> = {
     OPERADOR: ["Hoy", "Socios", "Pendientes"],
-    GERENTE: ["Hoy", "Clases", "Socios", "Pendientes", "Ajustes"],
-    DUENO: ["Hoy", "Clases", "Socios", "Pendientes", "Ajustes"],
+    GERENTE: ["Hoy", "Clases", "Socios", "Pendientes", "Pagos", "Ajustes"],
+    DUENO: ["Hoy", "Clases", "Socios", "Pendientes", "Pagos", "Ajustes"],
   };
   it.each(ROLES)("%s: ve solo su menú, en computadora y en teléfono", (rol) => {
     expect(getNavItems(rol, "GIMNASIO").map((i) => i.label)).toEqual(MENU[rol]);
@@ -65,8 +66,8 @@ describe("panel de un gimnasio", () => {
     expect(destinoPorDefectoTrasLogin("GIMNASIO", rol)).toBe("/dashboard");
   });
 
-  // Etapa 5a: además de las clases, el Dueño consulta Stripe y Gerente/Dueño los reembolsos automáticos; el Operador solo las clases.
-  const LLAMADAS_HOY: Record<Role, number> = { OPERADOR: 1, GERENTE: 2, DUENO: 3 };
+  // Además de las clases: el Dueño consulta Stripe (5a); Gerente y Dueño, los reembolsos automáticos (5a) y las disputas (5b); el Operador solo las clases.
+  const LLAMADAS_HOY: Record<Role, number> = { OPERADOR: 1, GERENTE: 3, DUENO: 4 };
   it.each(ROLES)("%s: su inicio es «Hoy» y solo pide lo que le toca", (rol) => {
     comoGimnasio(rol);
     render(<Layout><InicioPage /></Layout>);
@@ -77,6 +78,7 @@ describe("panel de un gimnasio", () => {
   it.each([
     ["OPERADOR", PaquetesPage],
     ["OPERADOR", ClasesPage],
+    ["OPERADOR", PagosGimPage],
     ["OPERADOR", IndiceAjustesPage],
     ["GERENTE", AjustesGimPage],
     ["GERENTE", UsuariosPage],

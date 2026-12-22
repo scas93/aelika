@@ -3106,6 +3106,8 @@ export interface CompraPaqueteVista {
   origen?: "RECEPCION" | "EN_LINEA";
   esPrueba?: boolean;
   cierre: { fecha: string; motivo: string | null; por: string | null } | null;
+  /** Etapa 5b: el cobro con tarjeta de esta compra (solo en la ficha del socio) y qué se puede hacer con él. */
+  pago?: { id: string; estado: EstadoPagoPanel; accion: AccionPago } | null;
 }
 
 export type EstadoReservacion = "ACTIVA" | "CANCELADA_DEVUELTA" | "CANCELADA_PERDIDA" | "CLASE_CANCELADA" | "COMPRA_ANULADA";
@@ -3307,6 +3309,50 @@ export const conectarStripeGimnasio = (token: string) =>
   request<{ url: string }>("/gimnasio/ajustes/pagos/conectar", conCuerpo(token, "POST", {}));
 export const fetchReembolsosAutomaticos = (token: string) =>
   request<ReembolsoAutomatico[]>("/gimnasio/reembolsos-automaticos", { headers: authHeaders(token) });
+
+// ── Gimnasio, etapa 5b: Pagos, reembolsos y disputas (solo Gerente y Dueño). ──
+export type CanalDePago = "EN_LINEA" | "RECEPCION";
+export type EstadoPagoPanel = "PAGADO" | "EN_REEMBOLSO" | "REEMBOLSADO" | "REEMBOLSADO_FUERA" | "EN_DISPUTA" | "DISPUTA_PERDIDA" | "ANULADO" | "DESHECHO";
+export type AccionPago = "REEMBOLSAR" | "ANULAR" | "REVISAR" | null;
+export interface FilaDePago {
+  id: string;
+  socio: { id: string; nombre: string; telefono: string };
+  paquete: string;
+  monto: string;
+  reembolsado: string;
+  fecha: string;
+  hora: string;
+  estado: EstadoPagoPanel;
+  metodo: "TARJETA" | "EFECTIVO";
+  confirmadaPor: string | null;
+  compraId: string | null;
+  paqueteActivo: boolean;
+  accion: AccionPago;
+  notas: string[];
+  aviso: string | null;
+}
+export interface ListaDePagos {
+  desde: string;
+  hasta: string;
+  pagina: number;
+  porPagina: number;
+  total: number;
+  totales: { cobrado: string; reembolsado: string; perdidoEnDisputas: string; neto: string };
+  filas: FilaDePago[];
+}
+export interface DisputaAbierta {
+  id: string;
+  socio: string;
+  paquete: string;
+  precio: string;
+}
+export const fetchPagosGimnasio = (token: string, f: { canal: CanalDePago; desde?: string; hasta?: string; estado?: string; q?: string; pagina?: number }) => {
+  const cola = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
+  return request<ListaDePagos>(`/gimnasio/pagos?${cola}`, { headers: authHeaders(token) });
+};
+export const fetchDisputasAbiertas = (token: string) => request<DisputaAbierta[]>("/gimnasio/pagos/disputas", { headers: authHeaders(token) });
+export const reembolsarPagoGimnasio = (token: string, id: string, motivo: string) =>
+  request<{ estado: "REEMBOLSADO" | "ANULADO" | "EN_CURSO"; mensaje: string }>(`/gimnasio/pagos/${id}/reembolsar`, conCuerpo(token, "POST", { motivo, confirmar: true }));
 
 export const fetchAjustesGimnasio = (token: string) => request<AjustesGimnasio>("/gimnasio/ajustes", { headers: authHeaders(token) });
 export const guardarAjustesGimnasio = (token: string, datos: Omit<AjustesGimnasio, "colorMarca"> & { colorMarca?: AjustesGimnasio["colorMarca"] }) =>

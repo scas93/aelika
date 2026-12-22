@@ -15,6 +15,8 @@ import Table from "../../../_components/Table";
 import FormaSocio from "../forma-socio";
 import RegistrarCompra from "../registrar-compra";
 import ReservarClase from "../reservar-clase";
+import { ESTADO_PAGO } from "../../pagos/estados";
+import { BOTON_DE_ACCION, ModalDeReembolso } from "../../pagos/modales";
 
 type Cierre = { compra: CompraPaqueteVista; accion: "deshacer" | "anular" };
 
@@ -31,6 +33,7 @@ export default function SocioPage() {
   const [panel, setPanel] = useState<"corregir" | "compra" | "reservar" | null>(null);
   const [cancelando, setCancelando] = useState<ReservacionDeSocio | null>(null);
   const [cierre, setCierre] = useState<Cierre | null>(null);
+  const [reembolsando, setReembolsando] = useState<CompraPaqueteVista | null>(null);
 
   if (!datos) return error ? <ErrorBanner texto={error} /> : <p className={TEXTO_SUAVE}>Cargando...</p>;
   const estado = ESTADO_SOCIO[datos.estado];
@@ -63,11 +66,11 @@ export default function SocioPage() {
       </Card>
 
       <Seccion titulo="Paquete activo">
-        {datos.activa ? <Compra c={datos.activa} /> : <p className={TEXTO_SUAVE}>No tiene un paquete activo.</p>}
+        {datos.activa ? <Compra c={datos.activa} onReembolsar={puedeGestionar ? () => setReembolsando(datos.activa) : undefined} /> : <p className={TEXTO_SUAVE}>No tiene un paquete activo.</p>}
       </Seccion>
       {datos.enCola && (
         <Seccion titulo="En cola">
-          <Compra c={datos.enCola} />
+          <Compra c={datos.enCola} onReembolsar={puedeGestionar ? () => setReembolsando(datos.enCola) : undefined} />
         </Seccion>
       )}
 
@@ -132,7 +135,7 @@ export default function SocioPage() {
           <ul className="flex flex-col divide-y divide-admin-border">
             {datos.compras.map((c) => (
               <li key={c.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-                <Compra c={c} conBotones={puedeGestionar ? (a) => setCierre({ compra: c, accion: a }) : undefined} />
+                <Compra c={c} conBotones={puedeGestionar ? (a) => setCierre({ compra: c, accion: a }) : undefined} onReembolsar={puedeGestionar ? () => setReembolsando(c) : undefined} />
               </li>
             ))}
           </ul>
@@ -165,6 +168,20 @@ export default function SocioPage() {
         />
       )}
       {panel === "compra" && <RegistrarCompra socioInicial={datos} onClose={() => setPanel(null)} onRegistrada={() => void cargar()} />}
+      {reembolsando?.pago?.accion && (
+        <ModalDeReembolso
+          token={token}
+          pago={{ id: reembolsando.pago.id, accion: reembolsando.pago.accion, paquete: reembolsando.paquete, socio: datos.nombre, monto: reembolsando.precio }}
+          onClose={() => {
+            setReembolsando(null);
+            void cargar();
+          }}
+          onHecho={() => {
+            setReembolsando(null);
+            void cargar();
+          }}
+        />
+      )}
       {cierre && (
         <MotivoCierre
           cierre={cierre}
@@ -191,7 +208,7 @@ function Seccion({ titulo, children }: { titulo: string; children: React.ReactNo
 }
 
 /** Una compra: paquete, saldo, vigencia y quién la confirmó. «Deshacer» solo si no se usó; «Anular» solo en las confirmadas. */
-function Compra({ c, conBotones }: { c: CompraPaqueteVista; conBotones?: (a: "deshacer" | "anular") => void }) {
+function Compra({ c, conBotones, onReembolsar }: { c: CompraPaqueteVista; conBotones?: (a: "deshacer" | "anular") => void; onReembolsar?: () => void }) {
   const estado = ESTADO_COMPRA[c.estado];
   const abierta = c.estado === "CONFIRMADA" || c.estado === "EN_COLA" || c.estado === "VENCIDA";
   return (
@@ -224,8 +241,15 @@ function Compra({ c, conBotones }: { c: CompraPaqueteVista; conBotones?: (a: "de
           {c.cierre.por ? ` por ${c.cierre.por}` : ""}. Motivo: {c.cierre.motivo}
         </p>
       )}
-      {conBotones && abierta && c.origen === "EN_LINEA" && (
-        <p className={TEXTO_SUAVE}>Se pagó con tarjeta: los reembolsos con tarjeta se hacen desde Pagos (llega en la siguiente etapa).</p>
+      {c.pago && c.pago.estado !== "PAGADO" && (
+        <p className={TEXTO_SUAVE}>Pago con tarjeta: {ESTADO_PAGO[c.pago.estado].texto.toLowerCase()}.</p>
+      )}
+      {onReembolsar && c.pago?.accion && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button variant="danger" size="tabla" onClick={onReembolsar}>
+            {BOTON_DE_ACCION[c.pago.accion]}
+          </Button>
+        </div>
       )}
       {conBotones && abierta && c.origen !== "EN_LINEA" && (
         <div className="flex flex-wrap gap-2 pt-1">

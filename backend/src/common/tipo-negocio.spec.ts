@@ -540,6 +540,7 @@ describe('webhook de Stripe con un cobro de tipo no soportado', () => {
       cola as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     return { c, prisma, cola };
   }

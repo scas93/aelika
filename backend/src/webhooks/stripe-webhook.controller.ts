@@ -10,6 +10,7 @@ import { NotificacionesQueueService } from '../notificaciones/queue/notificacion
 import { recalcularContadoresCliente } from '../clientes/cliente-contadores';
 import { PublicService } from '../public/public.service';
 import { PagosGimnasioService, esCobroDeGimnasio } from '../gimnasio/pagos-gimnasio.service';
+import { ReembolsosGimnasioService } from '../gimnasio/reembolsos-gimnasio.service';
 import { EstadoPago, NotificacionEvento } from '../../generated/prisma/client';
 import { mensajeSeguro } from '../monitoreo/limpiar';
 import { marcarReportado, reportar } from '../monitoreo/monitoreo';
@@ -43,6 +44,7 @@ export class StripeWebhookController {
     private readonly notificacionesQueueService: NotificacionesQueueService,
     private readonly publicService: PublicService,
     private readonly pagosGimnasio: PagosGimnasioService,
+    private readonly reembolsosGimnasio: ReembolsosGimnasioService,
   ) {}
 
   private readonly logger = new Logger(StripeWebhookController.name);
@@ -127,6 +129,19 @@ export class StripeWebhookController {
 
   /** PaymentIntent events (metodoPago = TARJETA) — see PublicService.createOrder. */
   private async handleClassicEvent(event: Stripe.Event) {
+    // Reembolsos y disputas: hoy solo le interesan al gimnasio, que reconoce sus cobros por el PaymentIntent. Con cualquier otro
+    // cobro no pasa nada, como antes.
+    if (
+      event.type === 'charge.refunded' ||
+      event.type === 'charge.dispute.created' ||
+      event.type === 'charge.dispute.closed'
+    ) {
+      await this.reembolsosGimnasio.procesarEventoDeCargo(
+        event.type,
+        event.data.object,
+      );
+      return;
+    }
     // Un cobro de un paquete de gimnasio (lo dicen los metadatos del PaymentIntent) sigue su propio camino: no toca pedidos,
     // Payment ni Cliente. Todo lo demás sigue exactamente como antes.
     if (event.type.startsWith('payment_intent.')) {

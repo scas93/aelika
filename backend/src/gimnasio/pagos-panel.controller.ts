@@ -1,11 +1,24 @@
-import { Controller, Get, Headers, HttpCode, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Role } from '../../generated/prisma/enums';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantService } from '../tenant/tenant.service';
+import { FiltrosDePagosDto, ReembolsarDto } from './dto/pagos.dto';
 import { PagosGimnasioService } from './pagos-gimnasio.service';
+import { PagosPanelService } from './pagos-panel.service';
+import { ReembolsosGimnasioService } from './reembolsos-gimnasio.service';
 import { RutaDeGimnasio } from './solo-gimnasio.guard';
 
 export type EstadoStripeGimnasio = 'SIN_CONECTAR' | 'EN_PROCESO' | 'CONECTADA';
@@ -85,5 +98,38 @@ export class ReembolsosAutomaticosController {
   @Get()
   listar(@CurrentUser() user: JwtPayload) {
     return this.pagos.reembolsosAutomaticos(user.tenantId);
+  }
+}
+
+/** «Pagos» (etapa 5b): solo Gerente y Dueño. El Operador recibe 403. */
+@RutaDeGimnasio()
+@Roles(Role.DUENO, Role.GERENTE)
+@Controller('gimnasio/pagos')
+export class PagosPanelController {
+  constructor(
+    private readonly pagos: PagosPanelService,
+    private readonly reembolsos: ReembolsosGimnasioService,
+  ) {}
+
+  @Get()
+  listar(@CurrentUser() user: JwtPayload, @Query() q: FiltrosDePagosDto) {
+    return this.pagos.listar(user.tenantId, q);
+  }
+
+  /** Disputas abiertas, para la tarjeta de «Hoy». */
+  @Get('disputas')
+  disputas(@CurrentUser() user: JwtPayload) {
+    return this.reembolsos.disputasAbiertas(user.tenantId);
+  }
+
+  /** Reembolso total de un pago con tarjeta: motivo y confirmación explícita. */
+  @HttpCode(200)
+  @Post(':id/reembolsar')
+  reembolsar(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReembolsarDto,
+  ) {
+    return this.reembolsos.reembolsar(user, id, dto.motivo);
   }
 }

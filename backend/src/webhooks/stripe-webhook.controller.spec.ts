@@ -23,6 +23,7 @@ function controlador(opciones: { clasico: () => unknown; updateMany?: () => unkn
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 }
 

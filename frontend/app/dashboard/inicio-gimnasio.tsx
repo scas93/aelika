@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   fetchGimnasioHoy,
+  fetchDisputasAbiertas,
   fetchReembolsosAutomaticos,
   fetchStripeGimnasio,
   type ClaseGimnasio,
+  type DisputaAbierta,
   type ReembolsoAutomatico,
 } from "@/lib/api";
 import { useSession } from "@/lib/session-context";
@@ -33,11 +35,16 @@ export default function InicioGimnasio() {
   // Etapa 5a: el Dueño ve un aviso si Stripe no está conectado; Gerente y Dueño ven los pagos reembolsados solos.
   const [sinStripe, setSinStripe] = useState(false);
   const [reembolsos, setReembolsos] = useState<ReembolsoAutomatico[]>([]);
+  const [disputas, setDisputas] = useState<DisputaAbierta[]>([]);
   useEffect(() => {
     // Si algo falla, el aviso simplemente no aparece: no es motivo para romper «Hoy».
     if (user.rol === "DUENO")
       Promise.resolve(fetchStripeGimnasio(token))
         .then((r) => setSinStripe(Boolean(r) && r.estado !== "CONECTADA" && r.configurado))
+        .catch(() => undefined);
+    if (user.rol !== "OPERADOR")
+      Promise.resolve(fetchDisputasAbiertas(token))
+        .then((r) => setDisputas(Array.isArray(r) ? r : []))
         .catch(() => undefined);
     if (user.rol !== "OPERADOR")
       Promise.resolve(fetchReembolsosAutomaticos(token))
@@ -82,6 +89,24 @@ export default function InicioGimnasio() {
           </span>
           <Button variant="secondary" size="barra" onClick={() => router.push("/dashboard/gimnasio/ajustes/pagos")}>
             Conectar Stripe
+          </Button>
+        </Card>
+      )}
+      {disputas.length > 0 && (
+        <Card padding={16} className="flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-admin-ink">
+              {disputas.length} {disputas.length === 1 ? "pago en disputa" : "pagos en disputa"}
+            </span>
+            {disputas.slice(0, 5).map((d) => (
+              <span key={d.id} className={`block ${TEXTO_SUAVE}`}>
+                {d.socio} · {d.paquete} · ${d.precio}
+              </span>
+            ))}
+            <span className={`block ${TEXTO_SUAVE}`}>No se anuló nada automáticamente.</span>
+          </span>
+          <Button variant="secondary" size="barra" onClick={() => router.push("/dashboard/gimnasio/pagos")}>
+            Ver pagos
           </Button>
         </Card>
       )}

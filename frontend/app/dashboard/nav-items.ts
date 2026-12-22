@@ -183,6 +183,7 @@ export const NAV_GIMNASIO: (NavItem & { roles: Role[] })[] = [
   { href: "/dashboard/gimnasio/clases", label: "Clases", icon: IconCalendar, roles: ["GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/socios", label: "Socios", icon: IconUsers, roles: ["OPERADOR", "GERENTE", "DUENO"] },
   { href: PENDIENTES_HREF, label: "Pendientes", icon: IconReceipt2, roles: ["OPERADOR", "GERENTE", "DUENO"] },
+  { href: "/dashboard/gimnasio/pagos", label: "Pagos", icon: IconCreditCard, roles: ["GERENTE", "DUENO"] },
   { href: "/dashboard/gimnasio/ajustes", label: "Ajustes", icon: IconSettings, roles: ["GERENTE", "DUENO"] },
 ];
 

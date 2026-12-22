@@ -7,11 +7,10 @@ import {
 import { TenantPrismaService } from '../prisma/tenant-prisma.service';
 import type { Prisma } from '../../generated/prisma/client';
 import type { JwtPayload } from '../common/types/jwt-payload.type';
-import { fechaEnMexico } from '../common/horario';
 import { aDate } from './series';
 import { exigirTelefonoGimnasio } from './telefono';
 import { RegistrarCompraDto } from './dto/recepcion.dto';
-import { agotada, resolverCompras } from './compras';
+import { resolverCompras } from './compras';
 import {
   aSolicitud,
   confirmarEnTx,
@@ -19,17 +18,16 @@ import {
   pendienteViva,
   revisarCompra,
 } from './solicitudes';
-import { bloquearFilasDeClase, liquidarDelSocio } from './liquidacion';
 import {
   PRISMA_UNIQUE,
   aBase,
   aCompraVista,
-  alDia,
   bloquearSocio,
   bloquearTelefono,
 } from './recepcion-vista';
 import { aSocio, duplicado } from './socios.service';
 import { MSG_ANULAR_TARJETA } from './pagos-gimnasio';
+import { MSG_USADA, MSG_YA_CERRADA, cerrarCompraEnTx } from './compras-cierre';
 
 export const MSG_PAQUETE_NO_DISPONIBLE = 'Ese paquete no está disponible.';
 export const MSG_PRUEBA_EN_RECEPCION =
@@ -39,10 +37,7 @@ export const MSG_SIN_EFECTIVO =
 export const MSG_SOCIO = 'Elige un socio o agrega uno nuevo.';
 export const MSG_LLAVE_OTRA_COMPRA =
   'Este intento ya se usó para otra compra. Recarga la página e intenta de nuevo.';
-export const MSG_YA_CERRADA = (estado: string) =>
-  `Esta compra ya está ${estado === 'DESHECHA' ? 'deshecha' : 'anulada'}.`;
-export const MSG_USADA =
-  'Este paquete ya tiene clases usadas o reservaciones: no se puede deshacer. Usa «Anular por reembolso».';
+export { MSG_USADA, MSG_YA_CERRADA };
 
 @Injectable()
 export class ComprasService {
@@ -229,68 +224,7 @@ export class ComprasService {
       )
         throw conflicto('REEMBOLSO_CON_TARJETA', MSG_ANULAR_TARJETA);
       await bloquearSocio(tx, user.tenantId, inicial.socioId);
-      // Lo que el gimnasio canceló y quedó sin liquidar se cierra antes: así no cuenta como reservación activa.
-      await liquidarDelSocio(tx, user.tenantId, inicial.socioId, ahora);
-      const filas = await alDia(tx, inicial.socioId, ahora);
-      const compra = filas.find((c) => c.id === id)!;
-      if (compra.estado !== 'CONFIRMADA')
-        throw new ConflictException(MSG_YA_CERRADA(compra.estado));
-      if (nuevo === 'DESHECHA' && compra.clasesUsadas > 0)
-        throw new ConflictException(MSG_USADA);
-      // Deshacer lo bloquea cualquier reservación activa (también con Ilimitado: no hay saldo, cuentan las reservaciones);
-      // las canceladas con devolución no estorban. Anular cancela las futuras y libera sus lugares, sin devolver la clase.
-      const activas = await tx.reservacion.findMany({
-        where: { compraId: id, estado: 'ACTIVA' },
-        include: { clase: { select: { inicio: true } } },
-        orderBy: { claseId: 'asc' },
-      });
-      if (nuevo === 'DESHECHA' && activas.length > 0)
-        throw new ConflictException(MSG_USADA);
-      if (nuevo === 'ANULADA') {
-        const futuras = activas.filter((r) => r.clase.inicio > ahora);
-        await bloquearFilasDeClase(
-          tx,
-          user.tenantId,
-          futuras.map((r) => r.claseId),
-        );
-        for (const r of futuras) {
-          await tx.reservacion.update({
-            where: { id: r.id },
-            data: {
-              estado: 'CANCELADA',
-              resultado: 'COMPRA_ANULADA',
-              canceladaAt: ahora,
-              canceladaPorId: user.sub,
-              canceladaPorOrigen: 'PANEL',
-            },
-          });
-          await tx.clase.updateMany({
-            where: { id: r.claseId, ocupados: { gt: 0 } },
-            data: { ocupados: { decrement: 1 } },
-          });
-        }
-      }
-      const res = resolverCompras(filas.map(aBase), ahora);
-      await tx.compraPaquete.update({
-        where: { id },
-        data: {
-          estado: nuevo,
-          cerradaAt: ahora,
-          cerradaPorId: user.sub,
-          motivo,
-        },
-      });
-      // Si ya no queda un paquete vigente con clases y hay uno en cola, este empieza en ese momento (su día 1 es hoy).
-      const restantes = resolverCompras(
-        filas.filter((c) => c.id !== id).map(aBase),
-        ahora,
-      );
-      if (res.enCola && restantes.vigentes.every(agotada)) {
-        await tx.compraPaquete.update({
-          where: { id: res.enCola.id },
-          data: { inicioDia: aDate(fechaEnMexico(ahora)) },
-        });
-      }
+      await cerrarCompraEnTx(tx, user, inicial, nuevo, motivo, ahora);
       return { ok: true, estado: nuevo };
     });
   }

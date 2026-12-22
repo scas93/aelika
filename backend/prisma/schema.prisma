@@ -2201,6 +2201,7 @@ model CompraPaquete {
   @@unique([tenantId, llave])
   @@index([tenantId, socioId, confirmadaAt])
   @@index([tenantId, paqueteId, socioId])
+  @@index([tenantId, origen, confirmadaAt])
   @@map("compras_paquete")
 }
 
@@ -2380,6 +2381,13 @@ model SolicitudPaquete {
   @@map("solicitudes_paquete")
 }
 
+/// Etapa 5b: disputa (contracargo) de un cobro de gimnasio. null = sin disputa.
+enum EstadoDisputa {
+  ABIERTA
+  GANADA
+  PERDIDA
+}
+
 enum EstadoIntentoPago {
   PENDIENTE
   PAGADO
@@ -2417,6 +2425,23 @@ model IntentoPagoPaquete {
   stripeRefundId        String?
   reembolsadoAt         DateTime?
   canceladoAt           DateTime?
+  /// Etapa 5b: reembolso pedido desde el panel. Con `reembolsoSolicitadoAt` y el estado aún PAGADO, el reembolso está en curso y el
+  /// paquete no cambia. Solo una petición puede tomar esta marca.
+  reembolsoSolicitadoAt    DateTime?
+  reembolsoSolicitadoPorId String?
+  /// Motivo escrito por quien reembolsó; el socio lo ve.
+  reembolsoMotivo          String?
+  /// Sube cada vez que Stripe rechaza el reembolso: forma parte de la llave de idempotencia.
+  reembolsoVersion         Int             @default(0)
+  reembolsoError           String?
+  /// Reembolso hecho directamente en Stripe (no desde Aelika): no anula el paquete.
+  reembolsoExternoAt       DateTime?
+  reembolsoExternoMonto    Decimal?        @db.Decimal(10, 2)
+  disputaEstado            EstadoDisputa?
+  stripeDisputeId          String?
+  disputaMotivo            String?
+  disputaAbiertaAt         DateTime?
+  disputaCerradaAt         DateTime?
   tenant                Tenant            @relation(fields: [tenantId], references: [id])
   socio                 SocioGimnasio     @relation(fields: [socioId], references: [id], onDelete: Cascade)
   compra                CompraPaquete?    @relation(fields: [compraId], references: [id])
@@ -2425,5 +2450,6 @@ model IntentoPagoPaquete {
   @@index([tenantId, estado, caducaAt])
   @@index([tenantId, socioId, creadoAt])
   @@index([tenantId, estado, reembolsadoAt])
+  @@index([tenantId, pagadoAt])
   @@map("intentos_pago_paquete")
 }

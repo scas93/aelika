@@ -418,17 +418,34 @@ export class PagosGimnasioService {
     };
   }
 
-  /** El último pago reembolsado solo (de los últimos 7 días), para avisarle al socio en su inicio. */
+  /**
+   * El último reembolso que el socio debe ver en su inicio: el automático de los últimos 7 días, o el de un paquete que el gimnasio
+   * reembolsó en los últimos 30 (así no desaparece sin explicación).
+   */
   async reembolsoReciente(s: SesionDeSocio, ahora: Date) {
-    const desde = new Date(ahora.getTime() - 7 * 86_400_000);
-    const r = await this.db(s.tenant.id).intentoPagoPaquete.findFirst({
+    const hace = (dias: number) =>
+      new Date(ahora.getTime() - dias * 86_400_000);
+    const filas = await this.db(s.tenant.id).intentoPagoPaquete.findMany({
       where: {
         socioId: s.socio.id,
-        estado: { in: ['REEMBOLSADO', 'REEMBOLSO_PENDIENTE'] },
-        pagadoAt: { gte: desde },
+        OR: [
+          {
+            compraId: null,
+            estado: { in: ['REEMBOLSADO', 'REEMBOLSO_PENDIENTE'] },
+            pagadoAt: { gte: hace(7) },
+          },
+          {
+            compraId: { not: null },
+            estado: 'REEMBOLSADO',
+            compra: { estado: 'ANULADA', cerradaAt: { gte: hace(30) } },
+          },
+        ],
       },
-      orderBy: { pagadoAt: 'desc' },
+      include: { compra: { select: { cerradaAt: true } } },
     });
+    const cuando = (f: (typeof filas)[number]) =>
+      (f.compra?.cerradaAt ?? f.pagadoAt ?? f.creadoAt).getTime();
+    const r = filas.sort((a, b) => cuando(b) - cuando(a))[0];
     return r
       ? {
           id: r.id,
@@ -761,6 +778,7 @@ export class PagosGimnasioService {
     const desde = new Date(ahora.getTime() - 30 * 86_400_000);
     const filas = await this.db(tenantId).intentoPagoPaquete.findMany({
       where: {
+        compraId: null,
         estado: { in: ['REEMBOLSADO', 'REEMBOLSO_PENDIENTE'] },
         pagadoAt: { gte: desde },
       },
