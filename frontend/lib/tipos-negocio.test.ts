@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { decisionTienda, esTipoConocido, prefijoStorefront, TIPOS_CONOCIDOS } from "./tipos-negocio";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { decisionTienda, esRutaDePanelGimnasio, esTipoConocido, prefijoStorefront, TIPOS_CONOCIDOS } from "./tipos-negocio";
+import { SECCIONES } from "../app/dashboard/gimnasio/ajustes/secciones";
+import { NAV_GIMNASIO, TITULOS_GIMNASIO } from "../app/dashboard/nav-items";
 import { destinoPorDefectoTrasLogin } from "./destino-login";
 
 describe("tipos de negocio conocidos", () => {
@@ -39,5 +43,34 @@ describe("destino tras iniciar sesión", () => {
 
   it("un tipo desconocido va a Inicio (pantalla «no habilitado»), sea cual sea su rol", () => {
     for (const rol of ["OPERADOR", "GERENTE", "DUENO"]) expect(destinoPorDefectoTrasLogin("TIPO_FUTURO", rol)).toBe("/dashboard");
+  });
+});
+
+/** Todas las rutas (`page.tsx`) que existen bajo /dashboard/gimnasio, con `[id]` reemplazado por un valor de ejemplo. */
+function rutasDelPanelGimnasio(dir = join(__dirname, "../app/dashboard/gimnasio"), prefijo = "/dashboard/gimnasio"): string[] {
+  const rutas: string[] = [];
+  for (const nombre of readdirSync(dir)) {
+    const ruta = join(dir, nombre);
+    if (statSync(ruta).isDirectory()) rutas.push(...rutasDelPanelGimnasio(ruta, `${prefijo}/${nombre.replace(/^\[.+\]$/, "ejemplo")}`));
+    else if (nombre === "page.tsx") rutas.push(prefijo);
+  }
+  return rutas;
+}
+
+describe("panel del gimnasio: lista de rutas permitidas", () => {
+  it("cada pantalla que existe en app/dashboard/gimnasio está habilitada (si falta, el Dueño vería «no habilitado»)", () => {
+    const rutas = rutasDelPanelGimnasio();
+    expect(rutas.length).toBeGreaterThan(5);
+    const faltan = rutas.filter((r) => !esRutaDePanelGimnasio(r));
+    expect(faltan, `Agrega estas rutas a RUTAS_PANEL_GIMNASIO en lib/tipos-negocio.ts: ${faltan.join(", ")}`).toEqual([]);
+  });
+
+  it("cada entrada del menú, de los títulos y de Ajustes del gimnasio apunta a una ruta habilitada", () => {
+    for (const { href } of [...NAV_GIMNASIO, ...TITULOS_GIMNASIO, ...SECCIONES]) expect(esRutaDePanelGimnasio(href), href).toBe(true);
+  });
+
+  it("Pagos es solo del Dueño", () => {
+    const pagos = SECCIONES.find((s) => s.href.endsWith("/ajustes/pagos"));
+    expect(pagos?.roles).toEqual(["DUENO"]);
   });
 });
