@@ -1,18 +1,204 @@
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
+// ---------------------------------------------------------------------------
+// Limpieza de la base entre pruebas.
+//
+// Método por omisión (`borrado`): la PRIMERA llamada de cada suite hace una limpieza completa con TRUNCATE; las
+// siguientes (una por prueba) hacen `DELETE FROM <tabla>` de TODAS las tablas en orden de dependencias (hijas antes que
+// padres). Un TRUNCATE ... CASCADE de las ~55 tablas cuesta 0.6–1.4 s por prueba (crea y borra los archivos de cada
+// tabla e índice) y era ~64 % del tiempo de la suite; el borrado ordenado cuesta decenas de milisegundos.
+//
+// El orden NO es una lista a mano: se calcula en cada suite leyendo las claves foráneas de pg_catalog, así que una
+// migración que agregue una tabla o una clave foránea se incorpora sola. Si aun así la limpieza no puede dejar la base
+// vacía, la suite falla con un mensaje que nombra la tabla (ver `LimpiezaError`), no con un bloqueo.
+//
+// CHAR_LIMPIEZA=truncate  → método anterior (TRUNCATE ... CASCADE en cada prueba), para comparar o ante cualquier duda.
+// CHAR_LIMPIEZA=comparar  → en cada prueba, desde el MISMO estado sucio, aplica cada método dentro de una transacción
+//                           que se deshace, compara tabla por tabla y exige que ambos dejen todo vacío; luego limpia
+//                           con el método nuevo. Lento: solo para validar. CHAR_LIMPIEZA_LOG=<archivo> anota cada
+//                           comparación (JSON por línea).
+// ---------------------------------------------------------------------------
+
+export class LimpiezaError extends Error {}
+
+type Modo = 'borrado' | 'truncate' | 'comparar';
+function modoLimpieza(): Modo {
+  const m = process.env.CHAR_LIMPIEZA ?? 'borrado';
+  if (m !== 'borrado' && m !== 'truncate' && m !== 'comparar') {
+    throw new LimpiezaError(`[limpieza] CHAR_LIMPIEZA="${m}" no es válido: usa borrado, truncate o comparar.`);
+  }
+  return m;
+}
+
+interface PlanLimpieza {
+  /** Todas las tablas del esquema public (menos _prisma_migrations), hijas antes que padres. */
+  orden: string[];
+}
+
+/** Estado por suite (Jest da un registro de módulos nuevo a cada archivo): el plan y si ya hubo limpieza completa. */
+let plan: PlanLimpieza | null = null;
+let hechaLaCompleta = false;
+
+const q = (t: string) => `"${t.replace(/"/g, '""')}"`;
+
+async function leerPlan(prisma: PrismaService): Promise<PlanLimpieza> {
+  const tablas = (
+    await prisma.$queryRaw<{ tablename: string }[]>`
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
+  ).map((f) => f.tablename);
+  const fks = await prisma.$queryRaw<{ hija: string; padre: string }[]>`
+    SELECT c.relname AS hija, p.relname AS padre
+    FROM pg_constraint k
+    JOIN pg_class c ON c.oid = k.conrelid
+    JOIN pg_class p ON p.oid = k.confrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE k.contype = 'f' AND n.nspname = 'public'`;
+  // Kahn: una tabla se borra cuando ya se borraron todas las que la referencian.
+  const pendientesHijas = new Map<string, number>(tablas.map((t) => [t, 0]));
+  const padresDe = new Map<string, string[]>();
+  for (const { hija, padre } of fks) {
+    if (hija === padre || !pendientesHijas.has(hija) || !pendientesHijas.has(padre)) continue; // autorreferencia: un solo DELETE la resuelve
+    pendientesHijas.set(padre, (pendientesHijas.get(padre) ?? 0) + 1);
+    padresDe.set(hija, [...(padresDe.get(hija) ?? []), padre]);
+  }
+  const orden: string[] = [];
+  const cola = tablas.filter((t) => pendientesHijas.get(t) === 0);
+  while (cola.length > 0) {
+    const t = cola.shift() as string;
+    orden.push(t);
+    for (const padre of padresDe.get(t) ?? []) {
+      const n = (pendientesHijas.get(padre) ?? 0) - 1;
+      pendientesHijas.set(padre, n);
+      if (n === 0) cola.push(padre);
+    }
+  }
+  if (orden.length !== tablas.length) {
+    const atoradas = tablas.filter((t) => !orden.includes(t));
+    throw new LimpiezaError(
+      `[limpieza] Las claves foráneas forman un ciclo entre: ${atoradas.join(', ')}. El borrado ordenado no puede ` +
+        'resolverlo. Mientras se arregla el orden en test/characterization/db.ts, corre con CHAR_LIMPIEZA=truncate.',
+    );
+  }
+  return { orden };
+}
+
+type Ejecutor = Pick<PrismaService, '$executeRawUnsafe' | '$queryRawUnsafe'>;
+
+/** DELETE de todas las tablas en orden, en un solo viaje a la base; si una falla, el error nombra la tabla. */
+async function borrarEnOrden(db: Ejecutor, orden: string[]) {
+  const lista = orden.map((t) => `'${t.replace(/'/g, "''")}'`).join(', ');
+  await db.$executeRawUnsafe(`
+    DO $limpieza$
+    DECLARE t text;
+    BEGIN
+      FOREACH t IN ARRAY ARRAY[${lista}] LOOP
+        BEGIN
+          EXECUTE format('DELETE FROM %I', t);
+        EXCEPTION WHEN OTHERS THEN
+          RAISE EXCEPTION '[limpieza] El borrado ordenado falló en la tabla "%": %. Si una migración nueva agregó una tabla o una clave foránea, revisa test/characterization/db.ts (el orden sale de pg_catalog; con CHAR_LIMPIEZA=truncate se usa el método anterior).', t, SQLERRM USING ERRCODE = SQLSTATE;
+        END;
+      END LOOP;
+    END
+    $limpieza$`);
+}
+
+async function truncarTodo(db: Ejecutor, orden: string[]) {
+  await db.$executeRawUnsafe(`TRUNCATE TABLE ${orden.map(q).join(', ')} RESTART IDENTITY CASCADE`);
+}
+
+/** Filas por tabla (solo las que tienen). */
+async function contarFilas(db: Ejecutor, orden: string[]): Promise<Record<string, number>> {
+  const sql = orden.map((t) => `SELECT '${t.replace(/'/g, "''")}' AS t, count(*)::int AS n FROM ${q(t)}`).join(' UNION ALL ');
+  const filas = (await db.$queryRawUnsafe(sql)) as { t: string; n: number }[];
+  return Object.fromEntries(filas.filter((f) => f.n > 0).map((f) => [f.t, f.n]));
+}
+
+async function exigirVacia(db: Ejecutor, orden: string[], metodo: string) {
+  const sobrantes = await contarFilas(db, orden);
+  const nombres = Object.keys(sobrantes);
+  if (nombres.length > 0) {
+    throw new LimpiezaError(
+      `[limpieza] Tras ${metodo} quedaron filas en: ${nombres.map((t) => `${t} (${sobrantes[t]})`).join(', ')}. ` +
+        'Si es una tabla nueva, revisa test/characterization/db.ts; con CHAR_LIMPIEZA=truncate se usa el método anterior.',
+    );
+  }
+}
+
+class Deshacer extends Error {
+  constructor(public readonly previas: Record<string, number>, public readonly despues: Record<string, number>) {
+    super('deshacer');
+  }
+}
+
+/** Aplica `metodo` dentro de una transacción que SIEMPRE se deshace y devuelve el estado que habría dejado. */
+async function probarYDeshacer(
+  prisma: PrismaService,
+  orden: string[],
+  metodo: (db: Ejecutor) => Promise<void>,
+): Promise<{ previas: Record<string, number>; despues: Record<string, number> }> {
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const previas = await contarFilas(tx, orden);
+        await metodo(tx);
+        throw new Deshacer(previas, await contarFilas(tx, orden));
+      },
+      { timeout: 60000 },
+    );
+  } catch (e) {
+    if (e instanceof Deshacer) return { previas: e.previas, despues: e.despues };
+    throw e;
+  }
+  throw new LimpiezaError('[limpieza] inalcanzable');
+}
+
+async function comparar(prisma: PrismaService, orden: string[]) {
+  const a = await probarYDeshacer(prisma, orden, (db) => borrarEnOrden(db, orden));
+  const b = await probarYDeshacer(prisma, orden, (db) => truncarTodo(db, orden));
+  const distintas = orden.filter((t) => (a.despues[t] ?? 0) !== (b.despues[t] ?? 0));
+  if (distintas.length > 0) {
+    throw new LimpiezaError(
+      `[limpieza] Los dos métodos no dejan el mismo estado. ${distintas
+        .map((t) => `${t}: borrado=${a.despues[t] ?? 0}, truncate=${b.despues[t] ?? 0}`)
+        .join('; ')}`,
+    );
+  }
+  const noVacias = Object.keys(a.despues);
+  if (noVacias.length > 0) {
+    throw new LimpiezaError(`[limpieza] Ningún método dejó la base vacía: ${noVacias.join(', ')}.`);
+  }
+  if (process.env.CHAR_LIMPIEZA_LOG) {
+    require('node:fs').appendFileSync(
+      process.env.CHAR_LIMPIEZA_LOG,
+      JSON.stringify({
+        suite: (expect.getState().testPath ?? '').split('/').pop(),
+        tablasComparadas: orden.length,
+        tablasConFilasPrevias: Object.keys(a.previas).length,
+        filasPrevias: Object.values(a.previas).reduce((x, y) => x + y, 0),
+        iguales: true,
+      }) + '\n',
+    );
+  }
+}
+
 /** Estado limpio y conocido: vacía todas las tablas salvo _prisma_migrations. */
 export async function truncateAll(prisma: PrismaService) {
-  const filas = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
-  `;
-  if (filas.length === 0) return;
-  const lista = filas.map((f) => `"${f.tablename}"`).join(', ');
-  // Al arrancar la app, el cierre de listas del gimnasio consulta en segundo plano y puede cruzarse con este borrado
-  // (deadlock de Postgres, 40P01): se reintenta.
+  const modo = modoLimpieza();
+  plan = plan ?? (await leerPlan(prisma));
+  const { orden } = plan;
+  if (orden.length === 0) return;
+  const completa = !hechaLaCompleta;
+  hechaLaCompleta = true;
+  if (modo === 'comparar' && !completa) await comparar(prisma, orden);
+  // Al arrancar la app, tareas en segundo plano pueden cruzarse con este borrado (deadlock de Postgres, 40P01): se reintenta.
   for (let intento = 1; ; intento++) {
     try {
-      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${lista} RESTART IDENTITY CASCADE`);
+      if (modo === 'truncate' || completa) await truncarTodo(prisma, orden);
+      else {
+        await borrarEnOrden(prisma, orden);
+        await exigirVacia(prisma, orden, 'el borrado ordenado');
+      }
       return;
     } catch (error) {
       if (intento >= 3 || !String(error).includes('40P01')) throw error;
