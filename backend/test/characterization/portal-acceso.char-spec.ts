@@ -332,28 +332,36 @@ describe('Portal · acceso y sesión (4b)', () => {
       }).expect(200);
     });
 
-    it('100 por día por IP', async () => {
-      for (let i = 0; i < 100; i += 1) {
+    it('no hay tope por IP: muchas personas detrás de la misma IP no se bloquean entre sí', async () => {
+      for (let i = 0; i < 120; i += 1) {
         await pedir(`5500000${String(100 + i)}`, {
           cookie: `__Host-portal_disp=00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
           ip: '200.1.1.1',
         }).expect(200);
       }
-      await pedir('5500000999', {
-        cookie: '__Host-portal_disp=00000000-0000-4000-8000-999999999999',
-        ip: '200.1.1.1',
-      }).expect(429);
     });
 
-    it('tope diario por negocio', async () => {
+    it('tope diario por negocio: cuenta los códigos que se envían a clientes', async () => {
       process.env.PORTAL_TOPE_DIARIO_NEGOCIO = '2';
+      await alta('Café Aurora', [TEL]);
       const nuevo = (i: number) => ({
         cookie: `__Host-portal_disp=00000000-0000-4000-8000-00000000000${i}`,
-        ip: `9.9.9.${i}`,
       });
-      await pedir('5511111111', nuevo(1)).expect(200);
-      await pedir('5522222222', nuevo(2)).expect(200);
-      await pedir('5533333333', nuevo(3)).expect(429);
+      await pedir(TEL, nuevo(1)).expect(200);
+      await pedir(TEL, nuevo(2)).expect(200);
+      // Lleno: se rechaza igual a un cliente y a un número que no lo es.
+      await pedir(TEL, nuevo(3)).expect(429);
+      await pedir('5533333333', nuevo(4)).expect(429);
+    });
+
+    it('números que no son clientes no gastan el tope del negocio', async () => {
+      process.env.PORTAL_TOPE_DIARIO_NEGOCIO = '2';
+      await alta('Café Aurora', [TEL]);
+      for (let i = 0; i < 9; i += 1)
+        await pedir(`551111111${i}`, {
+          cookie: `__Host-portal_disp=00000000-0000-4000-8000-00000000001${i}`,
+        }).expect(200);
+      await pedir(TEL).expect(200);
     });
 
     it('los teléfonos que no son clientes también cuentan', async () => {

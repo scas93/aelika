@@ -159,11 +159,10 @@ describe('Alta autoservicio por pasos', () => {
     ).toBe(401);
   });
 
-  it('rebasar el límite de disponibilidad de liga da 429 con el tiempo de espera', async () => {
+  it('la disponibilidad de liga no tiene tope por IP: quien escribe no gasta el de otros', async () => {
     let ultima = await api().get('/auth/slug-availability?slug=libre');
-    for (let i = 0; i < 60; i++)
+    for (let i = 0; i < 70; i++)
       ultima = await api().get('/auth/slug-availability?slug=libre');
-    expect(ultima.status).toBe(429);
-    expect(ultima.body.reintentarEnSegundos).toBeGreaterThan(0);
+    expect(ultima.status).toBe(200);
   });
 });

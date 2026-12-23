@@ -30,12 +30,6 @@ import {
 const COOKIE_DISPOSITIVO = '__Host-portal_disp';
 const ENCABEZADO_PORTAL = 'x-portal-request';
 
-function ipDe(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  const primero = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  return primero || req.socket.remoteAddress || 'desconocida';
-}
-
 class SlugDto {
   @IsString() @IsNotEmpty() @Matches(/^[a-z0-9-]{1,80}$/) slug!: string;
 }
@@ -77,7 +71,6 @@ export class PortalAccesoController {
   private contexto(req: Request, res: Response): ContextoSolicitud {
     return {
       dispositivoId: this.dispositivo(req, res),
-      ip: ipDe(req),
       userAgent: req.headers['user-agent'],
     };
   }

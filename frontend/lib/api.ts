@@ -1,3 +1,4 @@
+import { dispositivoDe, guardarDispositivo } from "./dispositivo";
 import { MSG_LOGO_INVALIDO, type ColorMarca } from "./marca";
 import { avisarSesionInvalida, avisarTipoNoSoportado } from "./session";
 import { CODIGO_TIPO_NO_SOPORTADO, type TipoConocido } from "./tipos-negocio";
@@ -902,11 +903,14 @@ export function crearNegocioAlta(token: string, payload: { nombreNegocio: string
   );
 }
 
-export function login(payload: LoginPayload) {
-  return request<Session | SesionAlta>("/auth/login", {
+export async function login(payload: LoginPayload) {
+  const r = await request<(Session | SesionAlta) & { dispositivo?: string }>("/auth/login", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, dispositivo: dispositivoDe(payload.email) }),
   });
+  const { dispositivo, ...sesion } = r;
+  if (dispositivo) guardarDispositivo(payload.email, dispositivo);
+  return sesion as Session | SesionAlta;
 }
 
 export function fetchCurrentUser(token: string) {

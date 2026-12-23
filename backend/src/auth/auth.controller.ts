@@ -1,7 +1,9 @@
 import { Body, Controller, ForbiddenException, UseGuards, Get, HttpCode, Patch, Post, Query, Req, UnauthorizedException } from '@nestjs/common';
-import type { Request } from 'express';
+import { ConfigService } from '@nestjs/config';
 import { RegistroService, CODIGO_CORREO_NO_VERIFICADO } from './registro.service';
-import { ipCliente, LIMITES, LimitesService } from './limites.service';
+import { LIMITES, LimitesService } from './limites.service';
+import { emitirDispositivo, leerDispositivo } from './dispositivo';
+import { registroAbierto, RegistroAbiertoGuard } from './registro-abierto';
 import { normalizarCorreo } from './correo-usuario';
 import { ReenviarCodigoDto, VerificarCorreoDto } from './dto/verificacion.dto';
 import { AuthService } from './auth.service';
@@ -29,72 +31,97 @@ export class AuthController {
     private readonly registro: RegistroService,
     private readonly limites: LimitesService,
     private readonly alta: AltaService,
+    private readonly config: ConfigService,
   ) {}
 
   /** Alta por pasos: cuenta verificada que aún no tiene negocio (token propio, no es una sesión de panel). */
   @Public()
-  @UseGuards(AltaGuard)
+  @UseGuards(RegistroAbiertoGuard, AltaGuard)
   @Get('alta')
   estadoAlta(@Req() req: PeticionAlta) {
     return this.alta.estado(req.cuentaAltaId);
   }
 
   @Public()
-  @UseGuards(AltaGuard)
+  @UseGuards(RegistroAbiertoGuard, AltaGuard)
   @Post('alta/negocio')
   crearNegocio(@Req() req: PeticionAlta, @Body() dto: AltaNegocioDto) {
     return this.alta.crearNegocio(req.cuentaAltaId, dto);
   }
 
   @Public()
+  @UseGuards(RegistroAbiertoGuard)
   @Get('slug-availability')
-  async slugAvailability(@Query('slug') slug: string, @Req() req: Request) {
-    await this.limites.consumir(LIMITES.slugIp, ipCliente(req), { abierto: true });
+  async slugAvailability(@Query('slug') slug: string) {
     const motivo = await this.authService.revisarSlug((slug ?? '').toLowerCase());
     return { slug, available: motivo === null, motivo };
   }
 
-  // No crea nada todavía ni entrega sesión: manda el código (ver RegistroService).
+  // No crea nada todavía ni entrega sesión: manda el código (ver RegistroService, que limita los envíos por correo).
   @Public()
+  @UseGuards(RegistroAbiertoGuard)
   @Post('register')
-  async register(@Body() dto: RegisterDto, @Req() req: Request) {
-    await this.limites.consumir(LIMITES.registroIp, ipCliente(req));
+  async register(@Body() dto: RegisterDto) {
     return this.registro.registrar(dto);
   }
 
+  // Los intentos se limitan por código (5) y los códigos por correo.
   @Public()
+  @UseGuards(RegistroAbiertoGuard)
   @Post('verificar-correo')
   @HttpCode(200)
-  async verificarCorreo(@Body() dto: VerificarCorreoDto, @Req() req: Request) {
-    await this.limites.consumir(LIMITES.verificarIp, ipCliente(req));
+  async verificarCorreo(@Body() dto: VerificarCorreoDto) {
     return this.registro.verificar(dto.registroId, dto.codigo);
   }
 
   @Public()
+  @UseGuards(RegistroAbiertoGuard)
   @Post('reenviar-codigo')
   @HttpCode(200)
-  async reenviarCodigo(@Body() dto: ReenviarCodigoDto, @Req() req: Request) {
-    await this.limites.consumir(LIMITES.reenvioIp, ipCliente(req));
+  async reenviarCodigo(@Body() dto: ReenviarCodigoDto) {
     return this.registro.reenviar(dto.registroId);
   }
 
+  /**
+   * Los límites cuentan solo los fallos, por cuenta (o por cuenta + dispositivo que ya había entrado), y responden igual exista
+   * o no el correo.
+   */
   @Public()
   @Post('login')
-  async login(@Body() dto: LoginDto, @Req() req: Request) {
-    const ip = ipCliente(req);
+  async login(@Body() dto: LoginDto) {
     const email = normalizarCorreo(dto.email);
-    await this.limites.consumir(LIMITES.loginIp, ip, { abierto: true });
-    await this.limites.consumir(LIMITES.loginCorreoIp, `${email}|${ip}`, { abierto: true });
-    await this.limites.consumir(LIMITES.loginCorreo, email, { abierto: true });
+    const secreto = this.config.getOrThrow<string>('JWT_SECRET');
+    const dispositivo = leerDispositivo(secreto, email, dto.dispositivo);
+    const opciones = {
+      abierto: true,
+      mensaje: 'Demasiados intentos fallidos con este correo.',
+    };
+    const contados = dispositivo
+      ? [await this.limites.consumir(LIMITES.loginDispositivo, `${email}|${dispositivo}`, opciones)]
+      : [
+          await this.limites.consumir(LIMITES.loginCorreo, email, opciones),
+          await this.limites.consumir(LIMITES.loginCorreoHora, email, opciones),
+        ];
+    // La contraseña era buena: el intento no cuenta y este dispositivo queda reconocido.
+    const entro = async <T extends object>(sesion: T) => {
+      await this.limites.devolver(...contados);
+      return { ...sesion, dispositivo: emitirDispositivo(secreto, email, dispositivo ?? undefined) };
+    };
     try {
-      return await this.authService.login(dto);
+      return await entro(await this.authService.login(dto));
     } catch (err) {
-      if (!(err instanceof UnauthorizedException)) throw err;
+      if (!(err instanceof UnauthorizedException)) {
+        await this.limites.devolver(...contados);
+        throw err;
+      }
+      // Con el registro cerrado, un alta a medias no entra: se responde como cualquier credencial mala.
+      if (!registroAbierto()) throw err;
       // Cuenta verificada sin negocio: entra a continuar su alta, no al panel.
       const sinNegocio = await this.alta.entrar(email, dto.password);
-      if (sinNegocio) return sinNegocio;
+      if (sinNegocio) return entro(sinNegocio);
       const registroId = await this.registro.pendienteDeLogin(email, dto.password);
       if (!registroId) throw err;
+      await this.limites.devolver(...contados);
       throw new ForbiddenException({
         statusCode: 403,
         message: 'Falta verificar tu correo.',

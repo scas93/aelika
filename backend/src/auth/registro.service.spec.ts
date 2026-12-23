@@ -7,7 +7,7 @@ import { AltaGuard } from './alta.guard';
 import { AltaService } from './alta.service';
 import { AuthService } from './auth.service';
 import { RegistroService } from './registro.service';
-import { ipCliente, LIMITES, LimitesService } from './limites.service';
+import { LIMITES, LimitesService } from './limites.service';
 import { AltaNegocioDto } from './dto/alta-negocio.dto';
 import { CrearNegocioDto, RegisterDto } from './dto/register.dto';
 import { slugPermitido } from './slugs';
@@ -567,40 +567,40 @@ describe('datos de entrada, slugs reservados y correos desechables', () => {
   );
 });
 
-describe('límites por IP', () => {
-  it('rebasar el límite da 429 con el tiempo de espera y se libera al pasar la ventana', async () => {
+describe('límites de cuenta (por correo y dispositivo, nunca por IP)', () => {
+  it('rebasar el límite da 429 con el tiempo de espera, no afecta a otra cuenta y se libera al pasar la ventana', async () => {
     const { limites } = montar();
-    for (let i = 0; i < LIMITES.registroIp.max; i++)
-      await limites.consumir(LIMITES.registroIp, '1.1.1.1');
-    const e = await falla(limites.consumir(LIMITES.registroIp, '1.1.1.1'));
+    for (let i = 0; i < LIMITES.loginCorreo.max; i++)
+      await limites.consumir(LIMITES.loginCorreo, 'ana@x.mx');
+    const e = await falla(limites.consumir(LIMITES.loginCorreo, 'ana@x.mx'));
     expect(e).toMatchObject({ status: 429, code: 'DEMASIADOS_INTENTOS' });
     expect(e.message).toMatch(/minutos/);
     await expect(
-      limites.consumir(LIMITES.registroIp, '2.2.2.2'),
-    ).resolves.toBeUndefined();
-    avanzar(3600);
+      limites.consumir(LIMITES.loginCorreo, 'beto@x.mx'),
+    ).resolves.toEqual(expect.any(String));
+    avanzar(900);
     await expect(
-      limites.consumir(LIMITES.registroIp, '1.1.1.1'),
-    ).resolves.toBeUndefined();
+      limites.consumir(LIMITES.loginCorreo, 'ana@x.mx'),
+    ).resolves.toEqual(expect.any(String));
   });
 
-  it('con Redis caído: el login deja pasar, el registro no', async () => {
+  it('un intento bueno se devuelve y no se acumula', async () => {
+    const { limites } = montar();
+    for (let i = 0; i < LIMITES.loginCorreo.max * 3; i++)
+      await limites.devolver(
+        await limites.consumir(LIMITES.loginCorreo, 'ana@x.mx'),
+      );
+    await expect(
+      limites.consumir(LIMITES.loginCorreo, 'ana@x.mx'),
+    ).resolves.toEqual(expect.any(String));
+  });
+
+  it('con Redis caído: el login deja pasar, los envíos de correo no', async () => {
     const { limites, store } = montar();
     store.caido = true;
     await expect(
-      limites.consumir(LIMITES.loginIp, 'ip', { abierto: true }),
-    ).resolves.toBeUndefined();
-    expect(
-      (await falla(limites.consumir(LIMITES.registroIp, 'ip'))).status,
-    ).toBe(503);
-  });
-
-  it('la IP es la que agrega el proxy (la última), no la que escriba el cliente', () => {
-    expect(
-      ipCliente({
-        headers: { 'x-forwarded-for': '6.6.6.6, 9.9.9.9' },
-        socket: {},
-      } as never),
-    ).toBe('9.9.9.9');
+      limites.consumir(LIMITES.loginCorreo, 'a', { abierto: true }),
+    ).resolves.toBeNull();
+    expect((await falla(limites.consumirEnvio('a@x.mx'))).status).toBe(503);
   });
 });

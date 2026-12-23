@@ -4,7 +4,7 @@ Código: `backend/src/auth/`, `backend/src/correos/`, `frontend/app/registrar-ne
 
 ## Alta autoservicio por pasos (solo menudeo B2C)
 
-Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLIC_REGISTRO_ABIERTO=true`). **Construidos: los 9**, más la pantalla final «Tu tienda está lista».
+Recorrido de 9 pasos en `/registrar-negocio` (ruta no enlazada salvo `NEXT_PUBLIC_REGISTRO_ABIERTO=true`; **la API está cerrada salvo `REGISTRO_ABIERTO=true` en el servidor**, ver «Interruptor del registro»). **Construidos: los 9**, más la pantalla final «Tu tienda está lista».
 
 | Paso | Pide | Qué queda guardado |
 |---|---|---|
@@ -61,22 +61,34 @@ Los correos se comparan sin distinguir mayúsculas (`auth/correo-usuario.ts`); l
 - Regla única (`auth/slugs.ts`): 3–60, minúsculas/números/guiones, y fuera de `SLUGS_RESERVADOS`. La usan la disponibilidad, el paso 3 y el alta del operador. Los negocios existentes no se tocan. **Al agregar una ruta de primer nivel, súmala a la lista.**
 - Dominios desechables: `auth/dominios-desechables.ts` (solo datos; incluye subdominios). Error `CORREO_DESECHABLE`.
 
+## Interruptor del registro (`auth/registro-abierto.ts`)
+
+El alta autoservicio está **cerrada por omisión**. Solo se abre con la variable del servidor `REGISTRO_ABIERTO` exactamente en `true`. Cerrada, `POST /auth/register`, `/auth/verificar-correo`, `/auth/reenviar-codigo`, `/auth/alta/negocio`, `GET /auth/alta` y `/auth/slug-availability` responden 403 `REGISTRO_CERRADO` sin leer el cuerpo, crear nada ni mandar correos; y el login no entra a un alta a medias (401, como cualquier credencial mala). Los negocios existentes y el alta del operador (`POST /platform/tenants`) no cambian.
+
+| Variable | Dónde | Qué hace |
+|---|---|---|
+| `REGISTRO_ABIERTO` | Railway (backend) | Abre de verdad la API |
+| `NEXT_PUBLIC_REGISTRO_ABIERTO` | Vercel (frontend, al compilar) | Enseña la liga y quita las redirecciones |
+
+Para abrir el registro hacen falta las dos. En staging `REGISTRO_ABIERTO=true`.
+
 ## Límites de intentos (`auth/limites.service.ts`)
 
 Ventanas fijas en Redis (valen entre instancias). Respuesta 429: `{ message, code: 'DEMASIADOS_INTENTOS', reintentarEnSegundos }`.
 
+**Ninguno cuenta por IP ni es global.** En Railway la IP que llega es la de un nodo de borde que comparten muchos usuarios (medido en staging): un tope por IP los bloqueaba entre sí. Todo se cuenta por cuenta (correo), por código o por cuenta + dispositivo, así que quien pruebe muchas cuentas no le gasta nada a otra.
+
 | Qué | Límite |
 |---|---|
-| Registro | 10 por hora por IP |
-| Verificar | 30 cada 15 min por IP, y 5 intentos por código |
-| Reenviar | 20 por hora por IP |
+| Login, dispositivo que nunca entró a esa cuenta | Solo **fallos**, por correo: 10 cada 15 min y 50 por hora |
+| Login, dispositivo que ya entró | Solo **fallos**, por correo + dispositivo: 10 cada 15 min (no le afectan los fallos de otros) |
+| Verificar | 5 intentos por código |
 | Correos con código (registro + reenvío), por dirección | 1 cada 60 s, 5 por hora, 10 por día |
-| Disponibilidad de slug | 60 por minuto por IP |
-| Login | 10 cada 15 min por correo+IP, 50 cada 15 min por IP, 50 por hora por correo |
 
-No hay límite global: la tienda pública, el portal, el bot y los webhooks no cambian. **Redis caído:** registro, verificación y reenvío fallan cerrados (503); login y disponibilidad de slug dejan pasar.
-
-**IP:** la última de `X-Forwarded-For` (la que agrega el proxy de Railway). Que Railway no agregue otro salto interno detrás está **por confirmar** en staging.
+- **Dispositivo reconocido** (`auth/dispositivo.ts`): el login correcto devuelve `dispositivo`, una credencial firmada con `JWT_SECRET`, atada al correo y válida un año. El panel la guarda (`localStorage`, `frontend/lib/dispositivo.ts`) y la manda en el siguiente login. No sirve para entrar; solo da contador propio. Cambiar la contraseña no la revoca.
+- El mensaje y el momento del bloqueo son iguales exista o no el correo.
+- **Lo que esto no frena:** probar una contraseña contra muchas cuentas distintas, ni pedir códigos de registro para muchas direcciones distintas. Para eso hace falta una IP real confiable o un captcha. Un atacante que conozca un correo sí puede bloquear durante un rato los dispositivos **nuevos** de esa cuenta.
+- **Redis caído:** registro, verificación y reenvío fallan cerrados (503); el login deja pasar.
 
 ## Correos de cuenta
 

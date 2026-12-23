@@ -26,7 +26,6 @@ import {
 
 export interface ContextoSolicitud {
   dispositivoId: string;
-  ip: string;
   userAgent?: string;
 }
 
@@ -210,6 +209,7 @@ export class PortalAccesoService {
     // Límites (fallan cerrado). Cuentan igual los teléfonos que no son clientes.
     const dia = new Date().toISOString().slice(0, 10);
     let esperaSegundos: number | null = null;
+    const claveNegocio = `portal:rl:neg:d:${tenant.id}:${dia}`;
     try {
       const limites = [
         {
@@ -228,12 +228,7 @@ export class PortalAccesoService {
           maximo: LIMITES.codigosPorDispositivoDia,
         },
         {
-          clave: `portal:rl:ip:d:${ctx.ip}`,
-          ttl: 86400,
-          maximo: LIMITES.codigosPorIpDia,
-        },
-        {
-          clave: `portal:rl:neg:d:${tenant.id}:${dia}`,
+          clave: claveNegocio,
           ttl: 86400,
           maximo: topeDiarioNegocio(),
         },
@@ -241,7 +236,7 @@ export class PortalAccesoService {
       const cuentas = await Promise.all(
         limites.map((l) => this.store.incrementar(l.clave, l.ttl)),
       );
-      if (cuentas[4] === topeDiarioNegocio() + 1) {
+      if (cuentas[cuentas.length - 1] === topeDiarioNegocio() + 1) {
         this.logger.warn(`Tope diario de códigos alcanzado en ${tenant.slug}`);
       }
       const excedidos = limites.filter((l, i) => cuentas[i] > l.maximo);
@@ -267,7 +262,12 @@ export class PortalAccesoService {
     }
 
     const autorizados = await this.clientesAutorizados(tenant.id, telefono);
-    if (autorizados.length === 0) return respuesta;
+    if (autorizados.length === 0) {
+      // El tope del negocio cuida los mensajes que de verdad se envían. A este número no se le manda nada, así que no lo gasta:
+      // si no, cualquiera podría dejar sin códigos a los clientes pidiendo para números al azar.
+      await this.store.descontar(claveNegocio).catch(() => undefined);
+      return respuesta;
+    }
 
     let codigo: string;
     try {

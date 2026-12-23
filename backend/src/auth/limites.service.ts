@@ -6,7 +6,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
-import type { Request } from 'express';
 import { CODIGOS_STORE, type CodigosStore } from '../portal/codigos-store';
 
 export interface Limite {
@@ -18,34 +17,28 @@ export interface Limite {
 const MIN = 60;
 const HORA = 60 * MIN;
 
-/** Límites de las rutas de cuenta. Ventanas fijas, en Redis (compartidas entre instancias). */
+/**
+ * Límites de las rutas de cuenta. Ventanas fijas, en Redis (compartidas entre instancias).
+ *
+ * Ninguno cuenta por IP: en Railway la IP que llega es la de un nodo de borde que comparten muchos usuarios, así que un tope
+ * por IP los bloquearía entre sí. Tampoco hay topes globales: quien pruebe muchas cuentas no le gasta nada a otra.
+ */
 export const LIMITES = {
-  registroIp: { nombre: 'registro-ip', max: 10, ventanaSeg: HORA },
-  verificarIp: { nombre: 'verificar-ip', max: 30, ventanaSeg: 15 * MIN },
-  reenvioIp: { nombre: 'reenvio-ip', max: 20, ventanaSeg: HORA },
-  slugIp: { nombre: 'slug-ip', max: 60, ventanaSeg: MIN },
-  loginIp: { nombre: 'login-ip', max: 50, ventanaSeg: 15 * MIN },
-  loginCorreoIp: { nombre: 'login-correo-ip', max: 10, ventanaSeg: 15 * MIN },
-  loginCorreo: { nombre: 'login-correo', max: 50, ventanaSeg: HORA },
+  /** Fallos con un correo desde dispositivos que nunca han entrado a esa cuenta. */
+  loginCorreo: { nombre: 'login-correo', max: 10, ventanaSeg: 15 * MIN },
+  loginCorreoHora: { nombre: 'login-correo-hora', max: 50, ventanaSeg: HORA },
+  /** Fallos desde un dispositivo que ya había entrado: su contador es solo suyo. */
+  loginDispositivo: {
+    nombre: 'login-dispositivo',
+    max: 10,
+    ventanaSeg: 15 * MIN,
+  },
   envioHora: { nombre: 'envio-hora', max: 5, ventanaSeg: HORA },
   envioDia: { nombre: 'envio-dia', max: 10, ventanaSeg: 24 * HORA },
 } satisfies Record<string, Limite>;
 
 /** Tiempo mínimo entre dos correos con código a la misma dirección. */
 export const ESPERA_ENTRE_ENVIOS_SEG = 60;
-
-/**
- * IP del cliente: la ÚLTIMA de X-Forwarded-For (la que agrega el proxy de Railway; las anteriores las puede escribir el
- * propio cliente) o, sin proxy, la de la conexión.
- */
-export function ipCliente(req: Request): string {
-  const xff = req.headers['x-forwarded-for'];
-  const ultima = (Array.isArray(xff) ? xff.join(',') : xff)
-    ?.split(',')
-    .pop()
-    ?.trim();
-  return ultima || req.socket?.remoteAddress || 'desconocida';
-}
 
 export const hashClave = (valor: string) =>
   createHash('sha256').update(valor).digest('hex').slice(0, 32);
@@ -56,11 +49,14 @@ export function espera(segundos: number): string {
   return `${Math.ceil(segundos / HORA)} horas`;
 }
 
-export function demasiadosIntentos(segundos: number) {
+export function demasiadosIntentos(
+  segundos: number,
+  que = 'Hiciste varios intentos seguidos.',
+) {
   return new HttpException(
     {
       statusCode: HttpStatus.TOO_MANY_REQUESTS,
-      message: `Hiciste varios intentos seguidos. Vuelve a probar en ${espera(segundos)}.`,
+      message: `${que} Vuelve a probar en ${espera(segundos)}.`,
       code: 'DEMASIADOS_INTENTOS',
       reintentarEnSegundos: segundos,
     },
@@ -79,27 +75,35 @@ export class LimitesService {
 
   /**
    * Cuenta un intento y lanza 429 si se pasó. Si Redis no responde: por defecto falla cerrado (503); con `abierto` deja
-   * pasar (login y consulta de slug no deben caerse con Redis).
+   * pasar (el login no debe caerse con Redis). Devuelve la clave contada, para `devolver` un intento que resultó bueno.
    */
   async consumir(
     limite: Limite,
     clave: string,
-    { abierto = false } = {},
-  ): Promise<void> {
+    { abierto = false, mensaje = undefined as string | undefined } = {},
+  ): Promise<string | null> {
     const ahora = Math.floor(Date.now() / 1000);
     const ventana = Math.floor(ahora / limite.ventanaSeg);
+    const contador = `cuenta:lim:${limite.nombre}:${hashClave(clave)}:${ventana}`;
     let n: number;
     try {
-      n = await this.store.incrementar(
-        `cuenta:lim:${limite.nombre}:${hashClave(clave)}:${ventana}`,
-        limite.ventanaSeg,
-      );
+      n = await this.store.incrementar(contador, limite.ventanaSeg);
     } catch {
-      if (abierto) return;
+      if (abierto) return null;
       throw servicioNoDisponible();
     }
     if (n > limite.max)
-      throw demasiadosIntentos((ventana + 1) * limite.ventanaSeg - ahora);
+      throw demasiadosIntentos(
+        (ventana + 1) * limite.ventanaSeg - ahora,
+        mensaje,
+      );
+    return contador;
+  }
+
+  /** Quita lo contado por `consumir`: solo los intentos fallidos deben acumularse. Nunca lanza. */
+  async devolver(...contadores: (string | null)[]): Promise<void> {
+    for (const c of contadores)
+      if (c) await this.store.descontar(c).catch(() => undefined);
   }
 
   /** Reparto de correos con código por dirección: espera mínima + máximo por hora y por día. */
