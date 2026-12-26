@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { puedeVerAjustes, puedeVerSubmodulo } from "./acceso";
 
@@ -16,7 +16,15 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 const { default: Pagina } = await import("./dias-sin-entrega/page");
 
+// Las pruebas marcan el 25 de diciembre de 2026 y el campo no admite fechas anteriores a hoy: el reloj (solo la fecha, los
+// temporizadores siguen reales) se fija antes de ese día.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   fetchDiasSinEntrega.mockReset();
   marcarDiaSinEntrega.mockReset();
