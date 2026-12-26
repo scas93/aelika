@@ -3,6 +3,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from '../stripe/stripe.service';
 import { EstadoPago, TipoOrden } from '../../generated/prisma/client';
 import { reportar } from './monitoreo';
+import {
+  buscarNegocioDeCobro,
+  esCobroAjeno,
+  type NegocioDeCobro,
+} from './cobro-ajeno';
 import { METADATO_TIPO, TIPO_COBRO_GIMNASIO } from '../gimnasio/pagos-gimnasio';
 import {
   TIPOS_COMERCIO,
@@ -23,8 +28,9 @@ const RECORDATORIO_MS = 55 * 60 * 1000;
  *
  * Recorre los cobros de Stripe, no los negocios. Para cada cobro intenta resolver su negocio con la metadata (`tenantId` o, si no,
  * `slug`): si se resuelve y es de un tipo desconocido, el cobro se omite (no cuenta como revisado ni como discrepancia; solo queda
- * un reporte de tipo no soportado). Si el negocio no se puede resolver (sin metadata, inexistente o la base no responde), el cobro
- * sigue exactamente como antes.
+ * un reporte de tipo no soportado). Un cobro sin resolver de modo prueba cuyo negocio no existe en esta base es ajeno (otro
+ * ambiente con la misma cuenta de Stripe): solo queda en el log. En modo real, o si el negocio no se puede resolver (sin metadata o
+ * la base no responde), se reporta.
  */
 @Injectable()
 export class RevisionCobrosService {
@@ -39,10 +45,7 @@ export class RevisionCobrosService {
     let revisados = 0;
     let sinConfirmar = 0;
     // Un negocio se consulta una sola vez por corrida.
-    const negocios = new Map<
-      string,
-      Promise<{ slug: string; tipoStorefront: unknown } | null>
-    >();
+    const negocios = new Map<string, Promise<NegocioDeCobro>>();
     const cobros = this.stripeService.client.paymentIntents.list({
       created: { gte: Math.floor((ahora.getTime() - VENTANA_REVISION_MS) / 1000) },
       expand: ['data.latest_charge'],
@@ -65,6 +68,12 @@ export class RevisionCobrosService {
         });
         // Pagado (compra creada) o reembolsado: todo en orden. Cualquier otra cosa es un cobro sin resolver.
         if (intento && (intento.estado === 'PAGADO' || intento.estado === 'REEMBOLSADO')) continue;
+        if (
+          esCobroAjeno(pi, await this.resolverNegocio(pi.metadata, negocios))
+        ) {
+          this.registrarAjeno(pi.id);
+          continue;
+        }
         sinConfirmar++;
         const situacionGim = intento ? `el intento sigue en ${intento.estado}` : 'no existe el intento';
         this.logger.error(`Cobro de gimnasio sin resolver: PaymentIntent ${pi.id}, ${situacionGim}`);
@@ -98,6 +107,10 @@ export class RevisionCobrosService {
         select: { id: true, estadoPago: true },
       });
       if (pedido && (pedido.estadoPago === EstadoPago.PAGADO || pedido.estadoPago === EstadoPago.REEMBOLSADO)) continue;
+      if (esCobroAjeno(pi, negocio)) {
+        this.registrarAjeno(pi.id);
+        continue;
+      }
 
       sinConfirmar++;
       const situacion = pedido ? `el pedido sigue en ${pedido.estadoPago}` : 'no existe el pedido';
@@ -113,39 +126,28 @@ export class RevisionCobrosService {
 
     return { revisados, sinConfirmar };
   }
-  /** El negocio dueño del cobro, o null si no se puede resolver (nunca lanza: sin negocio, el cobro se revisa como siempre). */
+  private registrarAjeno(piId: string) {
+    this.logger.log(
+      `Cobro de prueba ajeno (su negocio no existe aquí): PaymentIntent ${piId}, no se reporta`,
+    );
+  }
+
+  /** El negocio dueño del cobro, consultado una vez por corrida (ver `buscarNegocioDeCobro`). */
   private resolverNegocio(
     metadata: Record<string, string> | null | undefined,
-    cache: Map<
-      string,
-      Promise<{ slug: string; tipoStorefront: unknown } | null>
-    >,
-  ): Promise<{ slug: string; tipoStorefront: unknown } | null> {
+    cache: Map<string, Promise<NegocioDeCobro>>,
+  ): Promise<NegocioDeCobro> {
     const { tenantId, slug } = metadata ?? {};
-    const llave = tenantId ? `id:${tenantId}` : slug ? `slug:${slug}` : null;
-    if (!llave) return Promise.resolve(null);
+    const llave = tenantId ? `id:${tenantId}` : `slug:${slug ?? ''}`;
     let busqueda = cache.get(llave);
     if (!busqueda) {
-      busqueda = this.buscarNegocio(tenantId, slug);
+      busqueda = buscarNegocioDeCobro(this.prisma, metadata, (detalle) =>
+        this.logger.warn(
+          `Revisión de cobros: no se pudo resolver el negocio de un cobro (${detalle})`,
+        ),
+      );
       cache.set(llave, busqueda);
     }
     return busqueda;
-  }
-
-  private async buscarNegocio(
-    tenantId?: string,
-    slug?: string,
-  ): Promise<{ slug: string; tipoStorefront: unknown } | null> {
-    try {
-      return await this.prisma.tenant.findUnique({
-        where: tenantId ? { id: tenantId } : { slug: slug! },
-        select: { slug: true, tipoStorefront: true },
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Revisión de cobros: no se pudo resolver el negocio de un cobro (${error instanceof Error ? error.name : 'error'})`,
-      );
-      return null;
-    }
   }
 }

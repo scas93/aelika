@@ -13,6 +13,7 @@ import { fechaEnMexico, sumarDiasFecha } from '../common/horario';
 import { CorreoCuentaService } from '../correos/correo-cuenta.service';
 import { mensajeSeguro } from '../monitoreo/limpiar';
 import { reportar } from '../monitoreo/monitoreo';
+import { buscarNegocioDeCobro, esCobroAjeno } from '../monitoreo/cobro-ajeno';
 import { PrismaService } from '../prisma/prisma.service';
 import { acotarATenant } from '../prisma/tenant-prisma.service';
 import { StripeService } from '../stripe/stripe.service';
@@ -481,19 +482,7 @@ export class PagosGimnasioService {
   async procesarEvento(tipo: string, pi: Stripe.PaymentIntent) {
     const intento = await this.buscarIntento(pi);
     if (!intento) {
-      if (tipo === 'payment_intent.succeeded') {
-        this.logger.error(
-          `Cobro de gimnasio sin intento: PaymentIntent ${pi.id}`,
-        );
-        reportar(
-          new Error(`Cobro de gimnasio sin intento (PaymentIntent ${pi.id})`),
-          {
-            paso: 'cobro_sin_pedido',
-            clave: pi.id,
-            negocio: pi.metadata?.slug,
-          },
-        );
-      }
+      if (tipo === 'payment_intent.succeeded') await this.avisarSinIntento(pi);
       return;
     }
     if (tipo === 'payment_intent.succeeded') {
@@ -517,6 +506,33 @@ export class PagosGimnasioService {
         },
       });
     }
+  }
+
+  /** Un cobro exitoso sin intento se reporta, salvo que sea de prueba y de otro ambiente (docs/monitoreo.md). Nunca lanza. */
+  private async avisarSinIntento(pi: Stripe.PaymentIntent) {
+    const negocio = await buscarNegocioDeCobro(
+      this.prisma,
+      pi.metadata,
+      (detalle) =>
+        this.logger.warn(
+          `No se pudo resolver el negocio del PaymentIntent ${pi.id}: ${detalle}`,
+        ),
+    );
+    if (esCobroAjeno(pi, negocio)) {
+      this.logger.log(
+        `Cobro de prueba ajeno (su negocio no existe aquí): PaymentIntent ${pi.id}, no se reporta`,
+      );
+      return;
+    }
+    this.logger.error(`Cobro de gimnasio sin intento: PaymentIntent ${pi.id}`);
+    reportar(
+      new Error(`Cobro de gimnasio sin intento (PaymentIntent ${pi.id})`),
+      {
+        paso: 'cobro_sin_pedido',
+        clave: pi.id,
+        negocio: pi.metadata?.slug,
+      },
+    );
   }
 
   private async buscarIntento(pi: Stripe.PaymentIntent) {

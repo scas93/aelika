@@ -26,7 +26,13 @@ Cada vez que algo se rechaza u omite por un negocio de tipo desconocido (ver «T
 
 ## Revisión de cobros
 
-Cada 10 minutos lista los PaymentIntents de las últimas 72 h y reporta los exitosos (con 5 min de margen) cuyo pedido no está `PAGADO` ni `REEMBOLSADO`. Solo lee: **no corrige datos**. Reporta cada caso una vez por hora mientras siga igual. Recorre cobros, no negocios: para cada cobro intenta resolver su negocio con la metadata (`tenantId`, o `slug` si no hay) y, si es de un tipo desconocido, lo **omite** (no cuenta como revisado ni como discrepancia; queda el reporte de tipo no soportado). Si el negocio no se resuelve (sin metadata, inexistente o la base falla), el cobro se revisa exactamente como antes. El negocio se consulta una vez por corrida. Avisa a Sentry que corrió (monitor `revision-cobros-stripe`); si deja de hacerlo, Sentry abre una incidencia.
+Cada 10 minutos lista los PaymentIntents de las últimas 72 h y reporta los exitosos (con 5 min de margen) cuyo pedido no está `PAGADO` ni `REEMBOLSADO`. Solo lee: **no corrige datos**. Reporta cada caso una vez por hora mientras siga igual. Recorre cobros, no negocios: para cada cobro intenta resolver su negocio con la metadata (`tenantId`, o `slug` si no hay) y, si es de un tipo desconocido, lo **omite** (no cuenta como revisado ni como discrepancia; queda el reporte de tipo no soportado). Si el negocio no se resuelve (sin metadata o la base falla), el cobro se revisa y se reporta. El negocio se consulta una vez por corrida. Avisa a Sentry que corrió (monitor `revision-cobros-stripe`); si deja de hacerlo, Sentry abre una incidencia.
+
+## Cobros ajenos
+
+Local y staging pueden compartir la cuenta de prueba de Stripe, así que un ambiente ve cobros creados por otro. Un cobro sin resolver **no se reporta a Sentry** (queda en el log como «Cobro de prueba ajeno») solo si se cumplen las dos cosas: es de modo prueba (`livemode` del PaymentIntent) y la base respondió que su negocio no existe. El negocio se busca por `tenantId`, y por `slug` únicamente si el cobro no lo trae. En modo real no se descarta nada, y tampoco un cobro sin esos metadatos o cuyo negocio no se pudo consultar. Vale para tienda y gimnasio, en la revisión y en los avisos «sin pedido» / «sin intento» del webhook (`monitoreo/cobro-ajeno.ts`); no cambia la respuesta a Stripe ni lo que se hace con pedidos, cobros o reembolsos.
+
+En modo prueba: si se resiembra un ambiente (el negocio cambia de id), sus cobros pendientes anteriores quedan sin reportar; y si dos ambientes comparten ids (una base copiada de otra), se siguen reportando.
 
 ## Webhook de Stripe
 

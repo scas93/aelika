@@ -14,6 +14,7 @@ import { ReembolsosGimnasioService } from '../gimnasio/reembolsos-gimnasio.servi
 import { EstadoPago, NotificacionEvento } from '../../generated/prisma/client';
 import { mensajeSeguro } from '../monitoreo/limpiar';
 import { marcarReportado, reportar } from '../monitoreo/monitoreo';
+import { buscarNegocioDeCobro, esCobroAjeno } from '../monitoreo/cobro-ajeno';
 import {
   SOLO_SOPORTADOS,
   TIPOS_COMERCIO,
@@ -290,6 +291,20 @@ export class StripeWebhookController {
         select: { id: true },
       });
       if (existe) return;
+      const negocio = await buscarNegocioDeCobro(
+        this.prisma,
+        paymentIntent.metadata,
+        (detalle) =>
+          this.logger.warn(
+            `No se pudo resolver el negocio del PaymentIntent ${paymentIntent.id}: ${detalle}`,
+          ),
+      );
+      if (esCobroAjeno(paymentIntent, negocio)) {
+        this.logger.log(
+          `Cobro de prueba ajeno (su negocio no existe aquí): PaymentIntent ${paymentIntent.id}, no se reporta`,
+        );
+        return;
+      }
       this.logger.error(`Cobro exitoso sin pedido: PaymentIntent ${paymentIntent.id} (pedido=${orderId})`);
       reportar(new Error(`Cobro exitoso sin pedido: PaymentIntent ${paymentIntent.id}`), {
         paso: 'cobro_sin_pedido',
