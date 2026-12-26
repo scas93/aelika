@@ -2,11 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api, telefonoConPrefijo, TiendaGimnasioError } from "@/lib/gimnasio-tienda-api";
-import { AVISO, Atras, BOTON, BOTON_SECUNDARIO, ERROR, SUAVE, TARJETA } from "./comunes";
+import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, Campo, SUAVE, TARJETA, TITULO } from "./ui";
 
 type Paso = { tipo: "telefono" } | { tipo: "codigo" } | { tipo: "confirmar"; nombre: string; pideAviso: boolean } | { tipo: "registro" } | { tipo: "recepcion" };
-
-const CAMPO = "w-full rounded-xl border border-black/15 bg-white px-3 py-3 text-base";
 
 /** La casilla obligatoria del aviso: al crear la cuenta y la primera vez que entra un socio dado de alta en recepción. */
 function CasillaAviso({ ligaAviso, acepta, onCambio }: { ligaAviso: string; acepta: boolean; onCambio: (v: boolean) => void }) {
@@ -72,10 +70,11 @@ export default function Acceso({
       setPaso({ tipo: "codigo" });
     });
 
+  // Con campo en pantalla, el error va debajo del campo; sin campo (¿Eres…?), como aviso.
   const alerta = error && (
-    <p role="alert" className={ERROR}>
+    <Aviso tipo="error" role="alert">
       {error}
-    </p>
+    </Aviso>
   );
 
   if (paso.tipo === "telefono")
@@ -88,13 +87,9 @@ export default function Acceso({
         }}
       >
         <Atras onClick={onSalir} />
-        <h1 className="text-2xl font-extrabold">Entrar</h1>
+        <h1 className={TITULO}>Entrar</h1>
         <p className={SUAVE}>Te mandamos un código por WhatsApp. No necesitas contraseña.</p>
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Tu teléfono (10 dígitos)
-          <input className={CAMPO} type="tel" inputMode="tel" autoComplete="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-        </label>
-        {alerta}
+        <Campo etiqueta="Tu teléfono (10 dígitos)" error={error} type="tel" inputMode="tel" autoComplete="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
         <button type="submit" className={BOTON} disabled={enviando || !telefono.trim()}>
           Enviar código
         </button>
@@ -121,20 +116,18 @@ export default function Acceso({
             setPaso({ tipo: "telefono" });
           }}
         />
-        <h1 className="text-2xl font-extrabold">Escribe tu código</h1>
+        <h1 className={TITULO}>Escribe tu código</h1>
         <p className={SUAVE}>Lo enviamos por WhatsApp al {telefonoConPrefijo(telefono)}. Vale 30 minutos.</p>
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          Código de 6 dígitos
-          <input
-            className={`${CAMPO} text-center text-2xl tracking-[0.4em]`}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            value={codigo}
-            onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))}
-          />
-        </label>
-        {alerta}
+        <Campo
+          etiqueta="Código de 6 dígitos"
+          error={error}
+          className="text-center !text-2xl tracking-[0.4em]"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          value={codigo}
+          onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))}
+        />
         <button type="submit" className={BOTON} disabled={enviando || codigo.length !== 6}>
           Entrar
         </button>
@@ -153,7 +146,7 @@ export default function Acceso({
       });
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">¿Eres {paso.nombre}?</h1>
+        <h1 className={TITULO}>¿Eres {paso.nombre}?</h1>
         <p className={SUAVE}>Tu teléfono ya está registrado en recepción.</p>
         {paso.pideAviso && <CasillaAviso ligaAviso={ligaAviso} acepta={acepta} onCambio={setAcepta} />}
         {alerta}
@@ -164,7 +157,7 @@ export default function Acceso({
           No soy yo
         </button>
         {/* Debajo de los botones: al desaparecer no los mueve bajo el dedo. */}
-        {paso.pideAviso && !acepta && <p className={AVISO}>Si eres tú, marca la casilla para continuar.</p>}
+        {paso.pideAviso && !acepta && <Aviso tipo="alerta">Si eres tú, marca la casilla para continuar.</Aviso>}
       </div>
     );
   }
@@ -172,7 +165,7 @@ export default function Acceso({
   if (paso.tipo === "recepcion")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">Pasa a recepción</h1>
+        <h1 className={TITULO}>Pasa a recepción</h1>
         <p className={`${TARJETA} ${SUAVE}`}>Ese teléfono está registrado con otra persona. En recepción lo pueden revisar y corregir.</p>
         <button type="button" className={BOTON_SECUNDARIO} onClick={onSalir}>
           Volver al inicio
@@ -192,18 +185,11 @@ export default function Acceso({
       }}
     >
       <Atras onClick={onSalir} />
-      <h1 className="text-2xl font-extrabold">Crea tu cuenta</h1>
-      <label className="flex flex-col gap-1 text-sm font-semibold">
-        Nombre y apellido
-        <input className={CAMPO} autoComplete="name" maxLength={100} value={nombre} onChange={(e) => setNombre(e.target.value)} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-semibold">
-        Correo (opcional)
-        <input className={CAMPO} type="email" autoComplete="email" maxLength={200} value={correo} onChange={(e) => setCorreo(e.target.value)} />
-      </label>
+      <h1 className={TITULO}>Crea tu cuenta</h1>
+      <Campo etiqueta="Nombre y apellido" error={error} autoComplete="name" maxLength={100} value={nombre} onChange={(e) => setNombre(e.target.value)} />
+      <Campo etiqueta="Correo (opcional)" type="email" autoComplete="email" maxLength={200} value={correo} onChange={(e) => setCorreo(e.target.value)} />
       <CasillaAviso ligaAviso={ligaAviso} acepta={acepta} onCambio={setAcepta} />
-      {alerta}
-      {!acepta && <p className={AVISO}>Marca la casilla para crear tu cuenta.</p>}
+      {!acepta && <Aviso tipo="alerta">Marca la casilla para crear tu cuenta.</Aviso>}
       <button type="submit" className={BOTON} disabled={enviando || !acepta || nombre.trim().length < 2}>
         Crear cuenta
       </button>

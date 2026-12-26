@@ -617,6 +617,18 @@ describe('Gimnasio · tienda del socio', () => {
   describe('reservar y cancelar', () => {
     it('sin paquete no reserva y se le dice que lo compre en recepción', async () => {
       const g = await gimnasio();
+      await s.h.prisma.paquete.create({
+        data: {
+          tenantId: g.tenant.id,
+          nombre: '8 clases',
+          clases: 8,
+          precio: 890,
+          visible: true,
+          aceptaEfectivo: true,
+          aceptaTarjeta: false,
+          orden: 0,
+        },
+      });
       const c = await clase(g, '2026-10-01');
       const cookie = await registrar(g);
       const r = await post(

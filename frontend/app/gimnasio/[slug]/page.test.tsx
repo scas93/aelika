@@ -88,8 +88,20 @@ describe("tienda del gimnasio", () => {
     expect(avisos.join(" ")).toContain("canceló la clase de Yoga");
     expect(avisos.join(" ")).toContain("Te devolvimos la clase");
     expect(avisos.join(" ")).toContain("movió la clase de Box");
-    expect(screen.getByText(/necesitas un paquete vigente\. Elígelo y págalo/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
+    expect(screen.getByText(/necesitas un paquete vigente\./)).toBeTruthy();
+    // «Cerrar sesión» vive en «Mi cuenta», detrás del avatar.
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mi cuenta" }));
+    expect(screen.getByRole("button", { name: "Mi cuenta" }).textContent).toBe("ML");
+  });
+
+  it("«Mi cuenta» tiene el nombre y «Cerrar sesión», que llama a cerrar la sesión", async () => {
+    vista = "cuenta";
+    const espia = api({ conSesion: true });
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Mariana López")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    expect(espia.mock.calls.some(([ruta]) => String(ruta).endsWith("/acceso/cerrar"))).toBe(true);
   });
 
   it("las horas de cancelación salen de Ajustes y al cancelar se pide confirmar", async () => {
@@ -150,6 +162,112 @@ describe("tienda del gimnasio", () => {
       cleanup();
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe("base visual: inicio, horario y paquetes", () => {
+  const base = { id: "p", clases: 8, precio: "890.00", precioPorClase: null, masElegido: false, vigenciaDias: 30, esPrueba: false, efectivo: true, tarjeta: false };
+  const prueba = { ...base, id: "t", nombre: "Clase de prueba", clases: 1, precio: "50.00", esPrueba: true, efectivo: false, tarjeta: true };
+  const con = (paquetes: object[], datos: object = {}) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada) => {
+      const ruta = String(entrada).replace("/api-portal/public/gimnasio/somara", "");
+      const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status });
+      if (ruta === "") return json({ ...info, ...datos });
+      if (ruta === "/yo") return json({}, 401);
+      if (ruta === "/paquetes") return json(paquetes);
+      return json(horario);
+    });
+  beforeEach(() => {
+    vista = "";
+    window.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("con clase de prueba, el inicio ofrece «Probar una clase» con su precio y lleva a paquetes", async () => {
+    con([prueba, { ...base, nombre: "8 clases" }]);
+    const empujar = vi.spyOn(window.history, "pushState");
+    render(<TiendaGimnasio />);
+    fireEvent.click(await screen.findByRole("button", { name: "Probar una clase · $50.00" }));
+    expect(empujar).toHaveBeenLastCalledWith(null, "", "/somara?v=paquetes");
+    expect(screen.getByText("Desde $890.00. Cada paquete dura 30 días")).toBeTruthy();
+  });
+
+  it("sin clase de prueba no hay botón ni se promete", async () => {
+    con([{ ...base, nombre: "8 clases" }]);
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("TRX.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Probar una clase/ })).toBeNull();
+  });
+
+  it("el horario del visitante avisa y ofrece «Elegir paquete»", async () => {
+    vista = "horario";
+    con([]);
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Para reservar necesitas un paquete")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Elegir paquete" })).toBeTruthy();
+  });
+
+  it.each([
+    ["solo efectivo", [base], "Los paquetes se pagan en recepción, en efectivo."],
+    ["solo tarjeta", [{ ...base, efectivo: false, tarjeta: true }], "Los paquetes se pagan con tarjeta, aquí en la tienda."],
+    ["ambos", [{ ...base, tarjeta: true }], "Puedes pagar con tarjeta o en recepción, según el paquete."],
+  ])("paquetes dice cómo se paga: %s", async (_caso, paquetes, texto) => {
+    vista = "paquetes";
+    con(paquetes.map((p) => ({ ...p, nombre: "8 clases" })));
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText(texto)).toBeTruthy();
+  });
+
+  it("la prueba lleva «Solo tarjeta» y «Todos duran 30 días» solo sale si todos coinciden", async () => {
+    vista = "paquetes";
+    con([prueba, { ...base, nombre: "8 clases" }]);
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Solo tarjeta")).toBeTruthy();
+    expect(screen.getByText("Todos duran 30 días")).toBeTruthy();
+    cleanup();
+    vi.restoreAllMocks();
+    con([prueba, { ...base, nombre: "8 clases", vigenciaDias: 60 }]);
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText("Cada paquete tiene su vigencia")).toBeTruthy();
+    expect(screen.queryByText(/Todos duran/)).toBeNull();
+  });
+
+  const socio = {
+    nombre: "Ana Ruiz", hoy: "2026-10-01", estadoPaquete: "SIN_PAQUETE", reservaHasta: null, horasCancelacion: 6, paquete: null,
+    enCola: null, tuvoPaquete: false, solicitud: null, tarjetaDisponible: true, pruebaYaUsada: false, pagoReembolsado: null,
+    puedeReservar: false, reservaciones: [],
+  };
+  it.each([
+    ["solo efectivo", { efectivo: true, tarjeta: false }, "Elígelo aquí y págalo en recepción", /tarjeta/i],
+    ["solo tarjeta", { efectivo: false, tarjeta: true }, "Elígelo y págalo aquí con tarjeta", /recepción|efectivo/i],
+    ["ambos", { efectivo: true, tarjeta: true }, "Elígelo y págalo aquí o en recepción", null],
+    ["efectivo y prueba que puede comprar", { efectivo: true, tarjeta: false }, "Elígelo y págalo aquí o en recepción", null, true],
+  ])("al socio sin paquete se le manda a comprar según lo aceptado: %s", async (_caso, formas, texto, prohibido, conPrueba?: boolean) => {
+    const paquetes = [{ ...base, ...formas, nombre: "8 clases" }, ...(conPrueba ? [prueba] : [])];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada) => {
+      const ruta = String(entrada).replace("/api-portal/public/gimnasio/somara", "");
+      const json = (c: unknown) => new Response(JSON.stringify(c), { status: 200 });
+      if (ruta === "") return json(info);
+      if (ruta === "/yo") return json(socio);
+      if (ruta === "/yo/paquetes") return json(paquetes);
+      return json(horario);
+    });
+    render(<TiendaGimnasio />);
+    expect(await screen.findByText(`Para reservar necesitas un paquete vigente. ${texto}.`)).toBeTruthy();
+    expect(screen.getByText(texto)).toBeTruthy();
+    if (prohibido) expect(document.querySelector("main")?.textContent).not.toMatch(prohibido);
+  });
+
+  it.each([null, "AZUL", "VIOLETA", "ROSA", "TINTA"])("color %s: la tienda lo marca y el botón principal no lo usa", async (color) => {
+    con([prueba], { colorMarca: color });
+    const { container } = render(<TiendaGimnasio />);
+    const boton = await screen.findByRole("button", { name: /Probar una clase/ });
+    expect(container.querySelector(".gym")?.getAttribute("data-marca")).toBe(color ?? "TINTA");
+    expect(boton.className).toContain("gym-btn--primario");
+    expect(boton.className).not.toContain("marca");
   });
 });
 

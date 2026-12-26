@@ -265,6 +265,87 @@ describe('Gimnasio · pago con tarjeta', () => {
     expect(s.h.fakes.paymentIntentsCreate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['sin Stripe', false],
+    ['con la cuenta sin habilitar cobros', 'sinCobros'],
+  ])(
+    '%s y solo la prueba además del efectivo: no sale en ningún lado ni se anuncia la tarjeta',
+    async (_caso, stripe) => {
+      const g = await gimnasio({ stripe: false });
+      if (stripe) await conectarStripe(s.h.prisma, g.tenant.id, false);
+      await paquete(g, { aceptaTarjeta: false });
+      const p = await prueba(g);
+      const cookie = await entrar(g);
+      for (const lista of [
+        (await get(g, '/paquetes')).body,
+        (await get(g, '/yo/paquetes', cookie)).body,
+      ])
+        expect(lista.map((x: { id: string }) => x.id)).not.toContain(p.id);
+      expect((await get(g, '')).body.hayPaquetesSoloTarjeta).toBe(false);
+      expect((await yo(g, cookie)).pruebaYaUsada).toBe(false);
+    },
+  );
+
+  const SIN = 'No tienes un paquete vigente.';
+  it.each([
+    [
+      'solo efectivo',
+      { aceptaEfectivo: true, aceptaTarjeta: false },
+      `${SIN} Cómpralo en recepción para poder reservar.`,
+      false,
+    ],
+    [
+      'solo tarjeta',
+      { aceptaEfectivo: false, aceptaTarjeta: true },
+      `${SIN} Cómpralo aquí con tarjeta para poder reservar.`,
+      false,
+    ],
+    [
+      'ambos',
+      { aceptaEfectivo: true, aceptaTarjeta: true },
+      `${SIN} Cómpralo aquí o en recepción para poder reservar.`,
+      false,
+    ],
+    [
+      'efectivo y prueba que puede comprar',
+      { aceptaEfectivo: true, aceptaTarjeta: false },
+      `${SIN} Cómpralo aquí o en recepción para poder reservar.`,
+      true,
+    ],
+  ])(
+    'al reservar sin paquete se manda a comprar según lo que acepta: %s',
+    async (_caso, formas, mensaje, conPrueba) => {
+      const g = await gimnasio();
+      await paquete(g, formas);
+      if (conPrueba) await prueba(g);
+      const cookie = await entrar(g);
+      const disciplina = await s.h.prisma.disciplina.create({
+        data: { tenantId: g.tenant.id, nombre: 'TRX' },
+      });
+      const clase = await s.h.prisma.clase.create({
+        data: {
+          tenantId: g.tenant.id,
+          disciplinaId: disciplina.id,
+          instructor: 'ZZ',
+          inicio: new Date('2026-10-02T16:00:00.000Z'),
+          duracionMinutos: 50,
+          cupo: 5,
+        } as never,
+      });
+      const r = await post(
+        g,
+        '/yo/reservaciones',
+        { claseId: clase.id, llave: 'intento-0001' },
+        cookie,
+      );
+      expect([r.status, r.body.code, r.body.message]).toEqual([
+        409,
+        'SIN_PAQUETE',
+        mensaje,
+      ]);
+    },
+  );
+
   it('Stripe con la cuenta sin habilitar cobros cuenta como no conectado', async () => {
     const g = await gimnasio({ stripe: false });
     await conectarStripe(s.h.prisma, g.tenant.id, false);
@@ -275,7 +356,7 @@ describe('Gimnasio · pago con tarjeta', () => {
     expect((await get(g, '')).body.tarjetaDisponible).toBe(false);
   });
 
-  it('con Stripe: el visitante ve los de tarjeta (no la prueba); el socio que califica ve también la prueba', async () => {
+  it('con Stripe: el visitante ve los de tarjeta y la prueba; el socio que califica ve también la prueba', async () => {
     const g = await gimnasio();
     const mixto = await paquete(g, { nombre: 'Mixto' });
     const soloTarjeta = await paquete(g, {
@@ -292,8 +373,12 @@ describe('Gimnasio · pago con tarjeta', () => {
     expect(visitante.map((p: { id: string }) => p.id)).toEqual([
       mixto.id,
       soloTarjeta.id,
+      solaPrueba.id,
       efectivo.id,
     ]);
+    expect(
+      visitante.find((p: { id: string }) => p.id === solaPrueba.id),
+    ).toMatchObject({ esPrueba: true, efectivo: false, tarjeta: true });
     expect(
       visitante.find((p: { id: string }) => p.id === efectivo.id),
     ).toMatchObject({ efectivo: true, tarjeta: false });

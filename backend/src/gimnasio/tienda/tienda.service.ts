@@ -52,30 +52,56 @@ export const MENSAJES_SOCIO: Record<string, string> = {
   YA_RESERVADA: 'Ya tienes reservada esta clase.',
   MISMA_HORA: 'Ya tienes otra clase reservada a esa misma hora.',
   CLASE_LLENA: 'Esta clase se acaba de llenar.',
-  SIN_PAQUETE:
-    'No tienes un paquete vigente. Cómpralo en recepción para poder reservar.',
-  SIN_SALDO: 'Ya no te quedan clases en tu paquete. Compra otro en recepción.',
   YA_MARCADA:
     'Tu asistencia a esta clase ya está registrada, así que no se puede cancelar. Si es un error, avisa en recepción.',
   LLAVE_OTRA_RESERVA:
     'Algo salió mal con ese intento. Recarga la página e inténtalo de nuevo.',
 };
 
-async function paraSocio<T>(accion: () => Promise<T>): Promise<T> {
+/** Dónde se compra hoy un paquete en este gimnasio; null si ahora no hay ninguno que se pueda comprar. */
+export type DondeComprar =
+  | 'aquí o en recepción'
+  | 'aquí con tarjeta'
+  | 'en recepción'
+  | null;
+
+/** Avisos que mandan a comprar: dicen dónde según lo que el gimnasio acepta. `original` es el texto del núcleo. */
+export const MENSAJES_DE_COMPRA: Record<
+  string,
+  (donde: DondeComprar, original: string) => string
+> = {
+  SIN_PAQUETE: (donde) =>
+    `No tienes un paquete vigente. ${donde ? `Cómpralo ${donde}` : 'Necesitas uno'} para poder reservar.`,
+  SIN_SALDO: (donde) =>
+    `Ya no te quedan clases en tu paquete.${donde ? ` Compra otro ${donde}.` : ''}`,
+  CLASE_FUERA_DE_VIGENCIA: (donde, original) =>
+    donde && original.endsWith('necesitas un paquete nuevo.')
+      ? `${original} Cómpralo ${donde}.`
+      : original,
+};
+
+async function paraSocio<T>(
+  donde: () => Promise<DondeComprar>,
+  accion: () => Promise<T>,
+): Promise<T> {
   try {
     return await accion();
   } catch (e) {
     if (e instanceof HttpException) {
       const cuerpo = e.getResponse();
-      const code =
-        typeof cuerpo === 'object'
-          ? (cuerpo as { code?: string }).code
-          : undefined;
-      if (code && MENSAJES_SOCIO[code])
-        throw new HttpException(
-          { statusCode: e.getStatus(), code, message: MENSAJES_SOCIO[code] },
-          e.getStatus(),
-        );
+      const { code, message: original } = (
+        typeof cuerpo === 'object' ? cuerpo : {}
+      ) as { code?: string; message?: string };
+      if (code) {
+        const message = MENSAJES_DE_COMPRA[code]
+          ? MENSAJES_DE_COMPRA[code](await donde(), original ?? '')
+          : MENSAJES_SOCIO[code];
+        if (message)
+          throw new HttpException(
+            { statusCode: e.getStatus(), code, message },
+            e.getStatus(),
+          );
+      }
     }
     throw e;
   }
@@ -105,13 +131,16 @@ export class TiendaGimnasioService {
 
   async info(t: Tenant) {
     const tarjetaDisponible = this.pagos.tarjetaDisponible(t);
-    // Sin Stripe conectado, la prueba y los paquetes de solo tarjeta se ocultan: la tienda lo dice en lugar de callarlo.
+    // Sin Stripe conectado, los paquetes de solo tarjeta se ocultan: la tienda lo dice en lugar de callarlo. La prueba se oculta
+    // sin decir nada.
     const ocultosPorTarjeta = tarjetaDisponible
       ? 0
       : await this.db(t.id).paquete.count({
           where: {
             visible: true,
-            OR: [{ esPrueba: true }, { aceptaEfectivo: false, aceptaTarjeta: true }],
+            esPrueba: false,
+            aceptaEfectivo: false,
+            aceptaTarjeta: true,
           },
         });
     return {
@@ -167,8 +196,8 @@ export class TiendaGimnasioService {
   }
 
   /**
-   * Lo que se puede comprar: los de efectivo y, con Stripe conectado, los de tarjeta. La clase de prueba no se muestra a un
-   * visitante (solo a un socio que la puede comprar). Sin Stripe, los de solo tarjeta no salen.
+   * Lo que se puede comprar: los de efectivo y, con Stripe conectado, los de tarjeta. Sin Stripe, los de solo tarjeta no salen.
+   * La clase de prueba solo sale si hoy se puede cobrar con tarjeta: a un visitante, y a un socio que además la pueda comprar.
    */
   async paquetes(t: Tenant, socioId?: string) {
     const conectado = this.pagos.tarjetaDisponible(t);
@@ -182,7 +211,7 @@ export class TiendaGimnasioService {
     });
     const visibles = filas.filter((p) =>
       p.esPrueba
-        ? conectado && p.aceptaTarjeta && prueba.elegible
+        ? conectado && p.aceptaTarjeta && (!socioId || prueba.elegible)
         : p.aceptaEfectivo || (p.aceptaTarjeta && conectado),
     );
     return visibles.map((p) => ({
@@ -198,6 +227,15 @@ export class TiendaGimnasioService {
       efectivo: p.aceptaEfectivo && !p.esPrueba,
       tarjeta: p.aceptaTarjeta && conectado,
     }));
+  }
+
+  /** Según lo que este socio ve en venta: la prueba solo cuenta si la puede comprar. */
+  private async dondeComprar(s: SesionDeSocio): Promise<DondeComprar> {
+    const lista = await this.paquetes(s.tenant, s.socio.id);
+    const efectivo = lista.some((p) => p.efectivo);
+    if (lista.some((p) => p.tarjeta))
+      return efectivo ? 'aquí o en recepción' : 'aquí con tarjeta';
+    return efectivo ? 'en recepción' : null;
   }
 
   /** «Tu clase de prueba ya fue usada»: solo si el gimnasio la ofrece con tarjeta y este socio ya la compró. */
@@ -480,19 +518,22 @@ export class TiendaGimnasioService {
   }
 
   async reservar(s: SesionDeSocio, claseId: string, llave: string) {
-    const { reservacion, reutilizada } = await paraSocio(() =>
-      reservarEnNucleo(this.db(s.tenant.id), autorDe(s), {
-        socioId: s.socio.id,
-        claseId,
-        llave,
-      }),
+    const { reservacion, reutilizada } = await paraSocio(
+      () => this.dondeComprar(s),
+      () =>
+        reservarEnNucleo(this.db(s.tenant.id), autorDe(s), {
+          socioId: s.socio.id,
+          claseId,
+          llave,
+        }),
     );
     return { id: reservacion.id, reutilizada };
   }
 
   async cancelar(s: SesionDeSocio, id: string) {
-    const { devuelta } = await paraSocio(() =>
-      cancelarEnNucleo(this.db(s.tenant.id), autorDe(s), id, {}),
+    const { devuelta } = await paraSocio(
+      () => this.dondeComprar(s),
+      () => cancelarEnNucleo(this.db(s.tenant.id), autorDe(s), id, {}),
     );
     return { id, devuelta };
   }

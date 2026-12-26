@@ -10,16 +10,19 @@ import {
   type Socio,
   type SolicitudSocio,
 } from "@/lib/gimnasio-tienda-api";
-import { AVISO, Atras, BOTON, BOTON_SECUNDARIO, ERROR, SUAVE, TARJETA } from "./comunes";
+import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, Pildora, SUAVE, TARJETA, TITULO, type TonoPildora } from "./ui";
+import { comoSePaga } from "./comunes";
 
 const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message : "Algo salió mal. Intenta de nuevo.");
 const detalleDe = (p: { clases: number | null; vigenciaDias: number }) =>
   `${p.clases === null ? "Clases ilimitadas" : `${p.clases} ${p.clases === 1 ? "clase" : "clases"}`} · ${p.vigenciaDias} ${p.vigenciaDias === 1 ? "día" : "días"}`;
 
-function Resumen({ s, chip, fecha }: { s: SolicitudSocio; chip: [string, string]; fecha: string }) {
+function Resumen({ s, chip, fecha }: { s: SolicitudSocio; chip: [string, TonoPildora]; fecha: string }) {
   return (
     <>
-      <span className={`self-start rounded-full px-2 py-0.5 text-xs font-semibold ${chip[1]}`}>{chip[0]}</span>
+      <span className="self-start">
+        <Pildora tono={chip[1]}>{chip[0]}</Pildora>
+      </span>
       <span className="font-semibold">{s.paquete}</span>
       <span className="text-2xl font-extrabold">{dinero(s.precio)}</span>
       <span className={SUAVE}>{fecha}</span>
@@ -27,7 +30,7 @@ function Resumen({ s, chip, fecha }: { s: SolicitudSocio; chip: [string, string]
   );
 }
 
-const PENDIENTE: [string, string] = ["Pendiente de pago", "bg-amber-50 text-amber-900"];
+const PENDIENTE: [string, TonoPildora] = ["Pendiente de pago", "neutro"];
 const antesDel = (s: SolicitudSocio) => `Págalo a más tardar el ${fechaConAnio(s.pagarAntesDel)}`;
 
 /** «Cancelar solicitud», siempre con confirmación. */
@@ -64,9 +67,9 @@ function CancelarSolicitud({
   return (
     <>
       {error && (
-        <p role="alert" className={ERROR}>
+        <Aviso tipo="error" role="alert">
           {error}
-        </p>
+        </Aviso>
       )}
       <button type="button" className={BOTON_SECUNDARIO} onClick={() => setAbierto(true)}>
         Cancelar solicitud
@@ -112,7 +115,7 @@ export function TarjetaSolicitud({
   if (s.estado === "CADUCADA")
     return (
       <div className={`${TARJETA} flex flex-col gap-2`}>
-        <Resumen s={s} chip={["Caducada", "bg-red-50 text-red-700"]} fecha={`Caducó el ${fechaConAnio(s.pagarAntesDel)}`} />
+        <Resumen s={s} chip={["Caducada", "rosa"]} fecha={`Caducó el ${fechaConAnio(s.pagarAntesDel)}`} />
         <p className="font-semibold">Tu solicitud caducó</p>
         <p className={SUAVE}>No se hizo ningún cobro. Si todavía quieres este paquete, pídelo de nuevo.</p>
         <button type="button" className={BOTON} onClick={() => onPedirDeNuevo(s.paqueteId)}>
@@ -123,10 +126,10 @@ export function TarjetaSolicitud({
   return (
     <div className={`${TARJETA} flex flex-col gap-2`}>
       <Resumen s={s} chip={PENDIENTE} fecha={antesDel(s)} />
-      <p className={AVISO}>
-        <strong>Págalo en recepción a más tardar el {fechaConAnio(s.pagarAntesDel)}.</strong> Recepción confirma tu pago y tu paquete se activa
-        en ese momento. {socio.puedeReservar ? "Mientras tanto sigues reservando con tu paquete actual." : "Hasta entonces no puedes reservar clases."}
-      </p>
+      <Aviso tipo="info" titulo={`Págalo en recepción a más tardar el ${fechaConAnio(s.pagarAntesDel)}`}>
+        Recepción confirma tu pago y tu paquete se activa en ese momento.{" "}
+        {socio.puedeReservar ? "Mientras tanto sigues reservando con tu paquete actual." : "Hasta entonces no puedes reservar clases."}
+      </Aviso>
       <button type="button" className={BOTON_SECUNDARIO} onClick={onCambiar}>
         Cambiar paquete
       </button>
@@ -154,7 +157,7 @@ export function SolicitudExistente({
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} />
-      <h1 className="text-2xl font-extrabold">Ya tienes una solicitud</h1>
+      <h1 className={TITULO}>Ya tienes una solicitud</h1>
       <p className={SUAVE}>Solo puedes tener una solicitud a la vez.</p>
       <div className={`${TARJETA} flex flex-col gap-1`}>
         <Resumen s={solicitud} chip={PENDIENTE} fecha={antesDel(solicitud)} />
@@ -225,22 +228,23 @@ export function ElegirPaquete({
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} />
-      <h1 className="text-2xl font-extrabold">{reemplaza ? "Cambiar paquete" : "Comprar paquete"}</h1>
+      <h1 className={TITULO}>{reemplaza ? "Cambiar paquete" : "Comprar paquete"}</h1>
       <p className={SUAVE}>
-        {reemplaza ? "Los paquetes se pagan en recepción, en efectivo." : "Elige tu paquete. Lo pagas con tarjeta o en recepción, según el paquete."}
+        {reemplaza
+          ? "Al cambiar tu solicitud sigues pagando en recepción, en efectivo."
+          : `Elige tu paquete. ${comoSePaga(paquetes) ?? ""}`.trim()}
       </p>
-      {avisoTarjeta && <p className={AVISO}>Pago con tarjeta no disponible por ahora.</p>}
+      {avisoTarjeta && <Aviso tipo="alerta">Pago con tarjeta no disponible por ahora.</Aviso>}
       {!reemplaza && socio.pruebaYaUsada && <p className={SUAVE}>Ya usaste tu clase de prueba.</p>}
       {reemplaza && <p className={SUAVE}>Conservas la fecha límite: {fechaConAnio(reemplaza.pagarAntesDel)}.</p>}
       {colaLlena ? (
-        <p className={AVISO}>Ya tienes un paquete en cola. Cuando termine el activo podrás pedir otro.</p>
+        <Aviso tipo="alerta">Ya tienes un paquete en cola. Cuando termine el activo podrás pedir otro.</Aviso>
       ) : (
         socio.puedeReservar &&
         socio.paquete && (
-          <p className={AVISO}>
-            <strong>Ya tienes un paquete activo.</strong> Si compras otro, queda en cola y empieza cuando se agote o venza el actual (vence
-            el {fechaConAnio(socio.paquete.venceEl)}).
-          </p>
+          <Aviso tipo="info" titulo="Ya tienes un paquete activo">
+            Si compras otro, queda en cola y empieza cuando se agote o venza el actual (vence el {fechaConAnio(socio.paquete.venceEl)}).
+          </Aviso>
         )
       )}
       {disponibles.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>Pregunta en recepción por los paquetes.</p>}
@@ -256,14 +260,19 @@ export function ElegirPaquete({
               aria-checked={marcado}
               disabled={actual || colaLlena}
               onClick={() => setIntento({ paqueteId: p.id, llave: crypto.randomUUID() })}
-              className={`${TARJETA} flex items-center justify-between gap-3 text-left disabled:opacity-50 ${marcado ? "!border-marca ring-2 ring-marca" : ""}`}
+              className={`${TARJETA} flex items-center gap-3 text-left disabled:opacity-50`}
             >
-              <span className="flex flex-col items-start">
+              <span aria-hidden="true" className="gym-radio" />
+              <span className="flex min-w-0 flex-1 flex-col items-start">
                 {p.esPrueba && (
-                  <span className="mb-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">Clase de prueba · solo tarjeta</span>
+                  <span className="mb-1">
+                    <Pildora tono="marca">Clase de prueba · solo tarjeta</Pildora>
+                  </span>
                 )}
                 {p.masElegido && (
-                  <span className="mb-1 rounded-full bg-marca px-2 py-0.5 text-xs font-semibold text-marca-texto">Más elegido</span>
+                  <span className="mb-1">
+                    <Pildora tono="violeta">Más elegido</Pildora>
+                  </span>
                 )}
                 <span className="font-semibold">{p.nombre}</span>
                 <span className={SUAVE}>{actual ? "Es el que pediste" : detalleDe(p)}</span>
@@ -277,9 +286,9 @@ export function ElegirPaquete({
         })}
       </div>
       {error && (
-        <p role="alert" className={ERROR}>
+        <Aviso tipo="error" role="alert">
           {error}
-        </p>
+        </Aviso>
       )}
       <button type="button" className={BOTON} disabled={!elegido || enviando || colaLlena} onClick={() => (elegido ? (reemplaza || !onElegir || !elegido.tarjeta ? void pedir(elegido) : onElegir(elegido)) : undefined)}>
         Continuar
@@ -299,7 +308,7 @@ export function PagarEnRecepcion({ negocio, solicitud, onListo }: { negocio: str
   ];
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-2xl font-extrabold">Págalo en recepción</h1>
+      <h1 className={TITULO}>Págalo en recepción</h1>
       <p className={SUAVE}>Elegiste pagar en recepción.</p>
       <dl className={`${TARJETA} flex flex-col gap-2`}>
         {filas.map(([k, v]) => (
@@ -309,10 +318,10 @@ export function PagarEnRecepcion({ negocio, solicitud, onListo }: { negocio: str
           </div>
         ))}
       </dl>
-      <p className={AVISO}>
-        <strong>Ve a recepción de {negocio}.</strong> Paga {dinero(solicitud.precio)} a más tardar el {fechaConAnio(solicitud.pagarAntesDel)}.
-        Recepción confirma tu pago y tu paquete se activa en ese momento.
-      </p>
+      <Aviso tipo="info" titulo={`Ve a recepción de ${negocio}`}>
+        Paga {dinero(solicitud.precio)} a más tardar el {fechaConAnio(solicitud.pagarAntesDel)}. Recepción confirma tu pago y tu paquete se
+        activa en ese momento.
+      </Aviso>
       <button type="button" className={BOTON} onClick={onListo}>
         Entendido
       </button>

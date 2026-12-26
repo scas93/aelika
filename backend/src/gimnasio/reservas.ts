@@ -95,7 +95,7 @@ export function elegirPaquete(
           mensaje: `Esta clase es después de que vence tu paquete (${textoFecha(ultimoFin)}).${
             enCola
               ? ` Tu siguiente paquete empieza como máximo el ${inicioCola()}: podrás reservar esta clase cuando empiece, si todavía está dentro de los ${DIAS_DE_VENTANA} días.`
-              : ' Para reservarla necesitas un paquete nuevo: cómpralo en recepción.'
+              : ' Para reservarla necesitas un paquete nuevo.'
           }`,
         },
       };

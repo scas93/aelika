@@ -99,6 +99,8 @@ describe("resultado del pago (etapa 5a)", () => {
     expect(await screen.findByText("Pago recibido")).toBeTruthy();
     expect(screen.getByText("Tu paquete ya está activo.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reservar mi primera clase" })).toBeTruthy();
+    // La tienda todavía no manda avisos: no los promete.
+    expect(document.body.textContent).not.toMatch(/WhatsApp/i);
   });
 
   it("pago confirmado pero en cola: dice En cola y la fecha de inicio", async () => {

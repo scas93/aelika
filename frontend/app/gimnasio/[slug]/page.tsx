@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import LogoNegocio from "@/components/marca/logo-negocio";
-import { colorDeMarca } from "@/lib/marca";
+import { colorDeMarca, iniciales } from "@/lib/marca";
 import {
   api,
+  dinero,
   TiendaGimnasioError,
   fechaConAnio,
   type ClaseTienda,
@@ -15,7 +16,8 @@ import {
   type Socio,
 } from "@/lib/gimnasio-tienda-api";
 import Acceso from "./acceso";
-import { Atras, BOTON, ERROR, EXITO, AVISO, Horario, ListaPaquetes, OpcionMenu, SUAVE, TARJETA } from "./comunes";
+import { Atras, Aviso, BOTON, BOTON_CHICO, BOTON_SECUNDARIO, FilaMenu, Menu, Pie, SUAVE, TARJETA, TITULO } from "./ui";
+import { Horario, ListaPaquetes, textosDeCompra, vigenciaComun } from "./comunes";
 import { DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
 import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
 import { Compra, ResultadoDePagoPantalla } from "./pagar";
@@ -50,7 +52,7 @@ export default function TiendaGimnasio() {
   const vista = useSearchParams().get("v") ?? "inicio";
   const [datos, setDatos] = useState<Datos | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
-  const [mensaje, setMensaje] = useState<{ texto: string; clase: string } | null>(null);
+  const [mensaje, setMensaje] = useState<{ texto: string; tipo: "alerta" | "error" | "exito" } | null>(null);
   const [claseId, setClaseId] = useState<string | null>(null);
   /** El paquete que llega marcado a «Comprar paquete» («Pedir de nuevo»). */
   const [paqueteInicial, setPaqueteInicial] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export default function TiendaGimnasio() {
     (e: unknown) => {
       if (e instanceof TiendaGimnasioError && e.status === 401) {
         ir("inicio");
-        setMensaje({ texto: e.message, clase: AVISO });
+        setMensaje({ texto: e.message, tipo: "alerta" });
       } else void recargar();
     },
     [ir, recargar],
@@ -103,7 +105,7 @@ export default function TiendaGimnasio() {
 
   if (!datos)
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center p-6 text-center">
+      <main className="gym items-center justify-center p-6 text-center" data-marca="TINTA" data-claro>
         <p className="text-sm">{fallo ?? "Cargando…"}</p>
       </main>
     );
@@ -117,7 +119,7 @@ export default function TiendaGimnasio() {
       await api.cerrar(slug);
       ir("inicio");
     } catch (e) {
-      setMensaje({ texto: e instanceof Error ? e.message : "No se pudo cerrar la sesión.", clase: ERROR });
+      setMensaje({ texto: e instanceof Error ? e.message : "No se pudo cerrar la sesión.", tipo: "error" });
     }
   }
 
@@ -131,10 +133,11 @@ export default function TiendaGimnasio() {
   const alCancelar = async () => {
     await recargar();
     ir("inicio");
-    setMensaje({ texto: "Cancelaste tu solicitud. No se hizo ningún cobro.", clase: EXITO });
+    setMensaje({ texto: "Cancelaste tu solicitud. No se hizo ningún cobro.", tipo: "exito" });
   };
 
   const avisoTarjeta = !info.tarjetaDisponible && info.hayPaquetesSoloTarjeta;
+  const textos = textosDeCompra(paquetes);
 
   let contenido: React.ReactNode;
   if (socio && vista === "pago" && intentoId)
@@ -201,9 +204,9 @@ export default function TiendaGimnasio() {
     contenido = (
       <div className="flex flex-col gap-3">
         <Atras onClick={inicio} />
-        <h1 className="text-2xl font-extrabold">Paquetes</h1>
+        <h1 className={TITULO}>Paquetes</h1>
         <ListaPaquetes paquetes={paquetes} />
-        {avisoTarjeta && <p className={AVISO}>Pago con tarjeta no disponible por ahora.</p>}
+        {avisoTarjeta && <Aviso tipo="alerta">Pago con tarjeta no disponible por ahora.</Aviso>}
         {info.accesoDisponible && (
           <button type="button" className={BOTON} onClick={() => ir("entrar")}>
             Entra para pedir un paquete
@@ -228,6 +231,7 @@ export default function TiendaGimnasio() {
     contenido = (
       <DetalleClase
         key={clase.id}
+        textos={textos}
         slug={slug}
         clase={clase}
         socio={socio}
@@ -236,7 +240,7 @@ export default function TiendaGimnasio() {
           // El saldo y la reservación nuevos ya puestos al llegar al inicio.
           await recargar();
           ir("inicio");
-          setMensaje({ texto: `Reservaste ${clase.disciplina} a las ${clase.hora}.`, clase: EXITO });
+          setMensaje({ texto: `Reservaste ${clase.disciplina} a las ${clase.hora}.`, tipo: "exito" });
         }}
         onError={alFallar}
       />
@@ -258,29 +262,55 @@ export default function TiendaGimnasio() {
         ir={ir}
         onCambio={async (texto) => {
           await recargar();
-          setMensaje({ texto, clase: EXITO });
+          setMensaje({ texto, tipo: "exito" });
         }}
         onError={alFallar}
       />
     );
-  else if (socio && vista === "paquete") contenido = <MiPaquete socio={socio} onAtras={inicio} ir={ir} />;
+  else if (socio && vista === "paquete") contenido = <MiPaquete socio={socio} onAtras={inicio} ir={ir} textos={textos} />;
+  else if (socio && vista === "cuenta")
+    contenido = (
+      <div className="flex flex-col gap-4">
+        <Atras onClick={inicio} />
+        <h1 className={TITULO}>Mi cuenta</h1>
+        <div className={`${TARJETA} flex items-center gap-3`}>
+          <span aria-hidden="true" className="gym-avatar">
+            {iniciales(socio.nombre)}
+          </span>
+          <span className="text-lg font-bold">{socio.nombre}</span>
+        </div>
+        <button type="button" className={BOTON_SECUNDARIO} onClick={() => void salir()}>
+          Cerrar sesión
+        </button>
+        <p className={`${SUAVE} text-center`}>Para volver a entrar te mandamos un código por WhatsApp.</p>
+      </div>
+    );
   else if (vista === "horario" || (socio && vista === "reservar"))
     contenido = (
       <div className="flex flex-col gap-3">
         <Atras onClick={inicio} />
-        <h1 className="text-2xl font-extrabold">{socio ? "Reservar clase" : "Clases y horarios"}</h1>
-        {!socio && <p className={SUAVE}>Toca una clase para ver el detalle.</p>}
-        {socio?.paquete && socio.reservaHasta && (
-          <div className={TARJETA}>
-            <p className="font-semibold">
-              {socio.paquete.clasesRestantes === null
-                ? "Tienes clases ilimitadas"
-                : `Tienes ${socio.paquete.clasesRestantes} ${socio.paquete.clasesRestantes === 1 ? "clase" : "clases"}`}
-            </p>
-            <p className={SUAVE}>Puedes reservar clases hasta el {fechaConAnio(socio.reservaHasta)}.</p>
-          </div>
+        <h1 className={TITULO}>{socio ? "Reservar clase" : "Clases y horarios"}</h1>
+        {!socio && (
+          <>
+            <p className={SUAVE}>Toca una clase para ver el detalle.</p>
+            <Aviso tipo="info" titulo="Para reservar necesitas un paquete">
+              Elige una clase para ver el detalle. Para reservar, elige un paquete.
+            </Aviso>
+          </>
         )}
-        {socio && !socio.puedeReservar && <p className={AVISO}>Para reservar necesitas un paquete vigente. Elígelo y págalo aquí o en recepción.</p>}
+        {socio?.paquete && socio.reservaHasta && (
+          <Aviso
+            tipo="info"
+            titulo={
+              socio.paquete.clasesRestantes === null
+                ? "Tienes clases ilimitadas"
+                : `Tienes ${socio.paquete.clasesRestantes} ${socio.paquete.clasesRestantes === 1 ? "clase" : "clases"}`
+            }
+          >
+            Puedes reservar clases hasta el {fechaConAnio(socio.reservaHasta)}.
+          </Aviso>
+        )}
+        {socio && !socio.puedeReservar && <Aviso tipo="alerta">{textos.sinPaquete}</Aviso>}
         <Horario
           horario={horario}
           onElegir={(c) => {
@@ -288,12 +318,18 @@ export default function TiendaGimnasio() {
             ir("clase");
           }}
         />
+        {!socio && (
+          <button type="button" className={BOTON} onClick={() => ir("paquetes")}>
+            Elegir paquete
+          </button>
+        )}
       </div>
     );
   else if (socio)
     contenido = (
       <InicioSocio
         socio={socio}
+        textos={textos}
         ir={ir}
         solicitud={
           socio.solicitud && (
@@ -312,55 +348,89 @@ export default function TiendaGimnasio() {
         }
       />
     );
-  else
+  else {
+    const prueba = paquetes.find((p) => p.esPrueba);
+    const deSiempre = paquetes.filter((p) => !p.esPrueba);
+    const desde = deSiempre.length ? Math.min(...deSiempre.map((p) => Number(p.precio))) : null;
+    const vigencia = vigenciaComun(deSiempre);
+    const disciplinas = [...new Set(horario.clases.filter((c) => c.estado !== "CANCELADA").map((c) => c.disciplina))];
+    const frase = [
+      disciplinas.length ? `${disciplinas.slice(0, 3).join(", ")}${disciplinas.length > 3 ? " y más" : ""}.` : null,
+      prueba ? "Empieza con una clase de prueba." : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
     contenido = (
-      <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">Entrena con nosotros</h1>
+      <div className="flex flex-col gap-4">
+        <div className="gym-bloque">
+          <h1 className="text-2xl font-extrabold">Entrena con nosotros</h1>
+          {frase && <p className="text-sm font-bold">{frase}</p>}
+        </div>
         {info.ubicacion && <p className={SUAVE}>{info.ubicacion}</p>}
-        <OpcionMenu titulo="Clases y horarios" detalle="Mira los lugares disponibles de la semana" onClick={() => ir("horario")} />
-        <OpcionMenu titulo="Paquetes" detalle="Precios y vigencia" onClick={() => ir("paquetes")} />
-        {info.accesoDisponible ? (
-          <OpcionMenu titulo="Ya soy socio o quiero registrarme" detalle="Entra con un código por WhatsApp" onClick={() => ir("entrar")} />
-        ) : (
-          <p className={SUAVE}>Para reservar, pregunta en recepción.</p>
+        {prueba && (
+          <button type="button" className={BOTON} onClick={() => ir("paquetes")}>
+            Probar una clase · {dinero(prueba.precio)}
+          </button>
         )}
+        <Menu>
+          <FilaMenu icono="calendario" titulo="Clases y horarios" detalle="Mira los lugares disponibles de la semana" onClick={() => ir("horario")} />
+          <FilaMenu
+            icono="estrella"
+            titulo="Comprar un paquete"
+            detalle={
+              desde === null
+                ? "Precios y vigencia"
+                : `Desde ${dinero(String(desde))}.${vigencia ? ` Cada paquete dura ${vigencia} días` : ""}`
+            }
+            onClick={() => ir("paquetes")}
+          />
+          {info.accesoDisponible && (
+            <FilaMenu icono="llave" titulo="Ya soy socio o quiero registrarme" detalle="Entra con un código por WhatsApp" onClick={() => ir("entrar")} />
+          )}
+        </Menu>
+        {!info.accesoDisponible && <p className={SUAVE}>Para reservar, pregunta en recepción.</p>}
       </div>
     );
+  }
 
   return (
-    <div data-marca={colorDeMarca(info.colorMarca)} data-claro className="min-h-screen bg-neutral-100 text-neutral-950">
-      <header className="border-b border-black/10 bg-white">
+    <div data-marca={colorDeMarca(info.colorMarca)} data-claro className="gym">
+      <header className="border-b border-(--linea) bg-(--superficie)">
         <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
           <button type="button" onClick={inicio} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-            <LogoNegocio nombre={info.nombre} logoUrl={info.logoUrl} mostrarIniciales className="size-10 text-sm" />
-            <span className="truncate font-bold">{info.nombre}</span>
+            <LogoNegocio nombre={info.nombre} logoUrl={info.logoUrl} mostrarIniciales className="size-9 text-[13px]" />
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-sm font-bold">{info.nombre}</span>
+              <span className="text-xs font-semibold text-(--apagado)">Clases y paquetes</span>
+            </span>
           </button>
           {socio ? (
-            <button type="button" onClick={() => void salir()} className="shrink-0 text-sm font-semibold underline">
-              Cerrar sesión
+            <button type="button" aria-label="Mi cuenta" onClick={() => ir("cuenta")} className="gym-avatar cursor-pointer">
+              {iniciales(socio.nombre)}
             </button>
           ) : (
             info.accesoDisponible && (
-              <button type="button" onClick={() => ir("entrar")} className="shrink-0 text-sm font-semibold underline">
+              <button type="button" onClick={() => ir("entrar")} className={`${BOTON_CHICO} shrink-0`}>
                 Entrar
               </button>
             )
           )}
         </div>
       </header>
-      <main className="mx-auto flex max-w-md flex-col gap-3 px-4 py-5">
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 px-4 py-4">
         {mensaje && (
-          <p role="status" className={mensaje.clase}>
+          <Aviso tipo={mensaje.tipo} role="status">
             {mensaje.texto}
-          </p>
+          </Aviso>
         )}
         {fallo && (
-          <p role="alert" className={ERROR}>
+          <Aviso tipo="error" role="alert">
             {fallo}
-          </p>
+          </Aviso>
         )}
         {contenido}
       </main>
+      <Pie />
     </div>
   );
 }

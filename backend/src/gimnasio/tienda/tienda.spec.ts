@@ -1,3 +1,4 @@
+import { MENSAJES_DE_COMPRA, type DondeComprar } from './tienda.service';
 import { nombreParaConfirmar } from './nombre';
 import { accesoDisponible, codigoEnLogActivo } from './tienda-config';
 import { elegirPaquete } from '../reservas';
@@ -54,7 +55,44 @@ describe('tienda del gimnasio: piezas puras', () => {
       return 'error' in r ? r.error.mensaje : '';
     };
     expect(mensaje('SOCIO')).toContain('vence tu paquete');
-    expect(mensaje('SOCIO')).toContain('cómpralo en recepción');
+    // Dónde comprarlo lo agrega la tienda, según lo que acepte el gimnasio.
+    expect(mensaje('SOCIO')).toContain('necesitas un paquete nuevo.');
+    expect(mensaje('SOCIO')).not.toMatch(/recepción|tarjeta/);
     expect(mensaje('PANEL')).toContain('vence su paquete');
+  });
+});
+
+describe('avisos que mandan a comprar', () => {
+  const FUERA = 'Vence antes. Para reservarla necesitas un paquete nuevo.';
+  const textos = (donde: DondeComprar) =>
+    ['SIN_PAQUETE', 'SIN_SALDO', 'CLASE_FUERA_DE_VIGENCIA'].map((c) =>
+      MENSAJES_DE_COMPRA[c](donde, FUERA),
+    );
+
+  it('solo efectivo: nunca sugiere tarjeta', () => {
+    for (const t of textos('en recepción')) {
+      expect(t).toContain('en recepción');
+      expect(t).not.toMatch(/tarjeta|aquí/);
+    }
+  });
+
+  it('solo tarjeta: nunca manda a recepción', () => {
+    for (const t of textos('aquí con tarjeta')) {
+      expect(t).toContain('aquí con tarjeta');
+      expect(t).not.toMatch(/recepción|efectivo/);
+    }
+  });
+
+  it('ambos ofrece las dos; sin nada a la venta no dice dónde', () => {
+    for (const t of textos('aquí o en recepción'))
+      expect(t).toContain('aquí o en recepción');
+    for (const t of textos(null))
+      expect(t).not.toMatch(/recepción|tarjeta|efectivo|Cómpralo|Compra/);
+  });
+
+  it('el aviso de vigencia con paquete en cola no cambia', () => {
+    expect(
+      MENSAJES_DE_COMPRA.CLASE_FUERA_DE_VIGENCIA('en recepción', 'Espera al siguiente.'),
+    ).toBe('Espera al siguiente.');
   });
 });

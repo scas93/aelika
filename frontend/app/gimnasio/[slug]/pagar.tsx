@@ -13,7 +13,7 @@ import {
   type ResultadoDePago,
   type VistaCompra,
 } from "@/lib/gimnasio-tienda-api";
-import { AVISO, Atras, BOTON, BOTON_SECUNDARIO, ERROR, EXITO, SUAVE, TARJETA } from "./comunes";
+import { Atras, Aviso, BOTON, BOTON_PAGAR, BOTON_SECUNDARIO, SUAVE, TARJETA, TITULO } from "./ui";
 
 const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message : "Algo salió mal. Intenta de nuevo.");
 
@@ -36,9 +36,9 @@ function Filas({ filas }: { filas: [string, string][] }) {
 function NoSePuede({ titulo, texto, onAtras }: { titulo: string; texto: string; onAtras: () => void }) {
   return (
     <div className="flex flex-col gap-3">
-      <Atras onClick={onAtras} />
-      <h1 className="text-2xl font-extrabold">{titulo}</h1>
-      <p className={AVISO}>{texto}</p>
+      <Atras onClick={onAtras} a="Paquetes" />
+      <h1 className={TITULO}>{titulo}</h1>
+      <Aviso tipo="alerta">{texto}</Aviso>
       <button type="button" className={BOTON} onClick={onAtras}>
         Ver otros paquetes
       </button>
@@ -170,8 +170,8 @@ export function Compra({
 
   return (
     <div className="flex flex-col gap-3">
-      <Atras onClick={onAtras} />
-      <h1 className="text-2xl font-extrabold">Tu compra</h1>
+      <Atras onClick={onAtras} a="Paquetes" />
+      <h1 className={TITULO}>Tu compra</h1>
       <p className={SUAVE}>
         {p.esPrueba
           ? "Este paquete se paga con tarjeta. No guardamos tu tarjeta."
@@ -181,11 +181,11 @@ export function Compra({
               ? "Este paquete se paga con tarjeta. No guardamos tu tarjeta."
               : "Este paquete se paga en recepción."}
       </p>
-      {vista.tarjetaNoDisponible && <p className={AVISO}>{MSG_SIN_TARJETA}</p>}
+      {vista.tarjetaNoDisponible && <Aviso tipo="alerta">{MSG_SIN_TARJETA}</Aviso>}
       {vista.enCola && (
-        <p className={AVISO}>
-          <strong>Tu compra queda En cola.</strong> Mientras tanto sigues usando tu paquete actual.
-        </p>
+        <Aviso tipo="info" titulo="Tu compra queda En cola">
+          Mientras tanto sigues usando tu paquete actual.
+        </Aviso>
       )}
       <Filas filas={filas} />
       {dosMetodos && (
@@ -202,18 +202,21 @@ export function Compra({
               role="radio"
               aria-checked={metodo === id}
               onClick={() => setMetodo(id)}
-              className={`${TARJETA} flex flex-col items-start text-left ${metodo === id ? "!border-marca ring-2 ring-marca" : ""}`}
+              className={`${TARJETA} flex items-center gap-3 text-left`}
             >
-              <span className="font-semibold">{titulo}</span>
-              <span className={SUAVE}>{detalle}</span>
+              <span aria-hidden="true" className="gym-radio" />
+              <span className="flex flex-col">
+                <span className="font-semibold">{titulo}</span>
+                <span className={SUAVE}>{detalle}</span>
+              </span>
             </button>
           ))}
         </div>
       )}
       {error && (
-        <p role="alert" className={ERROR}>
+        <Aviso tipo="error" role="alert">
           {error}
-        </p>
+        </Aviso>
       )}
       {metodo === "tarjeta" && !pago && !error && <p className={SUAVE}>Preparando el pago…</p>}
       {metodo === "tarjeta" && pago?.clientSecret && (
@@ -263,14 +266,12 @@ function FormaDeTarjeta({ total, intentoId, onEnviado }: { total: string; intent
   return (
     <form onSubmit={pagar} className="flex flex-col gap-3">
       {rechazo && (
-        <div role="alert" className={ERROR}>
-          <p className="font-semibold">No pudimos cobrar tu tarjeta</p>
-          <p>{rechazo}</p>
-          <p>No se hizo ningún cargo.</p>
-        </div>
+        <Aviso tipo="error" role="alert" titulo="No pudimos cobrar tu tarjeta">
+          {rechazo} No se hizo ningún cargo.
+        </Aviso>
       )}
       <PaymentElement />
-      <button type="submit" disabled={!stripe || pagando} className={BOTON}>
+      <button type="submit" disabled={!stripe || pagando} className={BOTON_PAGAR}>
         {pagando ? "Procesando…" : `Pagar ${dinero(total)}`}
       </button>
       <p className={`${SUAVE} text-center`}>Pago seguro con Stripe.</p>
@@ -331,13 +332,13 @@ export function ResultadoDePagoPantalla({
   if (!r || r.estado === "PENDIENTE" || r.estado === "REEMBOLSANDO")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">Verificando tu pago</h1>
+        <h1 className={TITULO}>Verificando tu pago</h1>
         <p className={SUAVE}>
           {agotado
             ? "Tu banco todavía no nos confirma el pago. No lo repitas: si se cobró, tu paquete se activa solo en unos minutos."
             : "Estamos confirmando tu pago con el banco. No cierres esta pantalla."}
         </p>
-        {fallo && <p className={AVISO}>{fallo}</p>}
+        {fallo && <Aviso tipo="alerta">{fallo}</Aviso>}
         {agotado && (
           <button type="button" className={BOTON} onClick={onInicio}>
             Ir al inicio
@@ -349,8 +350,8 @@ export function ResultadoDePagoPantalla({
   if (r.estado === "REEMBOLSADO")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">Te reembolsamos tu pago</h1>
-        <p className={AVISO}>{r.mensaje}</p>
+        <h1 className={TITULO}>Te reembolsamos tu pago</h1>
+        <Aviso tipo="alerta">{r.mensaje}</Aviso>
         <Filas filas={[["Paquete", r.paquete], ["Reembolsado", `${dinero(r.total)} MXN`]]} />
         <p className={SUAVE}>Verás el dinero de vuelta en tu tarjeta en unos días. Si tienes dudas, pregunta en recepción.</p>
         <button type="button" className={BOTON} onClick={onPaquetes}>
@@ -365,8 +366,8 @@ export function ResultadoDePagoPantalla({
   if (r.estado === "CANCELADO")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">Este intento de pago ya no está vigente</h1>
-        <p className={AVISO}>No se hizo ningún cargo. Puedes volver a intentarlo cuando quieras.</p>
+        <h1 className={TITULO}>Este intento de pago ya no está vigente</h1>
+        <Aviso tipo="alerta">No se hizo ningún cargo. Puedes volver a intentarlo cuando quieras.</Aviso>
         <button type="button" className={BOTON} onClick={onPaquetes}>
           Ver paquetes
         </button>
@@ -377,8 +378,8 @@ export function ResultadoDePagoPantalla({
   if (c?.enCola)
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-extrabold">Pago recibido</h1>
-        <p className={EXITO}>Tu paquete queda En cola.</p>
+        <h1 className={TITULO}>Pago recibido</h1>
+        <Aviso tipo="exito">Tu paquete queda En cola.</Aviso>
         <Filas
           filas={[
             ["Paquete", r.paquete],
@@ -394,8 +395,8 @@ export function ResultadoDePagoPantalla({
     );
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-2xl font-extrabold">Pago recibido</h1>
-      <p className={EXITO}>Tu paquete ya está activo.</p>
+      <h1 className={TITULO}>Pago recibido</h1>
+      <Aviso tipo="exito">Tu paquete ya está activo.</Aviso>
       <Filas
         filas={[
           ["Paquete", r.paquete],
