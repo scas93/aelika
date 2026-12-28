@@ -22,13 +22,14 @@ const no = (tipoError: string | undefined, status = 401, extra: object = {}, mes
   { message, tipoError, ...extra },
 ];
 
-const pantalla = () => render(<Acceso slug="somara" gimnasio="Somara Gym" ligaAviso="/aviso" onEntrar={onEntrar} onSalir={onSalir} />);
+const pantalla = (extra: Partial<React.ComponentProps<typeof Acceso>> = {}) =>
+  render(<Acceso slug="somara" gimnasio="Somara Gym" ligaAviso="/aviso" onEntrar={onEntrar} onSalir={onSalir} {...extra} />);
 const casilla = (n: number) => screen.getByLabelText(`Dígito ${n}`) as HTMLInputElement;
 const valores = () => [1, 2, 3, 4, 5, 6].map((n) => casilla(n).value).join("");
 const boton = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 
-async function alCodigo() {
-  pantalla();
+async function alCodigo(extra: Parameters<typeof pantalla>[0] = {}) {
+  pantalla(extra);
   fireEvent.change(screen.getByLabelText("Tu número de WhatsApp"), { target: { value: TEL } });
   fireEvent.click(boton("Enviar código por WhatsApp"));
   await screen.findByRole("group", { name: "Código de 6 dígitos" });
@@ -226,8 +227,23 @@ describe("registro, «¿Eres…?» y recepción", () => {
       fireEvent.click(boton("No soy yo"));
     });
     expect(screen.getByRole("heading", { name: "Habla con recepción" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Llamar a recepción" })).toBeNull();
     fireEvent.click(boton("Volver al inicio"));
     expect(onSalir).toHaveBeenCalled();
+  });
+
+  it("con teléfono, dirección y horario, recepción los muestra y ofrece llamar", async () => {
+    api({ verificar: [[200, { paso: "CONFIRMAR", nombre: "Mariana L.", pideAviso: false }]], confirmar: [[200, { entro: false }]] });
+    const cerrado = { abierto: false, apertura: null, cierre: null };
+    const horario = { lunes: { abierto: true, apertura: "06:00", cierre: "21:00" }, martes: cerrado, miercoles: cerrado, jueves: cerrado, viernes: cerrado, sabado: cerrado, domingo: cerrado };
+    await alCodigo({ recepcion: { ubicacion: "Av. Uno 10", telefono: "5512345678", horario } });
+    await enviarCodigo();
+    await act(async () => {
+      fireEvent.click(boton("No soy yo"));
+    });
+    expect(screen.getByText("Av. Uno 10")).toBeTruthy();
+    expect(screen.getByText("Lunes, 06:00 a 21:00")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Llamar a recepción" }).getAttribute("href")).toBe("tel:+525512345678");
   });
 
   it("si el paso venció, la salida es volver a escribir el número", async () => {

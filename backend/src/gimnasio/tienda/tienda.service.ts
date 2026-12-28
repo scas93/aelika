@@ -35,6 +35,7 @@ import {
   alDia,
   bloquearSocio,
 } from '../recepcion-vista';
+import { horarioVisible } from '../recepcion-datos';
 import { liquidarDelSocio } from '../liquidacion';
 import { DIAS_DE_VENTANA, ultimoDiaReservable } from '../reservas';
 import {
@@ -150,6 +151,9 @@ export class TiendaGimnasioService {
       logoUrl: t.logoUrl,
       colorMarca: t.colorMarca,
       ubicacion: t.ubicacion,
+      // Recepción: solo en la tienda de este gimnasio. Sin dato, null y la tienda no muestra nada.
+      telefono: t.numeroAtencion,
+      horario: horarioVisible(t.horarioAtencion),
       horasCancelacion: t.horasCancelacionGimnasio,
       accesoDisponible: accesoDisponible(t),
     };

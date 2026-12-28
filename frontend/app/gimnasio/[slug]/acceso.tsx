@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, telefonoConPrefijo, TiendaGimnasioError } from "@/lib/gimnasio-tienda-api";
+import { lineasDeHorario, TarjetaRecepcion, type DatosRecepcion } from "./recepcion";
 import { CasillasCodigo, CASILLAS, codigoVacio } from "./codigo";
 import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, Campo, SUAVE, TARJETA, TITULO } from "./ui";
 
@@ -118,9 +119,12 @@ export default function Acceso({
   ligaAviso,
   onEntrar,
   onSalir,
+  recepcion,
 }: {
   slug: string;
   gimnasio: string;
+  /** Dirección, horario y teléfono que capturó el gimnasio, para «Habla con recepción». */
+  recepcion?: DatosRecepcion;
   ligaAviso: string;
   onEntrar: () => void;
   onSalir: () => void;
@@ -335,11 +339,20 @@ export default function Acceso({
         <Aviso tipo="info" titulo="Ese número ya está registrado con otro nombre">
           Por seguridad, recepción te ayuda a corregirlo. Dile que tu número es el del código que pediste.
         </Aviso>
-        <dl className={`${TARJETA} flex justify-between gap-4 text-sm`}>
-          <dt className="text-(--apagado)">Dónde</dt>
-          <dd className="text-right font-bold">Recepción de {gimnasio}</dd>
-        </dl>
-        <button type="button" className={BOTON} onClick={onSalir}>
+        {recepcion && (recepcion.ubicacion || recepcion.telefono || lineasDeHorario(recepcion.horario).length > 0) ? (
+          <TarjetaRecepcion gimnasio={gimnasio} datos={recepcion} />
+        ) : (
+          <dl className={`${TARJETA} flex justify-between gap-4 text-sm`}>
+            <dt className="text-(--apagado)">Dónde</dt>
+            <dd className="text-right font-bold">Recepción de {gimnasio}</dd>
+          </dl>
+        )}
+        {recepcion?.telefono && (
+          <a className={BOTON} href={`tel:+52${recepcion.telefono}`}>
+            Llamar a recepción
+          </a>
+        )}
+        <button type="button" className={recepcion?.telefono ? BOTON_SECUNDARIO : BOTON} onClick={onSalir}>
           Volver al inicio
         </button>
       </div>

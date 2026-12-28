@@ -3054,6 +3054,10 @@ export interface AjustesGimnasio {
   nombre: string;
   colorMarca: "AZUL" | "VIOLETA" | "ROSA" | "TINTA" | null;
   horasCancelacion: number;
+  /** Recepción: lo ve el socio en la tienda. Vacío o null = no se muestra. */
+  direccion: string | null;
+  telefono: string | null;
+  horario: HorarioSemana;
 }
 
 const conCuerpo = (token: string, method: string, body?: unknown) => ({

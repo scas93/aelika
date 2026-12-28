@@ -1,5 +1,6 @@
 // Tienda pública del gimnasio. Las llamadas van al MISMO dominio (rewrite /api-portal → API, ver next.config.ts): la cookie de
 // sesión del socio es de primera parte y HttpOnly; aquí nunca se lee ni se guarda un token.
+import type { HorarioSemana } from "./api";
 import type { ColorMarca } from "./marca";
 
 export class TiendaGimnasioError extends Error {
@@ -22,6 +23,9 @@ export interface InfoGimnasio {
   logoUrl: string | null;
   colorMarca: ColorMarca | null;
   ubicacion: string | null;
+  /** Teléfono de recepción (10 dígitos) y horario; null o ausentes si el gimnasio no los capturó. */
+  telefono?: string | null;
+  horario?: HorarioSemana | null;
   horasCancelacion: number;
   accesoDisponible: boolean;
   /** Stripe conectado y cobros habilitados. Sin él, la tienda solo ofrece efectivo y lo dice. */

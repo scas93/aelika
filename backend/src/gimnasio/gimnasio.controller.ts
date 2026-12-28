@@ -24,6 +24,7 @@ import { DisciplinasService } from './disciplinas.service';
 import { ClasesService } from './clases.service';
 import { OrdenPaquetesDto, PaqueteDto } from './dto/paquete.dto';
 import { DisciplinaDto } from './dto/disciplina.dto';
+import { cambiosDeRecepcion, horarioGuardado } from './recepcion-datos';
 import { AjustesGimnasioDto } from './dto/ajustes.dto';
 import {
   CancelarClaseDto,
@@ -147,7 +148,7 @@ export class ClasesController {
   }
 }
 
-/** Ajustes del gimnasio: nombre, color y horas de cancelación. Solo Dueño. */
+/** Ajustes del gimnasio: nombre, color, datos de recepción y horas de cancelación. Solo Dueño. */
 @RutaDeGimnasio()
 @Roles(Role.DUENO)
 @Controller('gimnasio/ajustes')
@@ -162,12 +163,18 @@ export class AjustesGimnasioController {
         nombre: true,
         colorMarca: true,
         horasCancelacionGimnasio: true,
+        ubicacion: true,
+        numeroAtencion: true,
+        horarioAtencion: true,
       },
     });
     return {
       nombre: t.nombre,
       colorMarca: t.colorMarca,
       horasCancelacion: t.horasCancelacionGimnasio,
+      direccion: t.ubicacion,
+      telefono: t.numeroAtencion,
+      horario: horarioGuardado(t.horarioAtencion),
     };
   }
 
@@ -182,6 +189,7 @@ export class AjustesGimnasioController {
         nombre: dto.nombre,
         colorMarca: dto.colorMarca,
         horasCancelacionGimnasio: dto.horasCancelacion,
+        ...cambiosDeRecepcion(dto),
       },
     });
     return this.obtener(user);

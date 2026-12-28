@@ -16,9 +16,14 @@ const DIAS: { key: DiaSemana; label: string }[] = [
 export default function HorarioEditor({
   horario,
   onChange,
+  titulo = "Horario de atención",
+  diaArriba = false,
 }: {
   horario: HorarioSemana;
   onChange: (horario: HorarioSemana) => void;
+  titulo?: string;
+  /** En teléfono, el día en su renglón y las dos horas juntas debajo. */
+  diaArriba?: boolean;
 }) {
   function updateDia(key: DiaSemana, patch: Partial<HorarioDia>) {
     onChange({ ...horario, [key]: { ...horario[key], ...patch } });
@@ -44,13 +49,13 @@ export default function HorarioEditor({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium">Horario de atención</span>
+      <span className="text-sm font-medium">{titulo}</span>
       <div className="flex flex-col divide-y divide-black/10 rounded-lg border border-black/10 dark:divide-white/10 dark:border-white/10">
         {DIAS.map(({ key, label }, index) => {
           const dia = horario[key];
           return (
             <div key={key} className="flex flex-wrap items-center gap-2 p-2.5 text-sm">
-              <label className="flex w-28 items-center gap-2">
+              <label className={`flex items-center gap-2 ${diaArriba ? "w-full sm:w-28" : "w-28"}`}>
                 <input type="checkbox" checked={dia.abierto} onChange={(e) => toggleAbierto(key, e.target.checked)} />
                 {label}
               </label>

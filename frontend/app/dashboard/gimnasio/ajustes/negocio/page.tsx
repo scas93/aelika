@@ -2,7 +2,9 @@
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { fetchAjustesGimnasio, guardarAjustesGimnasio, type AjustesGimnasio } from "@/lib/api";
+import { fetchAjustesGimnasio, guardarAjustesGimnasio, horarioSemanaVacio, type AjustesGimnasio } from "@/lib/api";
+import HorarioEditor from "@/components/horario-editor";
+import { horarioValido } from "@/lib/reglas-venta";
 import { useSession } from "@/lib/session-context";
 import { Campo, ENLACE, ErrorBanner, Nota, SoloRoles, TEXTO_SUAVE, mensajeDe, useCarga } from "../../ui";
 import VolverAjustesLink from "../../../ajustes/volver-link";
@@ -41,13 +43,16 @@ function Forma({ inicial, token }: { inicial: AjustesGimnasio; token: string }) 
     setV((x) => ({ ...x, ...parte }));
     setAviso(null);
   };
+  const horario = v.horario ?? horarioSemanaVacio();
   const horas = `${v.horasCancelacion} ${v.horasCancelacion === 1 ? "hora" : "horas"}`;
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
+    if (!horarioValido(horario)) return setAviso({ ok: false, texto: "Revisa el horario marcado antes de guardar." });
     setGuardando(true);
     try {
-      setV(await guardarAjustesGimnasio(token, { ...v, nombre: v.nombre.trim() }));
+      // Vacío borra el dato: se manda "" y no null.
+      setV(await guardarAjustesGimnasio(token, { ...v, nombre: v.nombre.trim(), direccion: v.direccion ?? "", telefono: v.telefono ?? "", horario }));
       setAviso({ ok: true, texto: "Cambios guardados." });
     } catch (err) {
       setAviso({ ok: false, texto: mensajeDe(err, "No se pudieron guardar los cambios") });
@@ -63,6 +68,17 @@ function Forma({ inicial, token }: { inicial: AjustesGimnasio; token: string }) 
         <Campo etiqueta="Nombre">
           <input className="admin-input" value={v.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} maxLength={120} />
         </Campo>
+      </Card>
+      <Card className="flex flex-col gap-3 text-admin-ink">
+        <h2 className="text-base font-bold">Recepción</h2>
+        <p className={TEXTO_SUAVE}>Lo ven tus socios en la tienda. Lo que dejes vacío no se muestra.</p>
+        <Campo etiqueta="Dirección">
+          <input className="admin-input" value={v.direccion ?? ""} onChange={(e) => cambiar({ direccion: e.target.value })} maxLength={500} autoComplete="street-address" />
+        </Campo>
+        <Campo etiqueta="Teléfono de recepción">
+          <input className="admin-input" type="tel" inputMode="tel" value={v.telefono ?? ""} onChange={(e) => cambiar({ telefono: e.target.value })} placeholder="55 1234 5678" maxLength={30} />
+        </Campo>
+        <HorarioEditor diaArriba titulo="Horario de recepción" horario={horario} onChange={(h) => cambiar({ horario: h })} />
       </Card>
       <Card className="flex flex-col items-start gap-3 text-admin-ink">
         <h2 className="text-base font-bold">Marca</h2>

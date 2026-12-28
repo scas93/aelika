@@ -1,3 +1,5 @@
+import request from 'supertest';
+import type { Server } from 'http';
 import { tokenFor } from './auth';
 import { auth, usarSuite } from './helpers';
 import { apiRol } from './b2b-helpers';
@@ -572,6 +574,11 @@ describe('Gimnasio · catálogo', () => {
       nombre: 'Gimnasio',
       colorMarca: null,
       horasCancelacion: 12,
+      direccion: null,
+      telefono: null,
+      horario: expect.objectContaining({
+        lunes: { abierto: false, apertura: null, cierre: null },
+      }),
     });
     const guardar = (horasCancelacion: number) =>
       g.api().patch('/gimnasio/ajustes').send({
@@ -580,10 +587,97 @@ describe('Gimnasio · catálogo', () => {
         horasCancelacion,
       });
     expect((await guardar(3)).status).toBe(400);
-    expect((await guardar(48)).body).toEqual({
+    expect((await guardar(48)).body).toMatchObject({
       nombre: 'Somos Fuertes',
       colorMarca: 'VIOLETA',
       horasCancelacion: 48,
+    });
+  });
+
+  it('ajustes: datos de recepción; solo el Dueño, teléfono normalizado y la tienda publicada los muestra', async () => {
+    const g = await gimnasio();
+    const base = { nombre: 'Gimnasio', horasCancelacion: 12 };
+    const cerrado = { abierto: false, apertura: null, cierre: null };
+    const dia = { abierto: true, apertura: '06:00', cierre: '21:00' };
+    const horario = {
+      lunes: dia,
+      martes: dia,
+      miercoles: dia,
+      jueves: dia,
+      viernes: dia,
+      sabado: cerrado,
+      domingo: cerrado,
+    };
+    const guardar = (
+      extra: Record<string, unknown>,
+      rol?: 'GERENTE' | 'OPERADOR',
+    ) =>
+      g
+        .api(rol)
+        .patch('/gimnasio/ajustes')
+        .send({ ...base, ...extra });
+    const { slug } = g.tenant;
+    await s.h.prisma.tenant.update({
+      where: { id: g.tenant.id },
+      data: { estadoTienda: 'PUBLICADA' },
+    });
+    const tienda = async () =>
+      (
+        await request(s.h.app.getHttpServer() as Server).get(
+          `/public/gimnasio/${slug}`,
+        )
+      ).body;
+
+    // Sin capturar nada, la tienda no recibe ningún dato de recepción.
+    expect(await tienda()).toMatchObject({
+      ubicacion: null,
+      telefono: null,
+      horario: null,
+    });
+
+    for (const rol of ['GERENTE', 'OPERADOR'] as const)
+      expect((await guardar({ telefono: '5512345678' }, rol)).status).toBe(403);
+    for (const telefono of ['12345', '55 1234 567a', '+521 55 1234 5678']) {
+      const res = await guardar({ telefono, direccion: 'No se guarda' });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('10 dígitos');
+    }
+    expect((await tienda()).ubicacion).toBeNull();
+
+    const res = await guardar({
+      telefono: '+52 55-1234 5678',
+      direccion: '  Av. Uno 10  ',
+      horario,
+    });
+    expect(res.body).toMatchObject({
+      telefono: '5512345678',
+      direccion: 'Av. Uno 10',
+      horario,
+    });
+    expect(await tienda()).toMatchObject({
+      telefono: '5512345678',
+      ubicacion: 'Av. Uno 10',
+      horario,
+    });
+
+    // Sin mandarlos no cambian; vacíos se borran.
+    expect((await guardar({})).body.telefono).toBe('5512345678');
+    await guardar({
+      telefono: '',
+      direccion: '',
+      horario: {
+        ...horario,
+        lunes: cerrado,
+        martes: cerrado,
+        miercoles: cerrado,
+        jueves: cerrado,
+        viernes: cerrado,
+      },
+    });
+    expect(await tienda()).toMatchObject({
+      ubicacion: null,
+      telefono: null,
+      horario: null,
     });
   });
 

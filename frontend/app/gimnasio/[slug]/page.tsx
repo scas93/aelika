@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import LogoNegocio from "@/components/marca/logo-negocio";
 import { colorDeMarca, iniciales } from "@/lib/marca";
+import { lineasDeHorario } from "./recepcion";
 import {
   api,
   dinero,
@@ -227,6 +228,7 @@ export default function TiendaGimnasio() {
       <Acceso
         slug={slug}
         gimnasio={info.nombre}
+        recepcion={info}
         ligaAviso={`${ruta}/aviso-de-privacidad`}
         onEntrar={async () => {
           // Primero se lee al socio y luego se cambia de pantalla: así no se asoma la del visitante.
@@ -368,6 +370,7 @@ export default function TiendaGimnasio() {
     const deSiempre = paquetes.filter((p) => !p.esPrueba);
     const desde = deSiempre.length ? Math.min(...deSiempre.map((p) => Number(p.precio))) : null;
     const vigencia = vigenciaComun(deSiempre);
+    const horarioRecepcion = lineasDeHorario(info.horario);
     const disciplinas = [...new Set(horario.clases.filter((c) => c.estado !== "CANCELADA").map((c) => c.disciplina))];
     const frase = [
       disciplinas.length ? `${disciplinas.slice(0, 3).join(", ")}${disciplinas.length > 3 ? " y más" : ""}.` : null,
@@ -382,6 +385,16 @@ export default function TiendaGimnasio() {
           {frase && <p className="text-sm font-bold">{frase}</p>}
         </div>
         {info.ubicacion && <p className={SUAVE}>{info.ubicacion}</p>}
+        {horarioRecepcion.length > 0 && (
+          <p className={SUAVE}>
+            Horario de recepción
+            {horarioRecepcion.map((l) => (
+              <span key={l} className="block">
+                {l}
+              </span>
+            ))}
+          </p>
+        )}
         {prueba && (
           <button type="button" className={BOTON} onClick={() => ir("paquetes")}>
             Probar una clase · {dinero(prueba.precio)}
