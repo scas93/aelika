@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import Image from "next/image";
 // Importado (no desde /public): en el host de la tienda, proxy.ts reescribiría /marca/… como si fuera una liga.
 import logoAelika from "@/public/marca/aelika-logo-color-claro.svg";
@@ -148,5 +148,64 @@ export function Pie() {
       Hecho con
       <Image src={logoAelika} alt="aelika" width={63} height={14} className="h-3.5 w-auto" />
     </footer>
+  );
+}
+
+/** Renglones «dato · valor» de una compra o solicitud, con línea entre ellos. */
+export function Filas({ filas }: { filas: [string, ReactNode][] }) {
+  return (
+    <dl className={`${TARJETA} gym-filas`}>
+      {filas.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Una opción de un grupo de radio: círculo, título y detalle. */
+export function Opcion({
+  marcada,
+  titulo,
+  etiqueta,
+  detalle,
+  ...boton
+}: { marcada: boolean; titulo: ReactNode; etiqueta?: ReactNode; detalle: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" role="radio" aria-checked={marcada} className="gym-opcion" {...boton}>
+      <span aria-hidden="true" className="gym-radio" />
+      <span className="flex min-w-0 flex-col">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold">{titulo}</span>
+          {etiqueta}
+        </span>
+        <span className="text-[13px] text-(--apagado)">{detalle}</span>
+      </span>
+    </button>
+  );
+}
+
+/** Encabezado centrado de una pantalla de resultado: ícono, título y una línea. */
+export function Resultado({
+  icono,
+  tono,
+  titulo,
+  children,
+}: {
+  icono: NombreIcono;
+  tono: "exito" | "info" | "alerta" | "neutro";
+  titulo: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="gym-resultado">
+      <span className={`gym-resultado__icono gym-resultado__icono--${tono}`}>
+        <Icono nombre={icono} />
+      </span>
+      <h1 className={TITULO}>{titulo}</h1>
+      {children && <p className={SUAVE}>{children}</p>}
+    </div>
   );
 }

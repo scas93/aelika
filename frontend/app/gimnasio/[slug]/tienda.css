@@ -95,6 +95,25 @@
   [aria-checked="true"] > .gym-radio { border: 7px solid var(--tinta); }
   [aria-checked="true"].gym-tarjeta { box-shadow: 0 0 0 2px var(--tinta); }
 
+  .gym-filas { padding-block: 4px; }
+  .gym-filas > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 12px; font-size: 14px; }
+  .gym-filas > div + div { border-top: 1px solid var(--linea); }
+  .gym-filas dt { color: var(--cuerpo); }
+  .gym-filas dd { text-align: right; font-weight: 700; }
+
+  .gym-opcion { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 14px; text-align: left; cursor: pointer; }
+  .gym-opcion:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .gym-resultado { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 8px 4px; text-align: center; }
+  .gym-resultado__icono { display: flex; width: 64px; height: 64px; margin-bottom: 8px; align-items: center; justify-content: center; border-radius: 50%; }
+  .gym-resultado__icono svg { width: 30px; height: 30px; }
+  .gym-resultado__icono--exito { background: var(--exito-fondo); color: var(--exito); }
+  .gym-resultado__icono--info { background: var(--marca-tinte); color: var(--marca-tinte-texto); }
+  .gym-resultado__icono--alerta { background: var(--violeta-fondo); color: var(--violeta-texto); }
+  .gym-resultado__icono--neutro { background: var(--hundido); color: var(--tinta); }
+
+  .gym-hoja { display: flex; width: 100%; max-width: 28rem; flex-direction: column; gap: 12px; padding: 20px 20px 24px; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--superficie); }
+
   .gym-aviso { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--r-m); font-size: 15px; line-height: 1.45; }
   .gym-aviso > svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
   .gym-aviso__titulo { font-weight: 700; }

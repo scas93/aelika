@@ -66,7 +66,7 @@ describe("tienda del gimnasio", () => {
     expect(screen.queryByRole("button", { name: "Entrar" })).toBeNull();
   });
 
-  it("el horario cubre 8 días y al visitante, para pedir un paquete, se le manda a entrar", async () => {
+  it("el horario cubre 8 días y el visitante elige un paquete y «Continuar» lo manda a entrar con él", async () => {
     vista = "horario";
     api();
     render(<TiendaGimnasio />);
@@ -74,10 +74,14 @@ describe("tienda del gimnasio", () => {
     expect(dias).toHaveLength(8);
     cleanup();
     vista = "paquetes";
+    const empujar = vi.spyOn(window.history, "pushState");
     render(<TiendaGimnasio />);
-    expect(await screen.findByText("$890.00")).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByRole("button", { name: "Entra para pedir un paquete" })).toBeTruthy();
+    // «Más elegido» llega marcado.
+    const opcion = await screen.findByRole("radio", { name: /8 clases · \$890\.00/ });
+    expect(opcion.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Elige tu paquete" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(empujar).toHaveBeenLastCalledWith(null, "", "/somara?v=entrar&p=p1");
   });
 
   it("el socio ve lo que el gimnasio canceló o movió, que no tiene paquete y «Cerrar sesión»", async () => {
@@ -130,7 +134,7 @@ describe("tienda del gimnasio", () => {
     api();
     render(<TiendaGimnasio />);
     expect(await screen.findByText("Más elegido")).toBeTruthy();
-    expect(screen.getByText("$111.25 por clase")).toBeTruthy();
+    expect(screen.getByText("$111.25 por clase · Pago en recepción")).toBeTruthy();
   });
 
   it("un socio de recepción no puede decir «Sí, soy yo» sin aceptar el aviso; quien ya lo aceptó no ve la casilla", async () => {
@@ -212,14 +216,14 @@ describe("base visual: inicio, horario y paquetes", () => {
   });
 
   it.each([
-    ["solo efectivo", [base], "Los paquetes se pagan en recepción, en efectivo."],
-    ["solo tarjeta", [{ ...base, efectivo: false, tarjeta: true }], "Los paquetes se pagan con tarjeta, aquí en la tienda."],
-    ["ambos", [{ ...base, tarjeta: true }], "Puedes pagar con tarjeta o en recepción, según el paquete."],
-  ])("paquetes dice cómo se paga: %s", async (_caso, paquetes, texto) => {
+    ["solo efectivo", [base], "Pago en recepción"],
+    ["solo tarjeta", [{ ...base, efectivo: false, tarjeta: true }], "Pago con tarjeta"],
+    ["ambos", [{ ...base, tarjeta: true }], "Tarjeta o recepción"],
+  ])("cada paquete dice cómo se paga: %s", async (_caso, paquetes, texto) => {
     vista = "paquetes";
     con(paquetes.map((p) => ({ ...p, nombre: "8 clases" })));
     render(<TiendaGimnasio />);
-    expect(await screen.findByText(texto)).toBeTruthy();
+    expect((await screen.findByRole("radio")).textContent).toContain(texto);
   });
 
   it("la prueba lleva «Solo tarjeta» y «Todos duran 30 días» solo sale si todos coinciden", async () => {
@@ -303,17 +307,17 @@ describe("pedir un paquete (etapa 4b)", () => {
     vi.restoreAllMocks();
   });
 
-  it("un doble clic en «Continuar» manda una sola solicitud, con el precio que se vio", async () => {
+  it("también con solo efectivo, «Continuar» lleva a «Tu compra» sin crear nada", async () => {
     vista = "paquetes";
     const enviados = con(null);
+    const empujar = vi.spyOn(window.history, "pushState");
     render(<TiendaGimnasio />);
     const continuar = (await screen.findByRole("button", { name: "Continuar" })) as HTMLButtonElement;
     expect(continuar.disabled).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /8 clases/ }));
     fireEvent.click(continuar);
-    fireEvent.click(continuar);
-    expect(enviados).toHaveLength(1);
-    expect(enviados[0]).toMatchObject({ ruta: "/yo/solicitudes", cuerpo: { paqueteId: "p1", precio: "890.00" } });
+    expect(empujar).toHaveBeenLastCalledWith(null, "", "/somara?v=compra&p=p1");
+    expect(enviados).toHaveLength(0);
   });
 
   it("con una pendiente no se ofrece pedir otra: solo cambiar o cancelar, y cancelar pide confirmar", async () => {
@@ -341,5 +345,40 @@ describe("pedir un paquete (etapa 4b)", () => {
     render(<TiendaGimnasio />);
     expect(await screen.findByText("Tu solicitud caducó")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pedir de nuevo" })).toBeTruthy();
+  });
+});
+
+describe("elegir paquete antes de entrar", () => {
+  beforeEach(() => {
+    window.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("al terminar de entrar aterriza en la compra con el paquete que eligió", async () => {
+    vista = "entrar&p=p1";
+    let entro = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada) => {
+      const ruta = String(entrada).replace("/api-portal/public/gimnasio/somara", "");
+      const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status });
+      if (ruta === "") return json(info);
+      if (ruta === "/yo") return entro ? json(socio) : json({ message: "Tu sesión terminó." }, 401);
+      if (ruta === "/acceso/pedir-codigo") return json({ ok: true, reenviarEnSegundos: 60 });
+      if (ruta === "/acceso/verificar") {
+        entro = true;
+        return json({ paso: "LISTO" });
+      }
+      if (ruta.endsWith("/paquetes")) return json([]);
+      return json(horario);
+    });
+    const empujar = vi.spyOn(window.history, "pushState");
+    render(<TiendaGimnasio />);
+    fireEvent.change(await screen.findByLabelText("Tu número de WhatsApp"), { target: { value: "5512345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar código por WhatsApp" }));
+    fireEvent.change(await screen.findByLabelText("Dígito 1"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    await vi.waitFor(() => expect(empujar).toHaveBeenLastCalledWith(null, "", "/somara?v=compra&p=p1"));
   });
 });

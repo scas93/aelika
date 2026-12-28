@@ -17,7 +17,7 @@ import {
 } from "@/lib/gimnasio-tienda-api";
 import Acceso from "./acceso";
 import { Atras, Aviso, BOTON, BOTON_CHICO, BOTON_SECUNDARIO, FilaMenu, Menu, Pie, SUAVE, TARJETA, TITULO } from "./ui";
-import { Horario, ListaPaquetes, textosDeCompra, vigenciaComun } from "./comunes";
+import { Horario, textosDeCompra, vigenciaComun } from "./comunes";
 import { DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
 import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
 import { Compra, ResultadoDePagoPantalla } from "./pagar";
@@ -49,15 +49,17 @@ async function cargar(slug: string): Promise<Datos> {
 export default function TiendaGimnasio() {
   const { slug } = useParams<{ slug: string }>();
   const ruta = usePathname();
-  const vista = useSearchParams().get("v") ?? "inicio";
+  const parametros = useSearchParams();
+  const vista = parametros.get("v") ?? "inicio";
+  /** El paquete que se está comprando (o que un visitante eligió antes de entrar). */
+  const paqueteElegido = parametros.get("p");
   const [datos, setDatos] = useState<Datos | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<{ texto: string; tipo: "alerta" | "error" | "exito" } | null>(null);
   const [claseId, setClaseId] = useState<string | null>(null);
   /** El paquete que llega marcado a «Comprar paquete» («Pedir de nuevo»). */
   const [paqueteInicial, setPaqueteInicial] = useState<string | null>(null);
-  /** El paquete de «Tu compra» y el pago con tarjeta que se está verificando. */
-  const [paqueteCompra, setPaqueteCompra] = useState<PaqueteTienda | null>(null);
+  /** El pago con tarjeta que se está verificando. */
   const [intentoId, setIntentoId] = useState<string | null>(null);
 
   const recargar = useCallback(async () => {
@@ -150,15 +152,15 @@ export default function TiendaGimnasio() {
         onPaquetes={() => ir("paquetes")}
       />
     );
-  else if (socio && vista === "compra" && paqueteCompra)
+  else if (socio && vista === "compra" && paqueteElegido && !pendiente)
     contenido = (
       <Compra
-        key={paqueteCompra.id}
+        key={paqueteElegido}
         slug={slug}
-        paquete={paqueteCompra}
+        paqueteId={paqueteElegido}
         onAtras={() => ir("paquetes")}
-        onPedirEfectivo={async (llave) => {
-          await api.pedirPaquete(slug, { paqueteId: paqueteCompra.id, precio: paqueteCompra.precio, llave });
+        onPedirEfectivo={async (llave, precio) => {
+          await api.pedirPaquete(slug, { paqueteId: paqueteElegido, precio, llave });
           await alPedir();
         }}
         onPagoEnviado={(id) => {
@@ -169,8 +171,16 @@ export default function TiendaGimnasio() {
       />
     );
   else if (socio && vista === "recepcion" && pendiente)
-    contenido = <PagarEnRecepcion negocio={info.nombre} solicitud={pendiente} onListo={inicio} />;
-  else if (socio && vista === "paquetes" && pendiente)
+    contenido = (
+      <PagarEnRecepcion
+        negocio={info.nombre}
+        solicitud={pendiente}
+        puedeReservar={socio.puedeReservar}
+        onAtras={() => ir("paquetes")}
+        onListo={inicio}
+      />
+    );
+  else if (socio && (vista === "paquetes" || vista === "compra") && pendiente)
     contenido = (
       <SolicitudExistente
         slug={slug}
@@ -193,26 +203,22 @@ export default function TiendaGimnasio() {
         avisoTarjeta={avisoTarjeta}
         onAtras={inicio}
         onPedida={alPedir}
-        onElegir={(p) => {
-          setPaqueteCompra(p);
-          ir("compra");
-        }}
+        onElegir={(p) => ir(`compra&p=${p.id}`)}
         onError={alFallar}
       />
     );
   else if (vista === "paquetes")
     contenido = (
-      <div className="flex flex-col gap-3">
-        <Atras onClick={inicio} />
-        <h1 className={TITULO}>Paquetes</h1>
-        <ListaPaquetes paquetes={paquetes} />
-        {avisoTarjeta && <Aviso tipo="alerta">Pago con tarjeta no disponible por ahora.</Aviso>}
-        {info.accesoDisponible && (
-          <button type="button" className={BOTON} onClick={() => ir("entrar")}>
-            Entra para pedir un paquete
-          </button>
-        )}
-      </div>
+      <ElegirPaquete
+        slug={slug}
+        socio={null}
+        paquetes={paquetes}
+        inicial={paqueteElegido}
+        avisoTarjeta={avisoTarjeta}
+        sinAcceso={!info.accesoDisponible}
+        onAtras={inicio}
+        onElegir={(p) => ir(`entrar&p=${p.id}`)}
+      />
     );
   else if (!socio && vista === "entrar" && info.accesoDisponible)
     contenido = (
@@ -223,7 +229,8 @@ export default function TiendaGimnasio() {
         onEntrar={async () => {
           // Primero se lee al socio y luego se cambia de pantalla: así no se asoma la del visitante.
           await recargar();
-          ir("inicio");
+          // Quien venía de elegir un paquete sigue en su compra.
+          ir(paqueteElegido ? `compra&p=${paqueteElegido}` : "inicio");
         }}
         onSalir={inicio}
       />

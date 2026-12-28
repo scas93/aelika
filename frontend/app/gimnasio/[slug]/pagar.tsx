@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { getStripe } from "@/lib/stripe";
 import {
@@ -9,59 +9,89 @@ import {
   fechaConAnio,
   TiendaGimnasioError,
   type InicioDePago,
-  type PaqueteTienda,
   type ResultadoDePago,
   type VistaCompra,
 } from "@/lib/gimnasio-tienda-api";
-import { Atras, Aviso, BOTON, BOTON_PAGAR, BOTON_SECUNDARIO, SUAVE, TARJETA, TITULO } from "./ui";
+import { Atras, Aviso, BOTON, BOTON_PAGAR, BOTON_SECUNDARIO, Filas, Opcion, Pildora, Resultado, SUAVE, TITULO } from "./ui";
 
 const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message : "Algo salió mal. Intenta de nuevo.");
 
 const MSG_SIN_TARJETA = "Pago con tarjeta no disponible por ahora.";
 
-function Filas({ filas }: { filas: [string, string][] }) {
-  return (
-    <dl className={`${TARJETA} flex flex-col gap-2`}>
-      {filas.map(([k, v]) => (
-        <div key={k} className="flex justify-between gap-3">
-          <dt className={SUAVE}>{k}</dt>
-          <dd className="text-right text-sm font-semibold">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-/** El mensaje de un 409 que impide comprar (cola llena, límite, prueba ya usada...) con su salida. */
-function NoSePuede({ titulo, texto, onAtras }: { titulo: string; texto: string; onAtras: () => void }) {
+/** Por qué no se puede comprar (cola llena, límite, prueba ya usada...), con su salida. */
+function NoSePuede({ code, texto, onAtras }: { code?: string; texto: string; onAtras: () => void }) {
+  const usada = code === "PRUEBA_YA_USADA";
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} a="Paquetes" />
-      <h1 className={TITULO}>{titulo}</h1>
-      <Aviso tipo="alerta">{texto}</Aviso>
+      <Resultado
+        icono={usada ? "info" : "alerta"}
+        tono={usada ? "info" : "alerta"}
+        titulo={
+          usada
+            ? "Ya usaste tu clase de prueba"
+            : code === "TARJETA_NO_DISPONIBLE"
+              ? "Pago con tarjeta no disponible por ahora"
+              : code === "PRUEBA_NO_VALIDA"
+                ? "No puedes comprar la clase de prueba"
+                : "No se puede comprar este paquete"
+        }
+      >
+        {usada
+          ? "Solo hay una clase de prueba por teléfono."
+          : code === "TARJETA_NO_DISPONIBLE"
+            ? "El gimnasio no puede cobrar con tarjeta en este momento. Intenta más tarde o pregunta en recepción."
+            : texto}
+      </Resultado>
+      {usada && (
+        <Aviso tipo="info" titulo="Elige un paquete para seguir entrenando">
+          {texto}
+        </Aviso>
+      )}
       <button type="button" className={BOTON} onClick={onAtras}>
-        Ver otros paquetes
+        {usada ? "Ver paquetes" : "Ver otros paquetes"}
       </button>
     </div>
   );
 }
 
+// El formulario de Stripe con la letra, los colores y los radios de la tienda (tienda.css; el iframe no hereda sus variables).
+const FUENTES = [{ cssSrc: "https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" }];
+const APARIENCIA = {
+  theme: "stripe" as const,
+  variables: {
+    fontFamily: "Figtree, system-ui, sans-serif",
+    fontSizeBase: "16px",
+    colorPrimary: "#0b0b14",
+    colorText: "#0b0b14",
+    colorTextPlaceholder: "#6b6b7b",
+    colorDanger: "#b0215e",
+    borderRadius: "12px",
+  },
+  rules: {
+    ".Label": { fontWeight: "700", fontSize: "14px" },
+    ".Input": { border: "1.5px solid #c9c9d6", boxShadow: "none", padding: "14px 16px" },
+    ".Input:focus": { border: "1.5px solid #0b0b14", boxShadow: "none", outline: "2px solid #2f6bff" },
+    ".Input--invalid": { border: "1.5px solid #b0215e", boxShadow: "none" },
+  },
+};
+
 /**
- * «Tu compra»: qué pasaría con este paquete y cómo pagarlo. Con tarjeta se crea el intento de pago al elegirla (no es una compra:
- * el paquete se activa solo cuando Stripe confirma). En efectivo se pide para pagarlo en recepción, como antes.
+ * «Tu compra»: qué pasaría con este paquete y cómo pagarlo. Con tarjeta (elegida de entrada) se crea el intento de pago; no es
+ * una compra: el paquete se activa solo cuando Stripe confirma. En recepción la solicitud se crea hasta confirmarla aquí.
  */
 export function Compra({
   slug,
-  paquete,
+  paqueteId,
   onAtras,
   onPedirEfectivo,
   onPagoEnviado,
   onError,
 }: {
   slug: string;
-  paquete: PaqueteTienda;
+  paqueteId: string;
   onAtras: () => void;
-  onPedirEfectivo: (llave: string) => Promise<void>;
+  onPedirEfectivo: (llave: string, precio: string) => Promise<void>;
   onPagoEnviado: (intentoId: string) => void;
   onError: (e: unknown) => void;
 }) {
@@ -70,18 +100,20 @@ export function Compra({
   const [metodo, setMetodo] = useState<"tarjeta" | "efectivo" | null>(null);
   const [pago, setPago] = useState<InicioDePago | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rechazo, setRechazo] = useState<string | null>(null);
+  /** El intento de este formulario se canceló (se abrió la compra en otro lado o pasó su vigencia). */
+  const [viejo, setViejo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   // Una llave por paquete y método: el doble toque no crea otro intento ni otra solicitud.
   const llaves = useRef({ tarjeta: crypto.randomUUID(), efectivo: crypto.randomUUID() });
 
   useEffect(() => {
     let activo = true;
-    api.vistaDeCompra(slug, paquete.id).then(
+    api.vistaDeCompra(slug, paqueteId).then(
       (v) => {
         if (!activo) return;
         setVista(v);
-        if (v.metodos.tarjeta && !v.metodos.efectivo) setMetodo("tarjeta");
-        else if (v.metodos.efectivo && !v.metodos.tarjeta) setMetodo("efectivo");
+        setMetodo(v.metodos.tarjeta ? "tarjeta" : v.metodos.efectivo ? "efectivo" : null);
       },
       (e: unknown) => {
         if (!activo) return;
@@ -96,13 +128,13 @@ export function Compra({
       activo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir la pantalla
-  }, [slug, paquete.id]);
+  }, [slug, paqueteId]);
 
-  // Elegir tarjeta crea el intento (y su formulario); cambiar a recepción lo deja sin pagar (caduca solo a las 2 horas).
+  // Con tarjeta se crea el intento (y su formulario); cambiar a recepción lo deja sin pagar (caduca solo a las 2 horas).
   useEffect(() => {
     if (metodo !== "tarjeta" || pago || !vista) return;
     let activo = true;
-    api.iniciarPago(slug, { paqueteId: paquete.id, precio: vista.paquete.precio, llave: llaves.current.tarjeta }).then(
+    api.iniciarPago(slug, { paqueteId, precio: vista.paquete.precio, llave: llaves.current.tarjeta }).then(
       (p) => {
         if (!activo) return;
         if (p.estado !== "PENDIENTE") onPagoEnviado(p.id);
@@ -110,7 +142,8 @@ export function Compra({
       },
       (e: unknown) => {
         if (!activo) return;
-        if (e instanceof TiendaGimnasioError && e.status === 409) setBloqueo({ code: e.code, texto: e.message });
+        const sinTarjeta = e instanceof TiendaGimnasioError && e.code === "TARJETA_NO_DISPONIBLE" && vista.metodos.efectivo;
+        if (e instanceof TiendaGimnasioError && e.status === 409 && !sinTarjeta) setBloqueo({ code: e.code, texto: e.message });
         else {
           setError(mensajeDe(e));
           setMetodo(null);
@@ -122,50 +155,56 @@ export function Compra({
       activo = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- el intento se crea una vez por paquete
-  }, [metodo, vista]);
+  }, [metodo, vista, pago]);
 
-  if (bloqueo)
-    return (
-      <NoSePuede
-        titulo={
-          bloqueo.code === "PRUEBA_YA_USADA" || bloqueo.code === "PRUEBA_NO_VALIDA"
-            ? "Tu clase de prueba ya fue usada"
-            : bloqueo.code === "TARJETA_NO_DISPONIBLE"
-              ? MSG_SIN_TARJETA
-              : "No se puede comprar este paquete"
-        }
-        texto={bloqueo.texto}
-        onAtras={onAtras}
-      />
-    );
+  // Abrir la compra en otra pestaña o equipo cancela el intento anterior: al volver a esta se avisa, sin esperar a que pague.
+  const intentoId = pago?.id;
+  const revisarIntento = useCallback(async () => {
+    if (!intentoId) return false;
+    try {
+      const r = await api.estadoDePago(slug, intentoId);
+      if (r.estado === "CANCELADO") setViejo(true);
+      return r.estado === "CANCELADO";
+    } catch {
+      return false;
+    }
+  }, [slug, intentoId]);
+  useEffect(() => {
+    if (!intentoId) return;
+    const alVolver = () => {
+      if (document.visibilityState === "visible") void revisarIntento();
+    };
+    window.addEventListener("focus", alVolver);
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      window.removeEventListener("focus", alVolver);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [intentoId, revisarIntento]);
+
+  if (bloqueo) return <NoSePuede code={bloqueo.code} texto={bloqueo.texto} onAtras={onAtras} />;
   if (!vista) return <p className={SUAVE}>Cargando…</p>;
 
   const p = vista.paquete;
-  const filas: [string, string][] = [
-    ["Paquete", p.nombre],
-    ["Clases", p.clases === null ? "Ilimitadas" : String(p.clases)],
-    [
-      "Se activa",
-      vista.enCola
-        ? `En cola · empieza ${vista.empiezaEl ? `el ${fechaConAnio(vista.empiezaEl)}` : "cuando termine tu paquete actual"}`
-        : metodo === "efectivo"
-          ? "Cuando recepción confirme tu pago"
-          : "Hoy, al pagar",
-    ],
-    ["Vigencia", `${p.vigenciaDias} días desde que se activa`],
-    ["Total", `${dinero(p.precio)} MXN`],
-  ];
   const dosMetodos = vista.metodos.tarjeta && vista.metodos.efectivo;
+  const inicio = vista.empiezaEl ? `el ${fechaConAnio(vista.empiezaEl)}` : "cuando termine tu paquete actual";
 
   async function pedirEnRecepcion() {
     setEnviando(true);
     setError(null);
     try {
-      await onPedirEfectivo(llaves.current.efectivo);
+      await onPedirEfectivo(llaves.current.efectivo, p.precio);
     } catch (e) {
       setError(mensajeDe(e));
       setEnviando(false);
     }
+  }
+
+  function cargarDeNuevo() {
+    llaves.current.tarjeta = crypto.randomUUID();
+    setViejo(false);
+    setRechazo(null);
+    setPago(null);
   }
 
   return (
@@ -173,44 +212,46 @@ export function Compra({
       <Atras onClick={onAtras} a="Paquetes" />
       <h1 className={TITULO}>Tu compra</h1>
       <p className={SUAVE}>
-        {p.esPrueba
-          ? "Este paquete se paga con tarjeta. No guardamos tu tarjeta."
-          : dosMetodos
-            ? "Elige cómo quieres pagar."
-            : vista.metodos.tarjeta
-              ? "Este paquete se paga con tarjeta. No guardamos tu tarjeta."
-              : "Este paquete se paga en recepción."}
+        {dosMetodos
+          ? "Elige cómo quieres pagar."
+          : vista.metodos.tarjeta
+            ? "Este paquete se paga con tarjeta. No guardamos tu tarjeta."
+            : "Este paquete se paga en recepción."}
       </p>
+      {rechazo && (
+        <div ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
+          <Aviso tipo="error" role="alert" titulo="No pudimos cobrar tu tarjeta">
+            {rechazo} No se hizo ningún cargo.
+          </Aviso>
+        </div>
+      )}
       {vista.tarjetaNoDisponible && <Aviso tipo="alerta">{MSG_SIN_TARJETA}</Aviso>}
       {vista.enCola && (
         <Aviso tipo="info" titulo="Tu compra queda En cola">
           Mientras tanto sigues usando tu paquete actual.
         </Aviso>
       )}
-      <Filas filas={filas} />
+      <Filas
+        filas={[
+          ["Paquete", p.nombre],
+          ["Clases", p.clases === null ? "Ilimitadas" : String(p.clases)],
+          [
+            "Se activa",
+            vista.enCola ? `En cola · empieza ${inicio}` : metodo === "efectivo" ? "Cuando recepción confirme tu pago" : "Hoy, al pagar",
+          ],
+          ["Vigencia", `${p.vigenciaDias} días desde que se activa`],
+          ["Total", `${dinero(p.precio)} MXN`],
+        ]}
+      />
       {dosMetodos && (
-        <div role="radiogroup" aria-label="Método de pago" className="flex flex-col gap-2">
-          {(
-            [
-              ["tarjeta", "Pagar con tarjeta", "Se activa al pagar"],
-              ["efectivo", "Pagar en recepción", "Se activa cuando recepción confirme tu pago"],
-            ] as const
-          ).map(([id, titulo, detalle]) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={metodo === id}
-              onClick={() => setMetodo(id)}
-              className={`${TARJETA} flex items-center gap-3 text-left`}
-            >
-              <span aria-hidden="true" className="gym-radio" />
-              <span className="flex flex-col">
-                <span className="font-semibold">{titulo}</span>
-                <span className={SUAVE}>{detalle}</span>
-              </span>
-            </button>
-          ))}
+        <div role="radiogroup" aria-label="Método de pago" className="flex flex-col gap-3">
+          <Opcion marcada={metodo === "tarjeta"} onClick={() => setMetodo("tarjeta")} titulo="Pagar con tarjeta" detalle="Se activa al pagar" />
+          <Opcion
+            marcada={metodo === "efectivo"}
+            onClick={() => setMetodo("efectivo")}
+            titulo="Pagar en recepción"
+            detalle="Se activa cuando recepción confirme tu pago"
+          />
         </div>
       )}
       {error && (
@@ -219,9 +260,32 @@ export function Compra({
         </Aviso>
       )}
       {metodo === "tarjeta" && !pago && !error && <p className={SUAVE}>Preparando el pago…</p>}
-      {metodo === "tarjeta" && pago?.clientSecret && (
-        <Elements stripe={getStripe()} options={{ clientSecret: pago.clientSecret }}>
-          <FormaDeTarjeta total={p.precio} intentoId={pago.id} onEnviado={onPagoEnviado} />
+      {metodo === "tarjeta" && viejo && (
+        <>
+          <Aviso tipo="alerta" role="alert" titulo="Este formulario ya no sirve">
+            Abriste esta compra en otro lado o pasó demasiado tiempo. No se hizo ningún cargo.
+          </Aviso>
+          <button type="button" className={BOTON} onClick={cargarDeNuevo}>
+            Cargar el pago de nuevo
+          </button>
+        </>
+      )}
+      {metodo === "tarjeta" && !viejo && pago?.clientSecret && (
+        <Elements
+          key={pago.id}
+          stripe={getStripe()}
+          options={{ clientSecret: pago.clientSecret, locale: "es-419", appearance: APARIENCIA, fonts: FUENTES }}
+        >
+          <FormaDeTarjeta
+            total={p.precio}
+            intentoId={pago.id}
+            onEnviado={onPagoEnviado}
+            onRechazo={async (motivo) => {
+              // Si el intento ya estaba cancelado, no es que la tarjeta fallara.
+              if (motivo && (await revisarIntento())) setRechazo(null);
+              else setRechazo(motivo);
+            }}
+          />
         </Elements>
       )}
       {metodo === "efectivo" && (
@@ -234,42 +298,46 @@ export function Compra({
 }
 
 /** El formulario de Stripe. Un rechazo se queda aquí (se puede probar otra tarjeta); lo demás pasa a verificar el pago. */
-function FormaDeTarjeta({ total, intentoId, onEnviado }: { total: string; intentoId: string; onEnviado: (id: string) => void }) {
+function FormaDeTarjeta({
+  total,
+  intentoId,
+  onEnviado,
+  onRechazo,
+}: {
+  total: string;
+  intentoId: string;
+  onEnviado: (id: string) => void;
+  onRechazo: (motivo: string | null) => Promise<void>;
+}) {
   const stripe = useStripe();
   const elements = useElements();
   const [pagando, setPagando] = useState(false);
-  const [rechazo, setRechazo] = useState<string | null>(null);
 
   async function pagar(e: React.FormEvent) {
     e.preventDefault();
     if (!stripe || !elements) return;
     setPagando(true);
-    setRechazo(null);
+    await onRechazo(null);
     const { error, paymentIntent } = await stripe.confirmPayment({
       elements,
       confirmParams: { return_url: window.location.href },
       redirect: "if_required",
     });
     if (error) {
-      setRechazo(error.message ?? "Revisa los datos o prueba con otra tarjeta.");
+      await onRechazo(error.message ?? "Revisa los datos o prueba con otra tarjeta.");
       setPagando(false);
       return;
     }
     // «succeeded» o «processing»: el paquete se activa cuando Stripe confirma; la pantalla siguiente lo espera.
     if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") onEnviado(intentoId);
     else {
-      setRechazo("No pudimos completar el pago. No se hizo ningún cargo; intenta de nuevo.");
+      await onRechazo("No pudimos completar el pago.");
       setPagando(false);
     }
   }
 
   return (
     <form onSubmit={pagar} className="flex flex-col gap-3">
-      {rechazo && (
-        <Aviso tipo="error" role="alert" titulo="No pudimos cobrar tu tarjeta">
-          {rechazo} No se hizo ningún cargo.
-        </Aviso>
-      )}
       <PaymentElement />
       <button type="submit" disabled={!stripe || pagando} className={BOTON_PAGAR}>
         {pagando ? "Procesando…" : `Pagar ${dinero(total)}`}
@@ -332,17 +400,29 @@ export function ResultadoDePagoPantalla({
   if (!r || r.estado === "PENDIENTE" || r.estado === "REEMBOLSANDO")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className={TITULO}>Verificando tu pago</h1>
-        <p className={SUAVE}>
+        <Resultado icono="reloj" tono="neutro" titulo="Verificando tu pago">
           {agotado
             ? "Tu banco todavía no nos confirma el pago. No lo repitas: si se cobró, tu paquete se activa solo en unos minutos."
-            : "Estamos confirmando tu pago con el banco. No cierres esta pantalla."}
-        </p>
+            : "Estamos esperando la confirmación de tu pago. Tarda unos segundos."}
+        </Resultado>
+        {r && (
+          <Filas
+            filas={[
+              ["Paquete", r.paquete],
+              ["Total", `${dinero(r.total)} MXN`],
+              ["Estado", <Pildora key="e" tono="neutro">Verificando</Pildora>],
+            ]}
+          />
+        )}
         {fallo && <Aviso tipo="alerta">{fallo}</Aviso>}
-        {agotado && (
+        {agotado ? (
           <button type="button" className={BOTON} onClick={onInicio}>
             Ir al inicio
           </button>
+        ) : (
+          <Aviso tipo="info" titulo="No cierres esta pantalla ni vuelvas a pagar">
+            Cuando se confirme, tu paquete se activa y te lo mostramos aquí. Si tarda más de lo normal, pregunta en recepción.
+          </Aviso>
         )}
       </div>
     );
@@ -350,10 +430,18 @@ export function ResultadoDePagoPantalla({
   if (r.estado === "REEMBOLSADO")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className={TITULO}>Te reembolsamos tu pago</h1>
-        <Aviso tipo="alerta">{r.mensaje}</Aviso>
-        <Filas filas={[["Paquete", r.paquete], ["Reembolsado", `${dinero(r.total)} MXN`]]} />
-        <p className={SUAVE}>Verás el dinero de vuelta en tu tarjeta en unos días. Si tienes dudas, pregunta en recepción.</p>
+        <Resultado icono="info" tono="info" titulo="Te reembolsamos tu pago">
+          {r.mensaje}
+        </Resultado>
+        <Filas
+          filas={[
+            ["Paquete", r.paquete],
+            ["Monto reembolsado", `${dinero(r.total)} MXN`],
+          ]}
+        />
+        <Aviso tipo="info" titulo="El dinero regresa a tu tarjeta en unos días">
+          Si tienes dudas, pregunta en recepción.
+        </Aviso>
         <button type="button" className={BOTON} onClick={onPaquetes}>
           Ver paquetes
         </button>
@@ -366,8 +454,9 @@ export function ResultadoDePagoPantalla({
   if (r.estado === "CANCELADO")
     return (
       <div className="flex flex-col gap-3">
-        <h1 className={TITULO}>Este intento de pago ya no está vigente</h1>
-        <Aviso tipo="alerta">No se hizo ningún cargo. Puedes volver a intentarlo cuando quieras.</Aviso>
+        <Resultado icono="alerta" tono="alerta" titulo="Este intento de pago ya no está vigente">
+          No se hizo ningún cargo. Puedes volver a intentarlo cuando quieras.
+        </Resultado>
         <button type="button" className={BOTON} onClick={onPaquetes}>
           Ver paquetes
         </button>
@@ -378,12 +467,13 @@ export function ResultadoDePagoPantalla({
   if (c?.enCola)
     return (
       <div className="flex flex-col gap-3">
-        <h1 className={TITULO}>Pago recibido</h1>
-        <Aviso tipo="exito">Tu paquete queda En cola.</Aviso>
+        <Resultado icono="exito" tono="exito" titulo="Pago recibido">
+          Tu paquete queda En cola.
+        </Resultado>
         <Filas
           filas={[
             ["Paquete", r.paquete],
-            ["Estado", "En cola"],
+            ["Estado", <Pildora key="e" tono="marca">En cola</Pildora>],
             ["Empieza", c.empiezaEl ? fechaConAnio(c.empiezaEl) : "Cuando termine tu paquete actual"],
             ["Total", `${dinero(r.total)} MXN`],
           ]}
@@ -395,8 +485,9 @@ export function ResultadoDePagoPantalla({
     );
   return (
     <div className="flex flex-col gap-3">
-      <h1 className={TITULO}>Pago recibido</h1>
-      <Aviso tipo="exito">Tu paquete ya está activo.</Aviso>
+      <Resultado icono="exito" tono="exito" titulo="Pago recibido">
+        {r.esPrueba ? "Tu clase de prueba está lista para reservar." : "Tu paquete ya está activo."}
+      </Resultado>
       <Filas
         filas={[
           ["Paquete", r.paquete],
@@ -406,7 +497,7 @@ export function ResultadoDePagoPantalla({
         ]}
       />
       <button type="button" className={BOTON} onClick={onReservar}>
-        Reservar mi primera clase
+        {r.esPrueba ? "Reservar mi clase" : "Reservar mi primera clase"}
       </button>
       <button type="button" className={BOTON_SECUNDARIO} onClick={onInicio}>
         Ir al inicio
