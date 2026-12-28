@@ -172,7 +172,7 @@ describe("tienda del gimnasio", () => {
   });
 });
 
-describe("inicio: subtítulo y etiquetas de disciplinas", () => {
+describe("inicio: subtítulo", () => {
   beforeEach(() => {
     vista = "";
     window.scrollTo = vi.fn();
@@ -182,41 +182,11 @@ describe("inicio: subtítulo y etiquetas de disciplinas", () => {
     vi.restoreAllMocks();
   });
 
-  const conDisciplinas = (nombres: string[], cancelada?: string) =>
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada) => {
-      const ruta = String(entrada).replace("/api-portal/public/gimnasio/somara", "");
-      const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status });
-      if (ruta === "") return json(info);
-      if (ruta === "/yo") return json({ message: "Sin sesión" }, 401);
-      if (ruta === "/horario") {
-        const clases = nombres.map((n, i) => ({ ...clase, id: `c${i}`, disciplina: n }));
-        if (cancelada) clases.push({ ...clase, id: "x", disciplina: cancelada, estado: "CANCELADA" });
-        return json({ ...horario, clases });
-      }
-      return json([]);
-    });
-
-  const etiquetas = () => within(screen.getByRole("list", { name: "Disciplinas" })).getAllByRole("listitem").map((li) => li.textContent);
-
-  it("cambia la frase por el subtítulo y pone cada disciplina una vez, sin las canceladas", async () => {
-    conDisciplinas(["TRX", "Box", "TRX"], "Yoga");
+  it("no lista disciplinas, y sin datos de contacto no hay tarjeta", async () => {
+    api();
     render(<TiendaGimnasio />);
     expect(await screen.findByText("Reserva tu lugar en clase, compra tu paquete y administra tus reservaciones desde aquí.")).toBeTruthy();
-    expect(etiquetas()).toEqual(["TRX", "Box"]);
-  });
-
-  it("enseña hasta 6 y el resto como «+N más»", async () => {
-    conDisciplinas(["A", "B", "C", "D", "E", "F", "G", "H"]);
-    render(<TiendaGimnasio />);
-    await screen.findByText("Entrena con nosotros");
-    expect(etiquetas()).toEqual(["A", "B", "C", "D", "E", "F", "+2 más"]);
-  });
-
-  it("sin disciplinas no hay lista, y sin datos de contacto no hay tarjeta", async () => {
-    conDisciplinas([]);
-    render(<TiendaGimnasio />);
-    await screen.findByText("Entrena con nosotros");
-    expect(screen.queryByRole("list", { name: "Disciplinas" })).toBeNull();
+    expect(screen.queryByText("TRX")).toBeNull();
     expect(screen.queryByRole("region", { name: "Contacto" })).toBeNull();
   });
 });
@@ -254,7 +224,7 @@ describe("base visual: inicio, horario y paquetes", () => {
   it("sin clase de prueba no hay botón ni se promete", async () => {
     con([{ ...base, nombre: "8 clases" }]);
     render(<TiendaGimnasio />);
-    expect(await screen.findByRole("list", { name: "Disciplinas" })).toBeTruthy();
+    expect(await screen.findByText("Entrena con nosotros")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Probar una clase/ })).toBeNull();
   });
 

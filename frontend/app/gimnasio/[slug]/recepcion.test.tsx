@@ -45,7 +45,7 @@ describe("contacto del inicio", () => {
     const mapa = screen.getByRole("link", { name: /Cómo llegar/ });
     expect(mapa.getAttribute("href")).toBe("https://www.google.com/maps/search/?api=1&query=Av.%20Uno%201%20%26%202%2C%20Gdl");
     expect(mapa.getAttribute("target")).toBe("_blank");
-    expect(screen.getByText("Lun a vie · 6:00 a 21:00")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Contacto" }).textContent).toContain("Lun a vie · 6:00 a 21:00");
     expect(screen.getByRole("link", { name: "Llamar a recepción" }).getAttribute("href")).toBe("tel:+525512345678");
   });
 

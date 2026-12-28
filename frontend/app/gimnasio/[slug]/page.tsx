@@ -23,9 +23,6 @@ import { ClaseReservada, DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaq
 import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
 import { Compra, ResultadoDePagoPantalla } from "./pagar";
 
-/** Etiquetas de disciplina en el inicio antes de «+N más». */
-const MAX_DISCIPLINAS = 6;
-
 interface Datos {
   info: InfoGimnasio;
   /** null = visitante. */
@@ -373,20 +370,11 @@ export default function TiendaGimnasio() {
     const deSiempre = paquetes.filter((p) => !p.esPrueba);
     const desde = deSiempre.length ? Math.min(...deSiempre.map((p) => Number(p.precio))) : null;
     const vigencia = vigenciaComun(deSiempre);
-    const disciplinas = [...new Set(horario.clases.filter((c) => c.estado !== "CANCELADA").map((c) => c.disciplina))];
     contenido = (
       <div className="flex flex-col gap-4">
         <div className="gym-bloque">
           <h1 className="text-2xl font-extrabold">Entrena con nosotros</h1>
           <p className="text-sm font-medium">Reserva tu lugar en clase, compra tu paquete y administra tus reservaciones desde aquí.</p>
-          {disciplinas.length > 0 && (
-            <ul aria-label="Disciplinas" className="gym-etiquetas">
-              {disciplinas.slice(0, MAX_DISCIPLINAS).map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-              {disciplinas.length > MAX_DISCIPLINAS && <li>+{disciplinas.length - MAX_DISCIPLINAS} más</li>}
-            </ul>
-          )}
         </div>
         <TarjetaContacto datos={info} />
         {prueba && (

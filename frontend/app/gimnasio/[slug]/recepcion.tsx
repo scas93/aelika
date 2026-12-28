@@ -70,6 +70,9 @@ export function TarjetaRecepcion({ gimnasio, datos }: { gimnasio: string; datos:
   );
 }
 
+/** Cada mitad de la fila de dirección y horario. */
+const COLUMNA = "flex min-w-0 flex-1 basis-0 flex-col items-start gap-2 p-4";
+
 /** Los datos de contacto del inicio. Cada uno sale solo si existe; sin ninguno no se pinta nada. */
 export function TarjetaContacto({ datos }: { datos: DatosRecepcion }) {
   const { ubicacion, telefono } = datos;
@@ -77,33 +80,42 @@ export function TarjetaContacto({ datos }: { datos: DatosRecepcion }) {
   if (!ubicacion && !telefono && !horario.length) return null;
   return (
     <section aria-label="Contacto" className="gym-menu wrap-anywhere">
-      {ubicacion && (
-        <a
-          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacion)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="gym-menu__fila active:opacity-80"
-        >
-          <span className="gym-menu__icono">
-            <Icono nombre="pin" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm">{ubicacion}</span>
-            <span className="text-sm font-bold underline">Cómo llegar</span>
-          </span>
-        </a>
-      )}
-      {horario.length > 0 && (
-        <div className="gym-menu__fila !cursor-auto">
-          <span className="gym-menu__icono">
-            <Icono nombre="reloj" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[13px] text-(--apagado)">Recepción</span>
-            <span className="text-sm font-bold">
-              <Lineas lineas={horario} />
-            </span>
-          </span>
+      {(ubicacion || horario.length > 0) && (
+        // A partes iguales y con la misma altura; si solo hay uno, ocupa todo el ancho.
+        <div className="flex divide-x divide-(--linea)">
+          {ubicacion && (
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacion)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${COLUMNA} active:opacity-80`}
+            >
+              <span className="gym-menu__icono">
+                <Icono nombre="pin" />
+              </span>
+              <span className="text-sm">{ubicacion}</span>
+              <span className="text-sm font-bold underline">Cómo llegar</span>
+            </a>
+          )}
+          {horario.length > 0 && (
+            <div className={COLUMNA}>
+              <span className="gym-menu__icono">
+                <Icono nombre="reloj" />
+              </span>
+              <span className="text-[13px] text-(--apagado)">Recepción</span>
+              <span className="text-sm font-bold">
+                {horario.map((linea) => {
+                  const [dias, horas] = linea.split(" · ");
+                  // En media tarjeta la línea se parte: los días y las horas, cada uno entero.
+                  return (
+                    <span key={linea} className="block">
+                      <span className="inline-block">{dias} ·</span> <span className="inline-block">{horas}</span>
+                    </span>
+                  );
+                })}
+              </span>
+            </div>
+          )}
         </div>
       )}
       {telefono && (
