@@ -16,7 +16,11 @@ function api(rutas: Record<string, Respuesta[]>) {
     return new Response(JSON.stringify(cuerpo), { status });
   });
 }
-const no = (message: string, status = 401, extra: object = {}): Respuesta => [status, { message, ...extra }];
+// El texto es a propósito cualquiera: la pantalla decide por `tipoError`.
+const no = (tipoError: string | undefined, status = 401, extra: object = {}, message = "Texto redactado de otra forma."): Respuesta => [
+  status,
+  { message, tipoError, ...extra },
+];
 
 const pantalla = () => render(<Acceso slug="somara" gimnasio="Somara Gym" ligaAviso="/aviso" onEntrar={onEntrar} onSalir={onSalir} />);
 const casilla = (n: number) => screen.getByLabelText(`Dígito ${n}`) as HTMLInputElement;
@@ -80,7 +84,7 @@ describe("casillas del código", () => {
 
 describe("estados del código", () => {
   it("incorrecto: aviso, casillas abiertas y el aviso se quita al corregir", async () => {
-    api({ verificar: [no("Ese código no coincide. Revísalo o pide otro.")] });
+    api({ verificar: [no("CODIGO_INCORRECTO")] });
     await alCodigo();
     await enviarCodigo();
     expect(screen.getByRole("alert").textContent).toContain("Ese código no coincide");
@@ -92,11 +96,11 @@ describe("estados del código", () => {
   });
 
   it.each([
-    ["El código venció. Pide uno nuevo.", "Tu código venció"],
-    ["Este código quedó bloqueado por demasiados intentos. Pide uno nuevo.", "Agotaste tus intentos"],
-  ])("%s → casillas bloqueadas y «Pedir otro código» al terminar la cuenta", async (mensaje, titulo) => {
+    ["CODIGO_VENCIDO", "Tu código venció"],
+    ["INTENTOS_AGOTADOS", "Agotaste tus intentos"],
+  ])("%s → casillas bloqueadas y «Pedir otro código» al terminar la cuenta", async (tipo, titulo) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    api({ verificar: [no(mensaje)] });
+    api({ verificar: [no(tipo)] });
     await alCodigo();
     await enviarCodigo();
     expect(screen.getByRole("alert").textContent).toContain(titulo);
@@ -114,7 +118,7 @@ describe("estados del código", () => {
   });
 
   it("tope al pedir: aviso con el mensaje y el botón se suelta al cambiar de número", async () => {
-    api({ "pedir-codigo": [no("Se pidieron demasiados códigos. Intenta de nuevo en 1 hora o pregunta en recepción.", 429)] });
+    api({ "pedir-codigo": [no("DEMASIADAS_SOLICITUDES", 429)] });
     pantalla();
     const campo = screen.getByLabelText("Tu número de WhatsApp");
     fireEvent.change(campo, { target: { value: TEL } });
@@ -127,7 +131,7 @@ describe("estados del código", () => {
   });
 
   it("la espera entre códigos se ve como cuenta regresiva en el botón", async () => {
-    api({ "pedir-codigo": [no("Espera 42 segundos para pedir otro código.", 429, { reintentarEnSegundos: 42 })] });
+    api({ "pedir-codigo": [no("ESPERA_REENVIO", 429, { reintentarEnSegundos: 42 })] });
     pantalla();
     fireEvent.change(screen.getByLabelText("Tu número de WhatsApp"), { target: { value: TEL } });
     fireEvent.click(boton("Enviar código por WhatsApp"));
@@ -136,13 +140,56 @@ describe("estados del código", () => {
   });
 
   it("un teléfono mal escrito se dice bajo el campo", async () => {
-    api({ "pedir-codigo": [no("Escribe un teléfono mexicano de 10 dígitos.", 400)] });
+    api({ "pedir-codigo": [no("TELEFONO_INVALIDO", 400)] });
     pantalla();
     const campo = screen.getByLabelText("Tu número de WhatsApp");
     fireEvent.change(campo, { target: { value: "55" } });
     fireEvent.click(boton("Enviar código por WhatsApp"));
     await screen.findByRole("alert");
     expect(campo.getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("el tipo de error manda, no el texto", () => {
+  it("con el texto de otro estado, se muestra el estado del tipo", async () => {
+    api({ verificar: [no("CODIGO_VENCIDO", 401, {}, "Ese código no coincide. Revísalo o pide otro.")] });
+    await alCodigo();
+    await enviarCodigo();
+    expect(screen.getByRole("alert").textContent).toContain("Tu código venció");
+    expect(casilla(1).disabled).toBe(true);
+  });
+
+  it.each([
+    ["sin tipo", undefined, 401],
+    ["con un tipo desconocido", "ALGO_NUEVO", 401],
+    ["con un 500", undefined, 500],
+    ["con un 429 sin tipo", undefined, 429],
+  ])("%s: aviso genérico y la pantalla sigue en pie", async (_, tipo, status) => {
+    api({ verificar: [no(tipo, status, {}, "Internal server error: el código venció")] });
+    await alCodigo();
+    await enviarCodigo();
+    const aviso = screen.getByRole("alert").textContent;
+    expect(aviso).toContain("No pudimos continuar");
+    expect(aviso).toContain("Algo salió mal. Intenta de nuevo en unos minutos.");
+    expect(aviso).not.toContain("Internal");
+    expect(casilla(1).disabled).toBe(false);
+    expect(boton("Continuar").disabled).toBe(false);
+  });
+
+  it.each([
+    ["NOMBRE_INVALIDO", "Nombre y apellido"],
+    ["CORREO_INVALIDO", "Correo"],
+  ])("registro: un %s del servidor va bajo su campo", async (tipo, etiqueta) => {
+    api({ verificar: [[200, { paso: "REGISTRAR" }]], registro: [no(tipo, 400)] });
+    await alCodigo();
+    await enviarCodigo();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.change(screen.getByLabelText("Nombre y apellido"), { target: { value: "Ricardo Flores" } });
+    await act(async () => {
+      fireEvent.click(boton("Crear cuenta"));
+    });
+    expect(screen.getByLabelText(etiqueta).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Texto redactado de otra forma.")).toBeTruthy();
   });
 });
 
@@ -186,7 +233,7 @@ describe("registro, «¿Eres…?» y recepción", () => {
   it("si el paso venció, la salida es volver a escribir el número", async () => {
     api({
       verificar: [[200, { paso: "CONFIRMAR", nombre: "Mariana L.", pideAviso: false }]],
-      confirmar: [no("Pasó demasiado tiempo. Vuelve a escribir tu número para recibir otro código.")],
+      confirmar: [no("PASO_VENCIDO")],
     });
     await alCodigo();
     await enviarCodigo();

@@ -13,6 +13,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -25,6 +26,7 @@ import {
   type ContextoSocio,
   type SesionDeSocio,
 } from './acceso-socio.service';
+import { TipoDeValidacionFilter } from './acceso-errores';
 import {
   ConfirmarSocioDto,
   IniciarPagoDto,
@@ -84,12 +86,14 @@ export class TiendaGimnasioController {
 
   @HttpCode(200)
   @Post('acceso/pedir-codigo')
+  @UseFilters(TipoDeValidacionFilter)
   pedirCodigo(@Gimnasio() t: Tenant, @Body() dto: PedirCodigoSocioDto) {
     return this.acceso.pedirCodigo(t, dto.telefono);
   }
 
   @HttpCode(200)
   @Post('acceso/verificar')
+  @UseFilters(TipoDeValidacionFilter)
   async verificar(
     @Gimnasio() t: Tenant,
     @Body() dto: VerificarCodigoSocioDto,
@@ -117,6 +121,7 @@ export class TiendaGimnasioController {
 
   @HttpCode(200)
   @Post('acceso/confirmar')
+  @UseFilters(TipoDeValidacionFilter)
   async confirmar(
     @Gimnasio() t: Tenant,
     @Body() dto: ConfirmarSocioDto,
@@ -137,6 +142,7 @@ export class TiendaGimnasioController {
 
   @HttpCode(200)
   @Post('acceso/registro')
+  @UseFilters(TipoDeValidacionFilter)
   async registro(
     @Gimnasio() t: Tenant,
     @Body() dto: RegistrarSocioDto,

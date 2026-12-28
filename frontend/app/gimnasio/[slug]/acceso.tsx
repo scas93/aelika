@@ -7,25 +7,49 @@ import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, Campo, SUAVE, TARJETA, TITULO } 
 
 type Paso = { tipo: "telefono" } | { tipo: "codigo" } | { tipo: "confirmar"; nombre: string; pideAviso: boolean } | { tipo: "registro" } | { tipo: "recepcion" };
 
-/** Lo que salió mal. La API no manda un código por estado (salvo el 429): se distingue por su mensaje. */
+/** Lo que salió mal, según el `tipoError` de la API (docs/gimnasio.md). El texto del mensaje solo se muestra, nunca se interpreta. */
 type Falla =
   | { tipo: "incorrecto" }
   | { tipo: "vencido" }
   | { tipo: "intentos" }
   | { tipo: "espera" | "limite"; mensaje: string; telefono: string }
-  | { tipo: "campo" | "paso" | "otra"; mensaje: string };
+  | { tipo: "campo"; campo: "telefono" | "nombre" | "correo"; mensaje: string }
+  | { tipo: "paso" | "otra"; mensaje: string };
+
+const MSG_GENERICO = "Algo salió mal. Intenta de nuevo en unos minutos.";
 
 function fallaDe(e: unknown, telefono: string): Falla {
-  if (!(e instanceof TiendaGimnasioError)) return { tipo: "otra", mensaje: "Algo salió mal. Intenta de nuevo." };
+  if (!(e instanceof TiendaGimnasioError)) return { tipo: "otra", mensaje: MSG_GENERICO };
   const mensaje = e.message;
-  if (e.status === 429) return { tipo: mensaje.startsWith("Espera ") ? "espera" : "limite", mensaje, telefono };
-  if (e.status === 401) {
-    if (mensaje.includes("no coincide")) return { tipo: "incorrecto" };
-    if (mensaje.includes("venció")) return { tipo: "vencido" };
-    if (mensaje.includes("bloqueado")) return { tipo: "intentos" };
-    return { tipo: "paso", mensaje };
+  // Sin conexión no hubo respuesta: el mensaje es el de la propia tienda.
+  if (e.status === 0) return { tipo: "otra", mensaje };
+  switch (e.tipoError) {
+    case "CODIGO_INCORRECTO":
+      return { tipo: "incorrecto" };
+    case "CODIGO_VENCIDO":
+      return { tipo: "vencido" };
+    case "INTENTOS_AGOTADOS":
+      return { tipo: "intentos" };
+    case "ESPERA_REENVIO":
+      return { tipo: "espera", mensaje, telefono };
+    case "DEMASIADAS_SOLICITUDES":
+      return { tipo: "limite", mensaje, telefono };
+    case "PASO_VENCIDO":
+      return { tipo: "paso", mensaje };
+    case "TELEFONO_INVALIDO":
+      return { tipo: "campo", campo: "telefono", mensaje };
+    case "NOMBRE_INVALIDO":
+      return { tipo: "campo", campo: "nombre", mensaje };
+    case "CORREO_INVALIDO":
+      return { tipo: "campo", campo: "correo", mensaje };
+    case "CODIGO_INVALIDO":
+    case "FALTA_AVISO":
+    case "ACCESO_NO_DISPONIBLE":
+    case "SERVICIO_NO_DISPONIBLE":
+      return { tipo: "otra", mensaje };
+    default:
+      return { tipo: "otra", mensaje: MSG_GENERICO };
   }
-  return { tipo: e.status === 400 ? "campo" : "otra", mensaje };
 }
 
 const AVISOS_DE_CODIGO = {
@@ -340,8 +364,7 @@ export default function Acceso({
           },
           (f) => {
             // Un 400 de un campo va bajo ese campo.
-            if (f.tipo === "campo" && /correo/i.test(f.mensaje)) setErrores({ correo: f.mensaje });
-            else if (f.tipo === "campo" && /nombre/i.test(f.mensaje)) setErrores({ nombre: f.mensaje });
+            if (f.tipo === "campo" && f.campo !== "telefono") setErrores({ [f.campo]: f.mensaje });
             else setFalla(f.tipo === "campo" ? { tipo: "otra", mensaje: f.mensaje } : f);
           },
         );

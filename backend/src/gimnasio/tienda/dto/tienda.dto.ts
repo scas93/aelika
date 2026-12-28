@@ -10,16 +10,17 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { recortar } from '../../dto/paquete.dto';
+import { MSG_DATOS } from '../acceso-errores';
 
 export class PedirCodigoSocioDto {
-  @IsString({ message: 'Escribe tu teléfono.' })
-  @MaxLength(30, { message: 'Ese teléfono es demasiado largo.' })
+  @IsString({ message: MSG_DATOS.telefonoFalta })
+  @MaxLength(30, { message: MSG_DATOS.telefonoLargo })
   telefono: string;
 }
 
 export class VerificarCodigoSocioDto extends PedirCodigoSocioDto {
-  @IsString({ message: 'Escribe el código de 6 dígitos.' })
-  @MaxLength(6, { message: 'Escribe el código de 6 dígitos.' })
+  @IsString({ message: MSG_DATOS.codigo })
+  @MaxLength(6, { message: MSG_DATOS.codigo })
   codigo: string;
 }
 
@@ -35,22 +36,19 @@ export class ConfirmarSocioDto {
 
 export class RegistrarSocioDto {
   @Transform(recortar)
-  @IsString({ message: 'Escribe tu nombre.' })
-  @MinLength(2, { message: 'Escribe tu nombre.' })
-  @MaxLength(100, { message: 'El nombre no puede pasar de 100 caracteres.' })
+  @IsString({ message: MSG_DATOS.nombreFalta })
+  @MinLength(2, { message: MSG_DATOS.nombreFalta })
+  @MaxLength(100, { message: MSG_DATOS.nombreLargo })
   nombre: string;
 
   @IsOptional()
   @Transform(recortar)
   @ValidateIf((o: RegistrarSocioDto) => !!o.correo)
-  @IsEmail(
-    {},
-    { message: 'Ese correo no se ve bien. Revísalo o déjalo vacío.' },
-  )
-  @MaxLength(200, { message: 'El correo es demasiado largo.' })
+  @IsEmail({}, { message: MSG_DATOS.correoMal })
+  @MaxLength(200, { message: MSG_DATOS.correoLargo })
   correo?: string;
 
-  @IsBoolean({ message: 'Acepta el aviso de privacidad para continuar.' })
+  @IsBoolean({ message: MSG_DATOS.acepta })
   acepta: boolean;
 }
 

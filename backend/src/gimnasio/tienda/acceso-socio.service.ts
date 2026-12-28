@@ -1,12 +1,9 @@
 import {
-  BadRequestException,
   HttpException,
   HttpStatus,
   Inject,
   Injectable,
   Logger,
-  ServiceUnavailableException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, createHmac, randomBytes, randomUUID } from 'crypto';
 import type { Tenant } from '../../../generated/prisma/client';
@@ -17,7 +14,8 @@ import type { CodigosStore } from '../../portal/codigos-store';
 import { EnviarCodigoAccesoService } from '../../portal/enviar-codigo-acceso.service';
 import { reportarAviso } from '../../monitoreo/monitoreo';
 import { bloquearSocio, bloquearTelefono } from '../recepcion-vista';
-import { exigirTelefonoGimnasio } from '../telefono';
+import { MSG_TELEFONO, telefonoGimnasio } from '../telefono';
+import { MSG_DATOS, rechazoDeAcceso } from './acceso-errores';
 import { nombreParaConfirmar } from './nombre';
 import {
   LIMITES_SOCIO,
@@ -85,13 +83,44 @@ const espera = (segundos: number) => {
   const horas = Math.ceil(minutos / 60);
   return horas === 1 ? '1 hora' : `${horas} horas`;
 };
-const demasiados = (mensaje: string, segundos: number) =>
+const noDisponible = () =>
+  rechazoDeAcceso(
+    HttpStatus.SERVICE_UNAVAILABLE,
+    'ACCESO_NO_DISPONIBLE',
+    MSG_ACCESO_NO_DISPONIBLE,
+  );
+const pasoVencido = () =>
+  rechazoDeAcceso(HttpStatus.UNAUTHORIZED, 'PASO_VENCIDO', MSG_PASO_VENCIDO);
+const codigoBloqueado = () =>
+  rechazoDeAcceso(
+    HttpStatus.UNAUTHORIZED,
+    'INTENTOS_AGOTADOS',
+    MSG_CODIGO_BLOQUEADO,
+  );
+const faltaAviso = (mensaje: string) =>
+  rechazoDeAcceso(HttpStatus.BAD_REQUEST, 'FALTA_AVISO', mensaje);
+function exigirTelefono(entrada: string) {
+  const telefono = telefonoGimnasio(entrada);
+  if (!telefono)
+    throw rechazoDeAcceso(
+      HttpStatus.BAD_REQUEST,
+      'TELEFONO_INVALIDO',
+      MSG_TELEFONO,
+    );
+  return telefono;
+}
+const demasiados = (
+  tipoError: 'ESPERA_REENVIO' | 'DEMASIADAS_SOLICITUDES',
+  mensaje: string,
+  segundos: number,
+) =>
   new HttpException(
     {
       statusCode: HttpStatus.TOO_MANY_REQUESTS,
       message: mensaje,
       code: 'DEMASIADOS_INTENTOS',
       reintentarEnSegundos: segundos,
+      tipoError,
     },
     HttpStatus.TOO_MANY_REQUESTS,
   );
@@ -123,7 +152,11 @@ export class AccesoSocioService {
       this.logger.error(
         `Redis no responde en el acceso del socio: ${String(e)}`,
       );
-      throw new ServiceUnavailableException(MSG_SERVICIO);
+      throw rechazoDeAcceso(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'SERVICIO_NO_DISPONIBLE',
+        MSG_SERVICIO,
+      );
     }
   }
 
@@ -132,9 +165,8 @@ export class AccesoSocioService {
   }
 
   async pedirCodigo(tenant: Tenant, telefonoCrudo: string) {
-    if (!accesoDisponible(tenant))
-      throw new ServiceUnavailableException(MSG_ACCESO_NO_DISPONIBLE);
-    const telefono = exigirTelefonoGimnasio(telefonoCrudo);
+    if (!accesoDisponible(tenant)) throw noDisponible();
+    const telefono = exigirTelefono(telefonoCrudo);
     const respuesta = {
       ok: true,
       reenviarEnSegundos: LIMITES_SOCIO.esperaEntreCodigosSegundos,
@@ -151,6 +183,7 @@ export class AccesoSocioService {
         const hasta = Number(await this.store.leer(claveEspera));
         const faltan = Math.max(1, Math.ceil((hasta - Date.now()) / 1000));
         throw demasiados(
+          'ESPERA_REENVIO',
           `Espera ${espera(faltan)} para pedir otro código.`,
           faltan,
         );
@@ -252,6 +285,7 @@ export class AccesoSocioService {
       )),
     );
     throw demasiados(
+      'DEMASIADAS_SOLICITUDES',
       `Se pidieron demasiados códigos. Intenta de nuevo en ${espera(segundos)} o pregunta en recepción.`,
       segundos,
     );
@@ -263,11 +297,14 @@ export class AccesoSocioService {
     codigo: string,
     ctx: ContextoSocio,
   ): Promise<ResultadoDeAcceso> {
-    if (!accesoDisponible(tenant))
-      throw new ServiceUnavailableException(MSG_ACCESO_NO_DISPONIBLE);
-    const telefono = exigirTelefonoGimnasio(telefonoCrudo);
+    if (!accesoDisponible(tenant)) throw noDisponible();
+    const telefono = exigirTelefono(telefonoCrudo);
     if (!/^\d{6}$/.test(codigo))
-      throw new BadRequestException('Escribe el código de 6 dígitos.');
+      throw rechazoDeAcceso(
+        HttpStatus.BAD_REQUEST,
+        'CODIGO_INVALIDO',
+        MSG_DATOS.codigo,
+      );
     const resultado = await this.conAlmacen(() =>
       this.store.verificarCodigo(
         `gym:otp:${tenant.id}:${telefono}`,
@@ -276,7 +313,9 @@ export class AccesoSocioService {
       ),
     );
     if (resultado === 'INCORRECTO')
-      throw new UnauthorizedException(
+      throw rechazoDeAcceso(
+        HttpStatus.UNAUTHORIZED,
+        'CODIGO_INCORRECTO',
         'Ese código no coincide. Revísalo o pide otro.',
       );
     // El almacén borra el código al agotarlo: se deja una marca para no decir después que «venció».
@@ -285,14 +324,16 @@ export class AccesoSocioService {
       await this.conAlmacen(() =>
         this.store.escribir(bloqueo, '1', LIMITES_SOCIO.vigenciaCodigoSegundos),
       );
-      throw new UnauthorizedException(MSG_CODIGO_BLOQUEADO);
+      throw codigoBloqueado();
     }
     if (resultado === 'NO_EXISTE')
-      throw new UnauthorizedException(
-        (await this.conAlmacen(() => this.store.leer(bloqueo)))
-          ? MSG_CODIGO_BLOQUEADO
-          : 'El código venció. Pide uno nuevo.',
-      );
+      throw (await this.conAlmacen(() => this.store.leer(bloqueo)))
+        ? codigoBloqueado()
+        : rechazoDeAcceso(
+            HttpStatus.UNAUTHORIZED,
+            'CODIGO_VENCIDO',
+            'El código venció. Pide uno nuevo.',
+          );
 
     const socio = await this.db(tenant.id).socioGimnasio.findFirst({
       where: { telefono },
@@ -332,7 +373,7 @@ export class AccesoSocioService {
           this.store.leer(this.clavePase(tenantId, pase)),
         )
       : null;
-    if (!telefono) throw new UnauthorizedException(MSG_PASO_VENCIDO);
+    if (!telefono) throw pasoVencido();
     return telefono;
   }
 
@@ -358,11 +399,10 @@ export class AccesoSocioService {
     const socio = await this.db(tenant.id).$transaction(async (tx) => {
       await bloquearTelefono(tx, tenant.id, telefono);
       const s = await tx.socioGimnasio.findFirst({ where: { telefono } });
-      if (!s) throw new UnauthorizedException(MSG_PASO_VENCIDO);
+      if (!s) throw pasoVencido();
       await bloquearSocio(tx, tenant.id, s.id);
       // Quien nunca aceptó el aviso (alta de recepción) lo acepta antes de entrar; a quien ya lo hizo no se le repite.
-      if (!s.aceptoAvisoAt && acepta !== true)
-        throw new BadRequestException(MSG_AVISO);
+      if (!s.aceptoAvisoAt && acepta !== true) throw faltaAviso(MSG_AVISO);
       const ahora = new Date();
       // El nombre que capturó recepción no se toca.
       return tx.socioGimnasio.update({
@@ -389,7 +429,7 @@ export class AccesoSocioService {
   ): Promise<{ token: string }> {
     const telefono = await this.telefonoDelPase(tenant.id, pase);
     if (datos.acepta !== true)
-      throw new BadRequestException(
+      throw faltaAviso(
         'Para crear tu cuenta acepta el aviso de privacidad y confirma que eres mayor de edad.',
       );
     const id = await this.db(tenant.id).$transaction(async (tx) => {
@@ -401,7 +441,7 @@ export class AccesoSocioService {
           select: { id: true },
         })
       )
-        throw new UnauthorizedException(MSG_PASO_VENCIDO);
+        throw pasoVencido();
       const nuevo = randomUUID();
       const ahora = new Date();
       await tx.socioGimnasio.create({

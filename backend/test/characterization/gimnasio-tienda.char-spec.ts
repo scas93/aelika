@@ -409,6 +409,98 @@ describe('Gimnasio · tienda del socio', () => {
     });
   });
 
+  describe('tipo de error del acceso', () => {
+    const falla = (r: request.Response) => [r.status, r.body.tipoError];
+
+    it('cada respuesta de error dice su tipo, con el mismo código HTTP y texto, exista o no la cuenta', async () => {
+      const g = await gimnasio();
+      await g.panel().post('/gimnasio/socios', {
+        nombre: 'Mariana López',
+        telefono: TEL,
+      });
+      const OTRO = '5587654321';
+      const recorrido = async (telefono: string) => {
+        const vistas: unknown[] = [];
+        const anotar = (r: request.Response) => {
+          vistas.push({ status: r.status, ...(r.body as object) });
+          return r;
+        };
+        await pedir(g, telefono);
+        const bueno = ultimoCodigo();
+        anotar(await pedir(g, telefono));
+        for (let i = 0; i < 5; i++)
+          anotar(await verificar(g, otroCodigo(bueno), telefono));
+        for (let i = 0; i < 4; i++) {
+          avanzar(61);
+          await pedir(g, telefono);
+        }
+        avanzar(61);
+        anotar(await pedir(g, telefono));
+        avanzar(31 * 60);
+        anotar(await verificar(g, bueno, telefono));
+        return vistas;
+      };
+      const socio = await recorrido(TEL);
+      avanzar(24 * 3600);
+      const desconocido = await recorrido(OTRO);
+      expect(desconocido).toEqual(socio);
+      expect(
+        (socio as { status: number; tipoError: string }[]).map((v) => [
+          v.status,
+          v.tipoError,
+        ]),
+      ).toEqual([
+        [429, 'ESPERA_REENVIO'],
+        ...Array<unknown>(4).fill([401, 'CODIGO_INCORRECTO']),
+        [401, 'INTENTOS_AGOTADOS'],
+        [429, 'DEMASIADAS_SOLICITUDES'],
+        [401, 'CODIGO_VENCIDO'],
+      ]);
+      expect(socio[1]).toEqual({
+        status: 401,
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Ese código no coincide. Revísalo o pide otro.',
+        tipoError: 'CODIGO_INCORRECTO',
+      });
+      expect(socio[0]).toMatchObject({ code: 'DEMASIADOS_INTENTOS' });
+    });
+
+    it('también los datos mal escritos, el paso vencido, el aviso sin aceptar y el acceso apagado', async () => {
+      const g = await gimnasio();
+      expect(falla(await pedir(g, '123'))).toEqual([400, 'TELEFONO_INVALIDO']);
+      expect(falla(await pedir(g, '1'.repeat(31)))).toEqual([
+        400,
+        'TELEFONO_INVALIDO',
+      ]);
+      expect(falla(await verificar(g, '12'))).toEqual([400, 'CODIGO_INVALIDO']);
+      expect(falla(await verificar(g, '1234567'))).toEqual([
+        400,
+        'CODIGO_INVALIDO',
+      ]);
+      expect(
+        falla(await post(g, '/acceso/confirmar', { soyYo: true })),
+      ).toEqual([401, 'PASO_VENCIDO']);
+      await pedir(g);
+      const paso = cookieDe(await verificar(g, ultimoCodigo()));
+      const registro = (cuerpo: object) =>
+        post(g, '/acceso/registro', cuerpo, paso);
+      expect(falla(await registro({ nombre: 'A', acepta: true }))).toEqual([
+        400,
+        'NOMBRE_INVALIDO',
+      ]);
+      expect(
+        falla(await registro({ nombre: 'Ana', correo: 'a@b.c', acepta: true })),
+      ).toEqual([400, 'CORREO_INVALIDO']);
+      expect(falla(await registro({ nombre: 'Ana', acepta: false }))).toEqual([
+        400,
+        'FALTA_AVISO',
+      ]);
+      delete process.env.GIMNASIO_CODIGO_EN_LOG;
+      expect(falla(await pedir(g))).toEqual([503, 'ACCESO_NO_DISPONIBLE']);
+    });
+  });
+
   describe('vinculación y sesión', () => {
     it('a un socio de recepción se le pregunta solo nombre e inicial y conserva su nombre', async () => {
       const g = await gimnasio();
