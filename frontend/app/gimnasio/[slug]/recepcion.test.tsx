@@ -31,21 +31,24 @@ describe("horario de recepción", () => {
 });
 
 describe("contacto del inicio", () => {
-  it("horario corto: días abreviados y horas sin cero a la izquierda", () => {
+  it("horario corto: días abreviados, sin cero a la izquierda ni minutos en punto", () => {
     const h = semana();
     h.sabado = { abierto: true, apertura: "08:00", cierre: "14:00" };
     h.domingo = { abierto: true, apertura: "00:00", cierre: "09:30" };
-    expect(lineasCortasDeHorario(h)).toEqual(["Lun a vie · 6:00 a 21:00", "Sáb · 8:00 a 14:00", "Dom · 0:00 a 9:30"]);
+    expect(lineasCortasDeHorario(h)).toEqual(["Lun a vie · 6 a 21 h", "Sáb · 8 a 14 h", "Dom · 0 a 9:30 h"]);
     h.miercoles = { abierto: false, apertura: null, cierre: null };
-    expect(lineasCortasDeHorario(h).slice(0, 2)).toEqual(["Lun y mar · 6:00 a 21:00", "Jue y vie · 6:00 a 21:00"]);
+    expect(lineasCortasDeHorario(h).slice(0, 2)).toEqual(["Lun y mar · 6 a 21 h", "Jue y vie · 6 a 21 h"]);
   });
 
   it("con todo: mapa, horario y botón para llamar", () => {
     render(<TarjetaContacto datos={{ ubicacion: "Av. Uno 1 & 2, Gdl", telefono: "5512345678", horario: semana() }} />);
-    const mapa = screen.getByRole("link", { name: /Cómo llegar/ });
+    const mapa = screen.getByRole("link", { name: /Ver en mapa/ });
     expect(mapa.getAttribute("href")).toBe("https://www.google.com/maps/search/?api=1&query=Av.%20Uno%201%20%26%202%2C%20Gdl");
     expect(mapa.getAttribute("target")).toBe("_blank");
-    expect(screen.getByRole("region", { name: "Contacto" }).textContent).toContain("Lun a vie · 6:00 a 21:00");
+    expect(screen.getByRole("region", { name: "Contacto" }).textContent).toContain("Lun a vie · 6 a 21 h");
+    // En el inicio solo la calle y el número.
+    expect(screen.getByText("Av. Uno 1 & 2")).toBeTruthy();
+    expect(screen.queryByText("Av. Uno 1 & 2, Gdl")).toBeNull();
     expect(screen.getByRole("link", { name: "Llamar a recepción" }).getAttribute("href")).toBe("tel:+525512345678");
   });
 

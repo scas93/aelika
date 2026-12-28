@@ -35,14 +35,15 @@ export function lineasDeHorario(horario: HorarioSemana | null | undefined): stri
   });
 }
 
-const sinCero = (hora: string) => hora.replace(/^0/, "");
+/** «6» o «6:30»: sin cero a la izquierda y sin los minutos en punto. */
+const horaCorta = (hora: string) => hora.replace(/^0/, "").replace(/:00$/, "");
 
-/** «Lun a vie · 6:00 a 21:00» (la del inicio). */
+/** «Lun a vie · 6 a 21 h» (la del inicio). */
 export function lineasCortasDeHorario(horario: HorarioSemana | null | undefined): string[] {
   const corto = (i: number) => DIAS[i][1].slice(0, 3);
   return gruposDeHorario(horario).map(({ de, a, apertura, cierre }) => {
     const dias = de === a ? corto(de) : `${corto(de)} ${a - de === 1 ? "y" : "a"} ${corto(a).toLowerCase()}`;
-    return `${dias} · ${sinCero(apertura)} a ${sinCero(cierre)}`;
+    return `${dias} · ${horaCorta(apertura)} a ${horaCorta(cierre)} h`;
   });
 }
 
@@ -70,8 +71,9 @@ export function TarjetaRecepcion({ gimnasio, datos }: { gimnasio: string; datos:
   );
 }
 
-/** Cada mitad de la fila de dirección y horario. */
-const COLUMNA = "flex min-w-0 flex-1 basis-0 flex-col items-start gap-2 p-4";
+/** Cada mitad de la fila de mapa y horario: ícono a la izquierda y texto al lado. */
+const CELDA = "flex min-w-0 flex-1 basis-0 items-center gap-2 p-3";
+const ICONO_DE_CELDA = "gym-menu__icono !size-8";
 
 /** Los datos de contacto del inicio. Cada uno sale solo si existe; sin ninguno no se pinta nada. */
 export function TarjetaContacto({ datos }: { datos: DatosRecepcion }) {
@@ -88,40 +90,45 @@ export function TarjetaContacto({ datos }: { datos: DatosRecepcion }) {
               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacion)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className={`${COLUMNA} active:opacity-80`}
+              className={`${CELDA} active:opacity-80`}
             >
-              <span className="gym-menu__icono">
+              <span className={ICONO_DE_CELDA}>
                 <Icono nombre="pin" />
               </span>
-              <span className="text-sm">{ubicacion}</span>
-              <span className="text-sm font-bold underline">Cómo llegar</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-bold">Ver en mapa</span>
+                {/* Solo calle y número; la dirección completa va en el mapa. */}
+                <span className="truncate text-xs text-(--apagado)">{ubicacion.split(",")[0].trim()}</span>
+              </span>
             </a>
           )}
           {horario.length > 0 && (
-            <div className={COLUMNA}>
-              <span className="gym-menu__icono">
+            <div className={CELDA}>
+              <span className={ICONO_DE_CELDA}>
                 <Icono nombre="reloj" />
               </span>
-              <span className="text-[13px] text-(--apagado)">Recepción</span>
-              <span className="text-sm font-bold">
-                {horario.map((linea) => {
-                  const [dias, horas] = linea.split(" · ");
-                  // En media tarjeta la línea se parte: los días y las horas, cada uno entero.
-                  return (
-                    <span key={linea} className="block">
-                      <span className="inline-block">{dias} ·</span> <span className="inline-block">{horas}</span>
-                    </span>
-                  );
-                })}
+              <span className="flex min-w-0 flex-col">
+                <span className="text-xs text-(--apagado)">Recepción</span>
+                <span className="text-[13px] font-bold">
+                  {horario.map((linea) => {
+                    const [dias, horas] = linea.split(" · ");
+                    // En media tarjeta la línea se parte: los días y las horas, cada uno entero.
+                    return (
+                      <span key={linea} className="block">
+                        <span className="inline-block">{dias} ·</span> <span className="inline-block">{horas}</span>
+                      </span>
+                    );
+                  })}
+                </span>
               </span>
             </div>
           )}
         </div>
       )}
       {telefono && (
-        <div className="px-4 py-3">
-          <a href={`tel:+52${telefono}`} className={BOTON_SECUNDARIO}>
-            <span className="size-5">
+        <div className="px-3 py-2">
+          <a href={`tel:+52${telefono}`} className={`${BOTON_SECUNDARIO} !min-h-9 !text-sm`}>
+            <span className="size-4">
               <Icono nombre="telefono" />
             </span>
             Llamar a recepción
