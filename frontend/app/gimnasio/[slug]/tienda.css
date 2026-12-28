@@ -87,6 +87,7 @@
   .gym-enlace {
     align-self: flex-start; min-height: 24px; font-size: 15px; font-weight: 700; text-decoration: underline; cursor: pointer;
   }
+  .gym-enlace:disabled { color: var(--tenue); text-decoration: none; cursor: default; }
 
   .gym-tarjeta { border-radius: var(--r-m); background: var(--superficie); box-shadow: 0 0 0 1px var(--linea); padding: 16px; }
   /* Radio de la maqueta, en tinta. */
@@ -123,6 +124,14 @@
   .gym-campo input { width: 100%; min-height: 52px; padding: 0 16px; border: 1.5px solid var(--linea-fuerte); border-radius: var(--r-s); background: var(--superficie); font-size: 17px; font-weight: 500; }
   .gym-campo input:focus { border-color: var(--tinta); }
   .gym-campo input[aria-invalid="true"] { border-color: var(--rosa-texto); }
+  .gym-campo small { font-weight: 500; color: var(--apagado); }
+  .gym-campo__prefijo { position: relative; }
+  .gym-campo__prefijo > span { position: absolute; inset: 0 auto 0 16px; display: flex; align-items: center; font-size: 17px; font-weight: 600; color: var(--apagado); }
+  .gym-campo__prefijo input { padding-left: 56px; }
+  .gym-otp { display: flex; gap: 8px; }
+  .gym-otp input { width: 100%; min-width: 0; max-width: 48px; height: 60px; border: 1.5px solid var(--linea-fuerte); border-radius: var(--r-s); background: var(--superficie); text-align: center; font-size: 24px; font-weight: 700; }
+  .gym-otp input:focus { border-color: var(--tinta); }
+  .gym-otp--error input { border-color: var(--rosa-texto); }
   .gym-campo__error { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--rosa-texto); }
   .gym-campo__error svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
 

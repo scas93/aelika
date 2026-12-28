@@ -108,13 +108,30 @@ export function Atras({ onClick, a = "Atrás" }: { onClick: () => void; a?: stri
   );
 }
 
-/** Campo con su error debajo. Los demás atributos van al `input`. */
-export function Campo({ etiqueta, error, ...input }: { etiqueta: string; error?: string | null } & InputHTMLAttributes<HTMLInputElement>) {
+/** Campo con su error debajo. `prefijo` va fijo dentro del campo; los demás atributos, al `input`. */
+export function Campo({
+  etiqueta,
+  opcional,
+  prefijo,
+  error,
+  ...input
+}: { etiqueta: string; opcional?: boolean; prefijo?: string; error?: string | null } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
+  const caja = <input id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} {...input} />;
   return (
     <div className="gym-campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} {...input} />
+      <span>
+        <label htmlFor={id}>{etiqueta}</label>
+        {opcional && <small> Opcional</small>}
+      </span>
+      {prefijo ? (
+        <div className="gym-campo__prefijo">
+          <span aria-hidden="true">{prefijo}</span>
+          {caja}
+        </div>
+      ) : (
+        caja
+      )}
       {error && (
         <p id={`${id}-error`} role="alert" className="gym-campo__error">
           <Icono nombre="error" />

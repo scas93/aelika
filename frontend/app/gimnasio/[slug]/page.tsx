@@ -218,6 +218,7 @@ export default function TiendaGimnasio() {
     contenido = (
       <Acceso
         slug={slug}
+        gimnasio={info.nombre}
         ligaAviso={`${ruta}/aviso-de-privacidad`}
         onEntrar={async () => {
           // Primero se lee al socio y luego se cambia de pantalla: así no se asoma la del visitante.
@@ -409,7 +410,8 @@ export default function TiendaGimnasio() {
               {iniciales(socio.nombre)}
             </button>
           ) : (
-            info.accesoDisponible && (
+            info.accesoDisponible &&
+            vista !== "entrar" && (
               <button type="button" onClick={() => ir("entrar")} className={`${BOTON_CHICO} shrink-0`}>
                 Entrar
               </button>

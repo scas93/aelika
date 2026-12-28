@@ -7,6 +7,8 @@ export class TiendaGimnasioError extends Error {
     message: string,
     public status: number,
     public code?: string,
+    /** Solo en un 429 del acceso. */
+    public reintentarEnSegundos?: number,
   ) {
     super(message);
     this.name = "TiendaGimnasioError";
@@ -160,10 +162,10 @@ async function llamar<T>(slug: string, ruta: string, body?: unknown): Promise<T>
   } catch {
     throw new TiendaGimnasioError("No pudimos conectarnos. Revisa tu internet e intenta de nuevo.", 0);
   }
-  const cuerpo = (await res.json().catch(() => null)) as { message?: unknown; code?: string } | null;
+  const cuerpo = (await res.json().catch(() => null)) as { message?: unknown; code?: string; reintentarEnSegundos?: number } | null;
   if (!res.ok) {
     const m = Array.isArray(cuerpo?.message) ? cuerpo.message[0] : cuerpo?.message;
-    throw new TiendaGimnasioError(typeof m === "string" ? m : "Algo salió mal. Intenta de nuevo.", res.status, cuerpo?.code);
+    throw new TiendaGimnasioError(typeof m === "string" ? m : "Algo salió mal. Intenta de nuevo.", res.status, cuerpo?.code, cuerpo?.reintentarEnSegundos);
   }
   return cuerpo as T;
 }

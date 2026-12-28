@@ -145,13 +145,14 @@ describe("tienda del gimnasio", () => {
         return normal(entrada, init);
       });
       render(<TiendaGimnasio />);
-      fireEvent.change(await screen.findByLabelText(/Tu teléfono/), { target: { value: "5512345678" } });
-      fireEvent.click(screen.getByRole("button", { name: "Enviar código" }));
+      fireEvent.change(await screen.findByLabelText("Tu número de WhatsApp"), { target: { value: "5512345678" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar código por WhatsApp" }));
       expect(await screen.findByText(/\+52 55 1234 5678/)).toBeTruthy();
+      // Dentro del acceso el encabezado no repite «Entrar».
+      expect(screen.queryByRole("button", { name: "Entrar" })).toBeNull();
       expect(screen.getByRole("button", { name: "Reenviar código en 60 s" })).toBeTruthy();
-      fireEvent.change(screen.getByLabelText("Código de 6 dígitos"), { target: { value: "123456" } });
-      // El «Entrar» del formulario es el último: el primero es el del encabezado.
-      fireEvent.click(screen.getAllByRole("button", { name: "Entrar" }).at(-1)!);
+      fireEvent.change(screen.getByLabelText("Dígito 1"), { target: { value: "123456" } });
+      fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
       const si = (await screen.findByRole("button", { name: "Sí, soy yo" })) as HTMLButtonElement;
       expect(si.disabled).toBe(pideAviso);
       expect(screen.queryByRole("checkbox") !== null).toBe(pideAviso);
