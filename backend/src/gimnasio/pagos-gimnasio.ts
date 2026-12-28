@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import type Stripe from 'stripe';
 import type { Prisma } from '../../generated/prisma/client';
 import type { CompraPaqueteModel } from '../../generated/prisma/models/CompraPaquete';
 import { conflicto, revisarConCompras } from './solicitudes';
@@ -16,6 +17,30 @@ export const TIPO_COBRO_GIMNASIO = 'GIMNASIO_PAQUETE';
 /** Un intento sin pagar se cancela a las 2 horas y no cuenta en nada. */
 export const HORAS_INTENTO = 2;
 export const MINIMO_TARJETA = 10;
+
+/**
+ * Lo que Aelika retiene de un cobro (`application_fee_amount`) en los gimnasios cuyo precio ya incluye la comisión de Stripe
+ * (`GIMNASIO_COMISION_SLUGS`): la tarifa de tarjeta nacional en México, 3.6 % + $3 más IVA, sobre lo cobrado. En centavos.
+ * Para los demás, `undefined`: el gimnasio recibe todo y la comisión la paga Aelika.
+ */
+export function comisionRetenida(
+  slug: string,
+  centavos: number,
+  slugs = process.env.GIMNASIO_COMISION_SLUGS,
+): number | undefined {
+  const incluidos = (slugs ?? '').split(',').map((s) => s.trim());
+  if (!incluidos.includes(slug)) return undefined;
+  return Math.round((centavos * 0.036 + 300) * 1.16);
+}
+
+/** Si el cobro retuvo comisión, al reembolsarlo se le devuelve al gimnasio: si no, la pondría él. */
+export async function devolverComision(
+  stripe: Stripe,
+  paymentIntentId: string,
+): Promise<{ refund_application_fee?: true }> {
+  const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
+  return pi?.application_fee_amount ? { refund_application_fee: true } : {};
+}
 
 export const MSG_TARJETA_NO_DISPONIBLE =
   'Pago con tarjeta no disponible por ahora.';

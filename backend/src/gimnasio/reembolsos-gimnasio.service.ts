@@ -50,6 +50,8 @@ const idDe = (x: string | { id: string } | null | undefined) =>
  * cambia cuando Stripe confirma que el dinero se devolvió (o cuando ya había salido por otro lado y alguien pide anularlo). Todo es
  * idempotente: dos personas a la vez producen un solo reembolso y un evento repetido no cambia nada.
  */
+import { devolverComision } from './pagos-gimnasio';
+
 @Injectable()
 export class ReembolsosGimnasioService {
   private readonly logger = new Logger(ReembolsosGimnasioService.name);
@@ -163,6 +165,10 @@ export class ReembolsosGimnasioService {
               payment_intent: i.stripePaymentIntentId,
               // A la cuenta del gimnasio se le revierte la transferencia: el dinero sale de ahí.
               reverse_transfer: true,
+              ...(await devolverComision(
+                this.stripe.client,
+                i.stripePaymentIntentId,
+              )),
               metadata: { intentoId: i.id, origen: 'PANEL' },
             },
             {

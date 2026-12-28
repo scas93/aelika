@@ -34,6 +34,8 @@ import {
   revisarCompraConTarjeta,
   type MotivoReembolso,
   type TxCliente,
+  comisionRetenida,
+  devolverComision,
 } from './pagos-gimnasio';
 import type { SesionDeSocio } from './tienda/acceso-socio.service';
 
@@ -271,11 +273,14 @@ export class PagosGimnasioService {
         return await this.stripe.client.paymentIntents.retrieve(
           intento.stripePaymentIntentId,
         );
+      const centavos = Math.round(Number(intento.precio) * 100);
+      const comision = comisionRetenida(t.slug, centavos);
       const pi = await this.stripe.client.paymentIntents.create(
         {
-          amount: Math.round(Number(intento.precio) * 100),
+          amount: centavos,
           currency: 'mxn',
-          // Cobro único con tarjeta, a la cuenta del gimnasio y sin comisión de Aelika (no hay application_fee_amount).
+          // Cobro único con tarjeta, a la cuenta del gimnasio. Solo se retiene algo si su precio ya incluye la comisión de Stripe.
+          ...(comision ? { application_fee_amount: comision } : {}),
           payment_method_types: ['card'],
           transfer_data: { destination: t.stripeAccountId! },
           metadata: {
@@ -715,6 +720,10 @@ export class PagosGimnasioService {
         {
           payment_intent: intento.stripePaymentIntentId,
           reverse_transfer: true,
+          ...(await devolverComision(
+            this.stripe.client,
+            intento.stripePaymentIntentId,
+          )),
           metadata: {
             intentoId: intento.id,
             motivo: intento.motivoReembolso ?? '',

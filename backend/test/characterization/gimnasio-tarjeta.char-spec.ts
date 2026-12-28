@@ -402,6 +402,36 @@ describe('Gimnasio · pago con tarjeta', () => {
     });
   });
 
+  it('si el precio ya incluye la comisión de Stripe, Aelika la retiene y la devuelve al reembolsar', async () => {
+    const g = await gimnasio();
+    const p = await paquete(g);
+    const cookie = await entrar(g);
+    process.env.GIMNASIO_COMISION_SLUGS = `otro, ${g.tenant.slug}`;
+    try {
+      const id = await abrir(g, cookie, p);
+      const [params] = s.h.fakes.paymentIntentsCreate.mock.calls[0];
+      // (890 × 3.6 % + 3) × 1.16 = 40.65
+      expect(params).toMatchObject({
+        amount: 89000,
+        application_fee_amount: 4065,
+      });
+      // El doble de Stripe no guarda la comisión: se pone en el cobro, como la devuelve Stripe.
+      const pi = (await intento(id)).stripePaymentIntentId!;
+      s.h.fakes.piStore.get(pi).application_fee_amount = 4065;
+      // Recepción le vende un activo y uno en cola: el pago se reembolsa solo.
+      const otro = await paquete(g, { nombre: 'Otro' });
+      expect((await vender(g, otro)).status).toBe(201);
+      expect((await vender(g, otro)).status).toBe(201);
+      expect((await pagar(id)).status).toBe(200);
+      expect(s.h.fakes.refundsCreate.mock.calls[0][0]).toMatchObject({
+        reverse_transfer: true,
+        refund_application_fee: true,
+      });
+    } finally {
+      delete process.env.GIMNASIO_COMISION_SLUGS;
+    }
+  });
+
   it('crea el intento: cobra lo que vio, a la cuenta del gimnasio y sin comisión; el doble clic no crea otro', async () => {
     const g = await gimnasio();
     const p = await paquete(g);
