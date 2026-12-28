@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import LogoGimnasio from "@/components/gimnasio/logo-gimnasio";
 import { colorDeMarca, iniciales } from "@/lib/marca";
-import { lineasDeHorario } from "./recepcion";
+import { TarjetaContacto } from "./recepcion";
 import {
   api,
   dinero,
@@ -22,6 +22,9 @@ import { Horario, textosDeCompra, vigenciaComun } from "./comunes";
 import { ClaseReservada, DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
 import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
 import { Compra, ResultadoDePagoPantalla } from "./pagar";
+
+/** Etiquetas de disciplina en el inicio antes de «+N más». */
+const MAX_DISCIPLINAS = 6;
 
 interface Datos {
   info: InfoGimnasio;
@@ -370,31 +373,22 @@ export default function TiendaGimnasio() {
     const deSiempre = paquetes.filter((p) => !p.esPrueba);
     const desde = deSiempre.length ? Math.min(...deSiempre.map((p) => Number(p.precio))) : null;
     const vigencia = vigenciaComun(deSiempre);
-    const horarioRecepcion = lineasDeHorario(info.horario);
     const disciplinas = [...new Set(horario.clases.filter((c) => c.estado !== "CANCELADA").map((c) => c.disciplina))];
-    const frase = [
-      disciplinas.length ? `${disciplinas.slice(0, 3).join(", ")}${disciplinas.length > 3 ? " y más" : ""}.` : null,
-      prueba ? "Empieza con una clase de prueba." : null,
-    ]
-      .filter(Boolean)
-      .join(" ");
     contenido = (
       <div className="flex flex-col gap-4">
         <div className="gym-bloque">
           <h1 className="text-2xl font-extrabold">Entrena con nosotros</h1>
-          {frase && <p className="text-sm font-bold">{frase}</p>}
+          <p className="text-sm font-medium">Reserva tu lugar en clase, compra tu paquete y administra tus reservaciones desde aquí.</p>
+          {disciplinas.length > 0 && (
+            <ul aria-label="Disciplinas" className="gym-etiquetas">
+              {disciplinas.slice(0, MAX_DISCIPLINAS).map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+              {disciplinas.length > MAX_DISCIPLINAS && <li>+{disciplinas.length - MAX_DISCIPLINAS} más</li>}
+            </ul>
+          )}
         </div>
-        {info.ubicacion && <p className={SUAVE}>{info.ubicacion}</p>}
-        {horarioRecepcion.length > 0 && (
-          <p className={SUAVE}>
-            Horario de recepción
-            {horarioRecepcion.map((l) => (
-              <span key={l} className="block">
-                {l}
-              </span>
-            ))}
-          </p>
-        )}
+        <TarjetaContacto datos={info} />
         {prueba && (
           <button type="button" className={BOTON} onClick={() => ir("paquetes")}>
             Probar una clase · {dinero(prueba.precio)}

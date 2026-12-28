@@ -138,6 +138,9 @@
 
   .gym-avatar { display: flex; flex: none; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 50%; font-size: 12px; font-weight: 800; background: var(--marca-tinte); color: var(--marca-tinte-texto); }
   .gym-bloque { display: flex; flex-direction: column; gap: 4px; padding: 22px 18px; border-radius: var(--r-m); background: var(--marca); color: var(--marca-texto); }
+  /* Disciplinas sobre el bloque de color: solo contorno, para que el texto conserve el contraste del bloque en las cuatro marcas. */
+  .gym-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .gym-etiquetas li { max-width: 100%; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--marca-texto) 55%, transparent); font-size: 12px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 
   .gym-campo { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; }
   .gym-campo input { width: 100%; min-height: 52px; padding: 0 16px; border: 1.5px solid var(--linea-fuerte); border-radius: var(--r-s); background: var(--superficie); font-size: 17px; font-weight: 500; }

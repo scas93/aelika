@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import { lineasDeHorario, TarjetaRecepcion } from "./recepcion";
+import { lineasCortasDeHorario, lineasDeHorario, TarjetaContacto, TarjetaRecepcion } from "./recepcion";
 import { horarioSemanaVacio } from "@/lib/api";
 
 afterEach(cleanup);
@@ -27,5 +27,40 @@ describe("horario de recepción", () => {
     expect(screen.getByText("Recepción de Gym Uno")).toBeTruthy();
     expect(screen.getByText("Teléfono")).toBeTruthy();
     expect(screen.queryByText("Horario")).toBeNull();
+  });
+});
+
+describe("contacto del inicio", () => {
+  it("horario corto: días abreviados y horas sin cero a la izquierda", () => {
+    const h = semana();
+    h.sabado = { abierto: true, apertura: "08:00", cierre: "14:00" };
+    h.domingo = { abierto: true, apertura: "00:00", cierre: "09:30" };
+    expect(lineasCortasDeHorario(h)).toEqual(["Lun a vie · 6:00 a 21:00", "Sáb · 8:00 a 14:00", "Dom · 0:00 a 9:30"]);
+    h.miercoles = { abierto: false, apertura: null, cierre: null };
+    expect(lineasCortasDeHorario(h).slice(0, 2)).toEqual(["Lun y mar · 6:00 a 21:00", "Jue y vie · 6:00 a 21:00"]);
+  });
+
+  it("con todo: mapa, horario y botón para llamar", () => {
+    render(<TarjetaContacto datos={{ ubicacion: "Av. Uno 1 & 2, Gdl", telefono: "5512345678", horario: semana() }} />);
+    const mapa = screen.getByRole("link", { name: /Cómo llegar/ });
+    expect(mapa.getAttribute("href")).toBe("https://www.google.com/maps/search/?api=1&query=Av.%20Uno%201%20%26%202%2C%20Gdl");
+    expect(mapa.getAttribute("target")).toBe("_blank");
+    expect(screen.getByText("Lun a vie · 6:00 a 21:00")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Llamar a recepción" }).getAttribute("href")).toBe("tel:+525512345678");
+  });
+
+  it("cada dato sale solo si existe", () => {
+    render(<TarjetaContacto datos={{ ubicacion: null, telefono: "5512345678", horario: null }} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.queryByText("Recepción")).toBeNull();
+    cleanup();
+    render(<TarjetaContacto datos={{ ubicacion: "Calle 1", telefono: null, horario: horarioSemanaVacio() }} />);
+    expect(screen.queryByRole("link", { name: "Llamar a recepción" })).toBeNull();
+    expect(screen.queryByText("Recepción")).toBeNull();
+  });
+
+  it("sin ningún dato no se pinta nada", () => {
+    const { container } = render(<TarjetaContacto datos={{ ubicacion: null, telefono: null, horario: null }} />);
+    expect(container.innerHTML).toBe("");
   });
 });
