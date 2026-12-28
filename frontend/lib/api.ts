@@ -3058,6 +3058,9 @@ export interface AjustesGimnasio {
   direccion: string | null;
   telefono: string | null;
   horario: HorarioSemana;
+  /** Logo de la tienda y el fondo detrás de él (null = sin fondo). Se cambian con sus propias rutas. */
+  logoUrl?: string | null;
+  logoFondo?: "CLARO" | "OSCURO" | null;
 }
 
 const conCuerpo = (token: string, method: string, body?: unknown) => ({
@@ -3361,6 +3364,22 @@ export const fetchPagosGimnasio = (token: string, f: { canal: CanalDePago; desde
 export const fetchDisputasAbiertas = (token: string) => request<DisputaAbierta[]>("/gimnasio/pagos/disputas", { headers: authHeaders(token) });
 export const reembolsarPagoGimnasio = (token: string, id: string, motivo: string) =>
   request<{ estado: "REEMBOLSADO" | "ANULADO" | "EN_CURSO"; mensaje: string }>(`/gimnasio/pagos/${id}/reembolsar`, conCuerpo(token, "POST", { motivo, confirmar: true }));
+
+// Multipart: sin Content-Type manual (el navegador pone el boundary). Sin archivo solo cambia el fondo.
+export async function guardarLogoGimnasio(token: string, archivo: File | null, fondo: "CLARO" | "OSCURO" | null): Promise<AjustesGimnasio> {
+  const form = new FormData();
+  if (archivo) form.append("file", archivo);
+  form.append("fondo", fondo ?? "NINGUNO");
+  const res = await fetch(`${API_URL}/gimnasio/ajustes/logo`, { method: "POST", headers: authHeaders(token), body: form });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401) avisarSesionInvalida();
+    const message = body?.message ?? "No se pudo subir la imagen";
+    throw new ApiError(Array.isArray(message) ? message[0] : message, res.status, body?.code);
+  }
+  return body as AjustesGimnasio;
+}
+export const quitarLogoGimnasio = (token: string) => request<AjustesGimnasio>("/gimnasio/ajustes/logo", { method: "DELETE", headers: authHeaders(token) });
 
 export const fetchAjustesGimnasio = (token: string) => request<AjustesGimnasio>("/gimnasio/ajustes", { headers: authHeaders(token) });
 export const guardarAjustesGimnasio = (token: string, datos: Omit<AjustesGimnasio, "colorMarca"> & { colorMarca?: AjustesGimnasio["colorMarca"] }) =>

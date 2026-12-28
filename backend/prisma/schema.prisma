@@ -52,6 +52,12 @@ enum TipoStorefront {
 }
 
 // Color principal de la marca del negocio en su tienda (paleta de Aelika; sin verde ni color libre).
+// Fondo detrás del logo de un gimnasio en su tienda. Sin valor = sin fondo (el logo trae el suyo).
+enum FondoLogo {
+  CLARO
+  OSCURO
+}
+
 enum ColorMarca {
   AZUL
   VIOLETA
@@ -124,6 +130,8 @@ model Tenant {
   // Color principal de la tienda. null = el negocio nunca configuró su marca: se ve como TINTA y, sin logo, no muestra el
   // círculo de iniciales (así ningún negocio anterior a este campo cambia de aspecto). Ver common/marca.ts.
   colorMarca                   ColorMarca?
+  // Solo gimnasio (Ajustes › Negocio).
+  logoFondo                    FondoLogo?
   // Paso del alta autoservicio que falta por hacer (4 = «Tu marca»). null = no hay alta a medias.
   pasoAlta                     Int?
   // { lunes: { abierto, apertura: "HH:mm"|null, cierre: "HH:mm"|null }, ..., domingo: {...} }

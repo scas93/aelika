@@ -28,6 +28,8 @@ import { SolicitudesService } from './solicitudes.service';
 import { PagosGimnasioModule } from './pagos-gimnasio.module';
 import { StripeModule } from '../stripe/stripe.module';
 import { TenantService } from '../tenant/tenant.service';
+import { TenantMarcaService } from '../tenant/tenant-marca.service';
+import { R2StorageService } from '../common/r2-storage.service';
 import {
   PagosPanelController,
   ReembolsosAutomaticosController,
@@ -54,6 +56,8 @@ import {
   ],
   providers: [
     TenantService,
+    TenantMarcaService,
+    R2StorageService,
     PaquetesService,
     DisciplinasService,
     ClasesService,

@@ -149,6 +149,7 @@ export class TiendaGimnasioService {
       hayPaquetesSoloTarjeta: ocultosPorTarjeta > 0,
       nombre: t.nombre,
       logoUrl: t.logoUrl,
+      logoFondo: t.logoFondo,
       colorMarca: t.colorMarca,
       ubicacion: t.ubicacion,
       // Recepción: solo en la tienda de este gimnasio. Sin dato, null y la tienda no muestra nada.

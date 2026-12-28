@@ -14,6 +14,7 @@ import Button from "../../../_components/Button";
 import Card from "../../../_components/Card";
 import SelectorColor from "@/components/marca/selector-color";
 import { colorDeMarca } from "@/lib/marca";
+import LogoCard from "./logo-card";
 
 const HORAS = [1, 2, 4, 6, 12, 24, 48];
 
@@ -85,6 +86,7 @@ function Forma({ inicial, token }: { inicial: AjustesGimnasio; token: string }) 
         <p className={TEXTO_SUAVE}>Es el color que ven tus socios en la tienda.</p>
         <SelectorColor valor={colorDeMarca(v.colorMarca)} onChange={(c) => cambiar({ colorMarca: c })} />
       </Card>
+      <LogoCard ajustes={v} token={token} onGuardado={cambiar} />
       <Card className="flex flex-col gap-3">
         <h2 className="text-base font-bold text-admin-ink">Cancelaciones</h2>
         <p className={TEXTO_SUAVE}>Horas de anticipación para cancelar</p>

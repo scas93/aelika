@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import LogoNegocio from "@/components/marca/logo-negocio";
+import LogoGimnasio from "@/components/gimnasio/logo-gimnasio";
 import { colorDeMarca, iniciales } from "@/lib/marca";
 import { lineasDeHorario } from "./recepcion";
 import {
@@ -426,7 +426,7 @@ export default function TiendaGimnasio() {
       <header className="border-b border-(--linea) bg-(--superficie)">
         <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
           <button type="button" onClick={inicio} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-            <LogoNegocio nombre={info.nombre} logoUrl={info.logoUrl} mostrarIniciales className="size-9 text-[13px]" />
+            <LogoGimnasio nombre={info.nombre} logoUrl={info.logoUrl} fondo={info.logoFondo} />
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-sm font-bold">{info.nombre}</span>
               <span className="text-xs font-semibold text-(--apagado)">Clases y paquetes</span>

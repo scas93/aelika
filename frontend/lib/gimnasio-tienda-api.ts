@@ -25,6 +25,7 @@ export interface InfoGimnasio {
   ubicacion: string | null;
   /** Teléfono de recepción (10 dígitos) y horario; null o ausentes si el gimnasio no los capturó. */
   telefono?: string | null;
+  logoFondo?: "CLARO" | "OSCURO" | null;
   horario?: HorarioSemana | null;
   horasCancelacion: number;
   accesoDisponible: boolean;

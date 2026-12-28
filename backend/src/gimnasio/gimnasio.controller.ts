@@ -9,6 +9,8 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -18,6 +20,11 @@ import { fechaEnMexico } from '../common/horario';
 import { diaPermitido } from './lista';
 import { MSG_DIA_NO_PERMITIDO } from './lista.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { TenantMarcaService } from '../tenant/tenant-marca.service';
+import { MAX_LOGO_BYTES } from '../common/logo-image';
+import { LogoGimnasioDto } from './dto/logo.dto';
 import { RutaDeGimnasio } from './solo-gimnasio.guard';
 import { PaquetesService } from './paquetes.service';
 import { DisciplinasService } from './disciplinas.service';
@@ -148,12 +155,15 @@ export class ClasesController {
   }
 }
 
-/** Ajustes del gimnasio: nombre, color, datos de recepción y horas de cancelación. Solo Dueño. */
+/** Ajustes del gimnasio: nombre, color, logo, datos de recepción y horas de cancelación. Solo Dueño. */
 @RutaDeGimnasio()
 @Roles(Role.DUENO)
 @Controller('gimnasio/ajustes')
 export class AjustesGimnasioController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly marca: TenantMarcaService,
+  ) {}
 
   @Get()
   async obtener(@CurrentUser() user: JwtPayload) {
@@ -162,6 +172,8 @@ export class AjustesGimnasioController {
       select: {
         nombre: true,
         colorMarca: true,
+        logoUrl: true,
+        logoFondo: true,
         horasCancelacionGimnasio: true,
         ubicacion: true,
         numeroAtencion: true,
@@ -171,6 +183,8 @@ export class AjustesGimnasioController {
     return {
       nombre: t.nombre,
       colorMarca: t.colorMarca,
+      logoUrl: t.logoUrl,
+      logoFondo: t.logoFondo,
       horasCancelacion: t.horasCancelacionGimnasio,
       direccion: t.ubicacion,
       telefono: t.numeroAtencion,
@@ -191,6 +205,43 @@ export class AjustesGimnasioController {
         horasCancelacionGimnasio: dto.horasCancelacion,
         ...cambiosDeRecepcion(dto),
       },
+    });
+    return this.obtener(user);
+  }
+
+  /**
+   * Sube o reemplaza el logo y/o cambia su fondo. El archivo pasa por las mismas reglas que en los demás negocios
+   * (`TenantMarcaService`: PNG o JPG por contenido, 5 MB; el anterior se borra). Sin archivo solo cambia el fondo.
+   */
+  @Post('logo')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_LOGO_BYTES, files: 1 },
+    }),
+  )
+  async guardarLogo(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: LogoGimnasioDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    // Sin archivo y sin logo guardado no hay nada que ajustar: `subirLogo` responde «no es una imagen válida».
+    if (file || !(await this.obtener(user)).logoUrl)
+      await this.marca.subirLogo(user.tenantId, file);
+    if (dto.fondo)
+      await this.prisma.tenant.update({
+        where: { id: user.tenantId },
+        data: { logoFondo: dto.fondo === 'NINGUNO' ? null : dto.fondo },
+      });
+    return this.obtener(user);
+  }
+
+  @Delete('logo')
+  async quitarLogo(@CurrentUser() user: JwtPayload) {
+    await this.marca.quitarLogo(user.tenantId);
+    await this.prisma.tenant.update({
+      where: { id: user.tenantId },
+      data: { logoFondo: null },
     });
     return this.obtener(user);
   }

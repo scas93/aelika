@@ -1,3 +1,4 @@
+import { deflateSync, crc32 } from 'zlib';
 import request from 'supertest';
 import type { Server } from 'http';
 import { tokenFor } from './auth';
@@ -6,6 +7,22 @@ import { apiRol } from './b2b-helpers';
 
 // Gimnasio, etapa 1 (docs/gimnasio.md): paquetes, disciplinas, clases y series, ajustes y usuarios.
 // El reloj está fijo en el miércoles 2026-09-30, 10:00 de Ciudad de México.
+const bloque = (tipo: string, datos: Buffer) => {
+  const cuerpo = Buffer.concat([Buffer.from(tipo, 'latin1'), datos]);
+  const b = Buffer.alloc(cuerpo.length + 8);
+  b.writeUInt32BE(datos.length, 0);
+  cuerpo.copy(b, 4);
+  b.writeUInt32BE(crc32(cuerpo), b.length - 4);
+  return b;
+};
+/** PNG real de 1 × 1. */
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  bloque('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
+  bloque('IDAT', deflateSync(Buffer.from([0, 0, 0, 0]))),
+  bloque('IEND', Buffer.alloc(0)),
+]);
+
 describe('Gimnasio · catálogo', () => {
   const s = usarSuite();
   const CODIGO = 'TIPO_NEGOCIO_NO_SOPORTADO';
@@ -576,6 +593,8 @@ describe('Gimnasio · catálogo', () => {
       horasCancelacion: 12,
       direccion: null,
       telefono: null,
+      logoUrl: null,
+      logoFondo: null,
       horario: expect.objectContaining({
         lunes: { abierto: false, apertura: null, cierre: null },
       }),
@@ -679,6 +698,77 @@ describe('Gimnasio · catálogo', () => {
       telefono: null,
       horario: null,
     });
+  });
+
+  it('ajustes: logo del gimnasio; solo el Dueño, mismas reglas de archivo, reemplazar y quitar borran el anterior', async () => {
+    const g = await gimnasio();
+    const { id, slug } = g.tenant;
+    await s.h.prisma.tenant.update({
+      where: { id },
+      data: { estadoTienda: 'PUBLICADA' },
+    });
+    const anon = () => request(s.h.app.getHttpServer() as Server);
+    const tienda = async () =>
+      (await anon().get(`/public/gimnasio/${slug}`)).body;
+    const subir = (
+      rol: (typeof ROLES)[number],
+      archivo?: Buffer,
+      fondo?: string,
+    ) => {
+      const peticion = anon()
+        .post('/gimnasio/ajustes/logo')
+        .set(
+          'Authorization',
+          `Bearer ${tokenFor(s.h.jwt, g.usuarios[rol], id, rol)}`,
+        );
+      if (fondo) void peticion.field('fondo', fondo);
+      if (archivo) void peticion.attach('file', archivo, 'logo.png');
+      return peticion;
+    };
+    expect(await tienda()).toMatchObject({ logoUrl: null, logoFondo: null });
+
+    for (const rol of ['GERENTE', 'OPERADOR'] as const) {
+      expect((await subir(rol, PNG)).status).toBe(403);
+      expect((await g.api(rol).delete('/gimnasio/ajustes/logo')).status).toBe(
+        403,
+      );
+    }
+    for (const archivo of [
+      PNG.subarray(0, 30),
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+    ])
+      expect((await subir('DUENO', archivo)).status).toBe(400);
+    expect(
+      (await subir('DUENO', Buffer.alloc(5 * 1024 * 1024 + 10))).status,
+    ).toBe(413);
+    expect((await subir('DUENO', undefined, 'OSCURO')).status).toBe(400);
+    expect((await subir('DUENO', PNG, 'ROJO')).status).toBe(400);
+    expect(s.h.fakes.r2Subir).not.toHaveBeenCalled();
+
+    const primero = (await subir('DUENO', PNG, 'OSCURO')).body;
+    expect(primero).toMatchObject({ logoFondo: 'OSCURO' });
+    expect(primero.logoUrl).toContain(`/logos/${id}/`);
+    expect(await tienda()).toMatchObject({
+      logoUrl: primero.logoUrl,
+      logoFondo: 'OSCURO',
+    });
+    // Solo el fondo: no se vuelve a subir nada.
+    expect((await subir('DUENO', undefined, 'NINGUNO')).body).toMatchObject({
+      logoUrl: primero.logoUrl,
+      logoFondo: null,
+    });
+    expect(s.h.fakes.r2Subir).toHaveBeenCalledTimes(1);
+
+    const segundo = (await subir('DUENO', PNG)).body.logoUrl as string;
+    expect(segundo).not.toBe(primero.logoUrl);
+    expect(s.h.fakes.r2Borrar).toHaveBeenCalledWith(
+      primero.logoUrl,
+      `logos/${id}/`,
+    );
+    const quitado = await g.api().delete('/gimnasio/ajustes/logo');
+    expect(quitado.body).toMatchObject({ logoUrl: null, logoFondo: null });
+    expect(s.h.fakes.r2Borrar).toHaveBeenCalledWith(segundo, `logos/${id}/`);
+    expect(await tienda()).toMatchObject({ logoUrl: null, logoFondo: null });
   });
 
   it('usuarios: el Dueño crea Operador o Gerente (no otro Dueño) y los desactiva', async () => {
