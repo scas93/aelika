@@ -15,58 +15,11 @@ import {
 import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, FilaMenu, Filas, Menu, Pildora, Resultado, SUAVE, TARJETA, TITULO, type TonoPildora } from "./ui";
 import { iniciales } from "@/lib/marca";
 import type { TextosDeCompra } from "./comunes";
+import { ProximaClase, TarjetaPaquete } from "./paquete";
 
 const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message : "Algo salió mal. Intenta de nuevo.");
 
 const clasesDe = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`;
-
-const ESTADO_PAQUETE: Partial<Record<Socio["estadoPaquete"], [string, TonoPildora]>> = {
-  ACTIVO: ["Activo", "exito"],
-  POR_VENCER: ["Por vencer", "violeta"],
-  VENCIDO: ["Vencido", "rosa"],
-  SIN_CLASES: ["Sin clases", "rosa"],
-  PRUEBA: ["Prueba", "marca"],
-};
-
-function ChipEstado({ socio }: { socio: Socio }) {
-  const estado = ESTADO_PAQUETE[socio.estadoPaquete];
-  return estado ? (
-    <span className="self-start">
-      <Pildora tono={estado[1]}>{estado[0]}</Pildora>
-    </span>
-  ) : null;
-}
-
-function TarjetaPaquete({ socio, textos }: { socio: Socio; textos: TextosDeCompra }) {
-  const p = socio.paquete;
-  if (!p)
-    return (
-      <div className={`${TARJETA} flex flex-col gap-1`}>
-        <ChipEstado socio={socio} />
-        <span className="font-semibold">{socio.tuvoPaquete ? "Tu paquete venció" : "Todavía no tienes paquete"}</span>
-        <span className={SUAVE}>{textos.sinPaquete}</span>
-      </div>
-    );
-  const total = p.clasesTotales ?? 0;
-  return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-(--marca-tarjeta) p-4">
-      <ChipEstado socio={socio} />
-      <span className="text-sm font-bold tracking-widest text-(--marca-tinte-texto) uppercase">{p.nombre}</span>
-      <span className="text-4xl font-extrabold">
-        {p.ilimitado ? "Ilimitado" : p.clasesRestantes}
-        {!p.ilimitado && <span className="text-base font-bold"> {p.clasesRestantes === 1 ? "clase disponible" : "clases disponibles"}</span>}
-      </span>
-      {!p.ilimitado && total > 0 && (
-        <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-white">
-          <span className="block h-full bg-marca" style={{ width: `${Math.min(100, (100 * (p.clasesRestantes ?? 0)) / total)}%` }} />
-        </span>
-      )}
-      <span className={SUAVE}>Vence el {fechaConAnio(p.venceEl)}</span>
-      {p.vigenciaExtendida && <span className="text-sm text-(--exito)">Se amplió porque el gimnasio canceló una clase.</span>}
-      {!p.ilimitado && p.clasesRestantes === 0 && <span className={SUAVE}>{textos.otro}</span>}
-    </div>
-  );
-}
 
 /** Las de hoy en adelante que canceló el gimnasio. */
 const canceladasPorElGimnasio = (socio: Socio) =>
@@ -109,11 +62,10 @@ export function InicioSocio({
   socio: Socio;
   textos: TextosDeCompra;
   ir: (vista: string) => void;
-  /** La tarjeta de lo que pidió (pendiente o caducada), si hay. */
+  /** La tarjeta de lo que pidió y caducó, si hay. */
   solicitud?: React.ReactNode;
 }) {
   const proximas = socio.reservaciones.filter((r) => r.porVenir);
-  const proxima = proximas[0];
   return (
     <div className="flex flex-col gap-3">
       <h1 className={TITULO}>Hola, {socio.nombre.split(" ")[0]}</h1>
@@ -123,25 +75,10 @@ export function InicioSocio({
           {socio.pagoReembolsado.mensaje}
         </Aviso>
       )}
-      {solicitud}
-      {/* Sin paquete y con algo pedido, la tarjeta de lo pedido dice todo. */}
-      {(socio.paquete || !socio.solicitud) && <TarjetaPaquete socio={socio} textos={textos} />}
-      {!socio.paquete && !socio.solicitud && (
-        <button type="button" className={BOTON_SECUNDARIO} onClick={() => ir("paquetes")}>
-          Ver paquetes
-        </button>
-      )}
-      {proxima && (
-        <div className={`${TARJETA} flex flex-col`}>
-          <span className={SUAVE}>Tu próxima clase</span>
-          <span className="font-semibold">
-            {proxima.disciplina} · {fechaLarga(proxima.fecha)}
-          </span>
-          <span className={SUAVE}>
-            {proxima.hora} · Instructor {proxima.instructor}
-          </span>
-        </div>
-      )}
+      {/* La pendiente ya la dice la tarjeta del paquete; aquí solo va la que caducó. */}
+      {socio.solicitud?.estado === "CADUCADA" && solicitud}
+      {(socio.paquete || socio.solicitud?.estado !== "CADUCADA") && <TarjetaPaquete socio={socio} textos={textos} ir={ir} />}
+      <ProximaClase reservacion={proximas[0]} puedeReservar={socio.puedeReservar} ir={ir} />
       <Menu>
         <FilaMenu icono="calendario" titulo="Reservar clase" detalle="Elige día, hora e instructor" onClick={() => ir("reservar")} />
         <FilaMenu
@@ -151,7 +88,6 @@ export function InicioSocio({
           onClick={() => ir("reservaciones")}
         />
         <FilaMenu icono="estrella" titulo="Comprar paquete" detalle={textos.menu} onClick={() => ir("paquetes")} />
-        <FilaMenu icono="llave" titulo="Mi paquete" detalle="Saldo, vigencia y paquete en cola" onClick={() => ir("paquete")} />
       </Menu>
     </div>
   );
@@ -598,29 +534,19 @@ export function MiPaquete({
   ir: (vista: string) => void;
   textos: TextosDeCompra;
 }) {
-  const cola = socio.enCola;
+  const p = socio.paquete;
+  // Si la tarjeta ya trae su botón (sin paquete, sin clases o con algo pendiente), no se repite abajo.
+  const conBoton = !p || (!p.ilimitado && p.clasesRestantes === 0) || socio.solicitud?.estado === "PENDIENTE";
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} />
       <h1 className={TITULO}>Mi paquete</h1>
-      <TarjetaPaquete socio={socio} textos={textos} />
-      {cola && (
-        <div className={`${TARJETA} flex flex-col gap-1`}>
-          <span className="text-sm font-semibold text-(--apagado)">En cola</span>
-          <span className="font-semibold">{cola.nombre}</span>
-          <span className={SUAVE}>
-            {cola.clases === null ? "Clases ilimitadas" : clasesDe(cola.clases)} · {cola.vigenciaDias} días
-          </span>
-          {cola.empiezaComoMaximoEl && (
-            <span className={SUAVE}>
-              Empieza como máximo el {fechaConAnio(cola.empiezaComoMaximoEl)}, o antes si se agotan las clases.
-            </span>
-          )}
-        </div>
+      <TarjetaPaquete socio={socio} textos={textos} ir={ir} grande />
+      {!conBoton && (
+        <button type="button" className={BOTON_SECUNDARIO} onClick={() => ir("paquetes")}>
+          Ver paquetes
+        </button>
       )}
-      <button type="button" className={BOTON_SECUNDARIO} onClick={() => ir("paquetes")}>
-        Ver paquetes
-      </button>
     </div>
   );
 }

@@ -63,7 +63,7 @@ export function Aviso({
   );
 }
 
-export type TonoPildora = "exito" | "rosa" | "violeta" | "neutro" | "marca";
+export type TonoPildora = "exito" | "rosa" | "violeta" | "neutro" | "marca" | "ambar";
 
 export function Pildora({ tono, children }: { tono: TonoPildora; children: ReactNode }) {
   return <span className={`gym-pildora gym-pildora--${tono}`}>{children}</span>;

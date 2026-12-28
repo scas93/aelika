@@ -130,6 +130,7 @@
   .gym-pildora--rosa { background: var(--rosa-fondo); color: var(--rosa-texto); }
   .gym-pildora--violeta { background: var(--violeta-fondo); color: var(--violeta-texto); }
   .gym-pildora--neutro { background: var(--hundido); color: var(--apagado); }
+  .gym-pildora--ambar { background: #fff0d1; color: #8a5200; }
   .gym-pildora--marca { background: var(--marca-tinte); color: var(--marca-tinte-texto); }
 
   .gym-menu { overflow: hidden; border-radius: var(--r-m); background: var(--superficie); box-shadow: 0 0 0 1px var(--linea); }

@@ -106,47 +106,19 @@ function CancelarSolicitud({
   );
 }
 
-/** Lo que pidió, en el inicio: pendiente de pago o caducada. */
-export function TarjetaSolicitud({
-  slug,
-  socio,
-  onCambiar,
-  onPedirDeNuevo,
-  onCancelada,
-  onError,
-}: {
-  slug: string;
-  socio: Socio;
-  onCambiar: () => void;
-  onPedirDeNuevo: (paqueteId: string) => void;
-  onCancelada: () => Promise<void>;
-  onError: (e: unknown) => void;
-}) {
+/** La solicitud que caducó, en el inicio (la pendiente se ve en la tarjeta del paquete). */
+export function TarjetaSolicitud({ socio, onPedirDeNuevo }: { socio: Socio; onPedirDeNuevo: (paqueteId: string) => void }) {
   const s = socio.solicitud;
-  if (!s) return null;
-  if (s.estado === "CADUCADA")
-    return (
-      <div className="flex flex-col gap-3">
-        <Resumen s={s} chip={["Caducada", "rosa"]} fecha={["Caducó el", fechaConAnio(s.pagarAntesDel)]} />
-        <Aviso tipo="alerta" titulo="Tu solicitud caducó">
-          No se hizo ningún cobro. Si todavía quieres este paquete, pídelo de nuevo.
-        </Aviso>
-        <button type="button" className={BOTON} onClick={() => onPedirDeNuevo(s.paqueteId)}>
-          Pedir de nuevo
-        </button>
-      </div>
-    );
+  if (s?.estado !== "CADUCADA") return null;
   return (
     <div className="flex flex-col gap-3">
-      <Resumen s={s} chip={PENDIENTE} fecha={antesDel(s)} />
-      <Aviso tipo="info" titulo={`Págalo en recepción a más tardar el ${fechaConAnio(s.pagarAntesDel)}`}>
-        Recepción confirma tu pago y tu paquete se activa en ese momento.{" "}
-        {socio.puedeReservar ? "Mientras tanto sigues reservando con tu paquete actual." : "Hasta entonces no puedes reservar clases."}
+      <Resumen s={s} chip={["Caducada", "rosa"]} fecha={["Caducó el", fechaConAnio(s.pagarAntesDel)]} />
+      <Aviso tipo="alerta" titulo="Tu solicitud caducó">
+        No se hizo ningún cobro. Si todavía quieres este paquete, pídelo de nuevo.
       </Aviso>
-      <button type="button" className={BOTON_SECUNDARIO} onClick={onCambiar}>
-        Cambiar paquete
+      <button type="button" className={BOTON} onClick={() => onPedirDeNuevo(s.paqueteId)}>
+        Pedir de nuevo
       </button>
-      <CancelarSolicitud slug={slug} solicitud={s} onCancelada={onCancelada} onError={onError} />
     </div>
   );
 }

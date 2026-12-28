@@ -363,15 +363,11 @@ export default function TiendaGimnasio() {
         solicitud={
           socio.solicitud && (
             <TarjetaSolicitud
-              slug={slug}
               socio={socio}
-              onCambiar={() => ir("cambiar")}
               onPedirDeNuevo={(id) => {
                 setPaqueteInicial(id);
                 ir("paquetes");
               }}
-              onCancelada={alCancelar}
-              onError={alFallar}
             />
           )
         }

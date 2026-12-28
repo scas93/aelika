@@ -384,7 +384,8 @@ describe("pedir un paquete (etapa 4b)", () => {
     expect(await screen.findByText("Pendiente de pago")).toBeTruthy();
     expect(screen.getAllByText(/a más tardar el 2 de octubre de 2026/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/antes del/)).toBeNull();
-    expect(screen.queryByText("Todavía no tienes paquete")).toBeNull();
+    expect(screen.queryByText("Aún no tienes un paquete")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ver solicitud" })).toBeTruthy();
     cleanup();
     vi.restoreAllMocks();
     con({ ...pedida, estado: "CADUCADA" });
