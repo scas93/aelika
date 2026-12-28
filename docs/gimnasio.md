@@ -152,7 +152,7 @@ Reportes: ventas por periodo y origen (por fecha de confirmación, sin anuladas)
 
 ## Tienda del socio (etapa 4a)
 
-Pantallas en `frontend/app/gimnasio/[slug]/` (en el host de la tienda, `pide.aelika.com/{slug}`); API en `/public/gimnasio/:slug` (`backend/src/gimnasio/tienda/`). Pedir un paquete está en la sección siguiente. No incluye tarjeta, clase de prueba ni avisos (etapas 5 y 6).
+Pantallas en `frontend/app/gimnasio/[slug]/` (en el host de la tienda, `pide.aelika.com/{slug}`); API en `/public/gimnasio/:slug` (`backend/src/gimnasio/tienda/`). Pedir un paquete está en la sección siguiente. No incluye tarjeta, clase de prueba ni avisos (etapas 5 y 6). El encabezado queda fijo arriba y cada pantalla abre al inicio, también con «atrás» o al recargar (el navegador no restaura el desplazamiento).
 
 - **Publicar:** solo el operador de la plataforma, `POST /platform/tenants/:idOSlug/publicar` (llave `X-Platform-Key`), solo para gimnasios, idempotente y **sin arrancar la prueba gratis** ni tocar el plan. No hay botón en el panel ni forma de despublicar.
 - **Proxy:** `GET /public/tenants/:slug` sigue en 404 para un gimnasio; si está publicado, el cuerpo trae `tipoStorefront: "GIMNASIO"` y solo con eso `frontend/proxy.ts` manda a `/gimnasio`.

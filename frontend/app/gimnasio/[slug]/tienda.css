@@ -55,6 +55,8 @@
 @layer components {
   .gym {
     min-height: 100vh;
+    /* En el celular, 100vh es más alto que lo visible: sobraba desplazamiento aun en pantallas cortas. */
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     background: var(--fondo);

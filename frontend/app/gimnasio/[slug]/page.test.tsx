@@ -172,6 +172,31 @@ describe("tienda del gimnasio", () => {
   });
 });
 
+describe("cada pantalla abre arriba", () => {
+  beforeEach(() => {
+    vista = "";
+    window.scrollTo = vi.fn();
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("sube al cargar y al cambiar de pantalla (también con «atrás»), sin que el navegador restaure la posición", async () => {
+    api();
+    const { rerender, unmount } = render(<TiendaGimnasio />);
+    await screen.findByText("Entrena con nosotros");
+    expect(window.history.scrollRestoration).toBe("manual");
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    vi.mocked(window.scrollTo).mockClear();
+    // «Atrás» y «adelante» solo cambian la dirección: nadie llama a `ir`.
+    vista = "horario";
+    rerender(<TiendaGimnasio />);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    unmount();
+  });
+});
+
 describe("inicio: subtítulo", () => {
   beforeEach(() => {
     vista = "";

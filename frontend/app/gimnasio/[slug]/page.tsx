@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import LogoGimnasio from "@/components/gimnasio/logo-gimnasio";
 import { colorDeMarca, iniciales } from "@/lib/marca";
@@ -83,12 +83,24 @@ export default function TiendaGimnasio() {
     };
   }, [slug]);
 
+  // Cada pantalla abre arriba. El navegador, por su cuenta, devolvería el desplazamiento anterior al usar «atrás» o recargar.
+  useEffect(() => {
+    const antes = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.history.scrollRestoration = antes;
+    };
+  }, []);
+  const cargado = datos !== null;
+  useLayoutEffect(() => {
+    if (cargado) window.scrollTo(0, 0);
+  }, [vista, cargado]);
+
   // Las pantallas viven en `?v=`, así el botón «atrás» del celular funciona.
   const ir = useCallback(
     (destino: string) => {
       setMensaje(null);
       window.history.pushState(null, "", destino === "inicio" ? ruta : `${ruta}?v=${destino}`);
-      window.scrollTo(0, 0);
       // Lugares y saldo cambian mientras se navega.
       void recargar();
     },
@@ -405,7 +417,8 @@ export default function TiendaGimnasio() {
 
   return (
     <div data-marca={colorDeMarca(info.colorMarca)} data-claro className="gym">
-      <header className="border-b border-(--linea) bg-(--superficie)">
+      {/* Fijo arriba; los diálogos (z-10) lo cubren. */}
+      <header className="sticky top-0 z-[5] border-b border-(--linea) bg-(--superficie)">
         <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
           <button type="button" onClick={inicio} className="flex min-w-0 flex-1 items-center gap-3 text-left">
             <LogoGimnasio nombre={info.nombre} logoUrl={info.logoUrl} fondo={info.logoFondo} />

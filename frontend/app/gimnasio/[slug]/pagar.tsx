@@ -219,7 +219,7 @@ export function Compra({
             : "Este paquete se paga en recepción."}
       </p>
       {rechazo && (
-        <div ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
+        <div className="scroll-mt-20" ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
           <Aviso tipo="error" role="alert" titulo="No pudimos cobrar tu tarjeta">
             {rechazo} No se hizo ningún cargo.
           </Aviso>
