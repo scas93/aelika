@@ -18,7 +18,7 @@ import {
 import Acceso from "./acceso";
 import { Atras, Aviso, BOTON, BOTON_CHICO, BOTON_SECUNDARIO, FilaMenu, Menu, Pie, SUAVE, TARJETA, TITULO } from "./ui";
 import { Horario, textosDeCompra, vigenciaComun } from "./comunes";
-import { DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
+import { ClaseReservada, DetalleClase, DetalleClaseVisitante, InicioSocio, MiPaquete, Reservaciones } from "./socio";
 import { ElegirPaquete, PagarEnRecepcion, SolicitudExistente, TarjetaSolicitud } from "./pedir";
 import { Compra, ResultadoDePagoPantalla } from "./pagar";
 
@@ -115,6 +115,8 @@ export default function TiendaGimnasio() {
   const { info, socio, horario, paquetes } = datos;
   const inicio = () => ir("inicio");
   const clase: ClaseTienda | undefined = horario.clases.find((c) => c.id === claseId);
+  // Solo si de verdad la tiene reservada: la dirección por sí sola no basta.
+  const reservada = horario.clases.find((c) => c.id === parametros.get("c") && c.reservacionId);
 
   async function salir() {
     try {
@@ -244,11 +246,11 @@ export default function TiendaGimnasio() {
         clase={clase}
         socio={socio}
         onAtras={() => ir("reservar")}
+        ir={ir}
         onReservada={async () => {
-          // El saldo y la reservación nuevos ya puestos al llegar al inicio.
+          // El saldo y la reservación nuevos ya puestos al llegar a «Clase reservada».
           await recargar();
-          ir("inicio");
-          setMensaje({ texto: `Reservaste ${clase.disciplina} a las ${clase.hora}.`, tipo: "exito" });
+          ir(`reservada&c=${clase.id}`);
         }}
         onError={alFallar}
       />
@@ -257,10 +259,15 @@ export default function TiendaGimnasio() {
     contenido = (
       <DetalleClaseVisitante
         clase={clase}
+        horasCancelacion={info.horasCancelacion}
+        hayPrueba={paquetes.some((p) => p.esPrueba)}
+        onPaquetes={() => ir("paquetes")}
         onAtras={() => ir("horario")}
         onEntrar={info.accesoDisponible ? () => ir("entrar") : undefined}
       />
     );
+  else if (socio && vista === "reservada" && reservada)
+    contenido = <ClaseReservada clase={reservada} socio={socio} onInicio={inicio} />;
   else if (socio && vista === "reservaciones")
     contenido = (
       <Reservaciones

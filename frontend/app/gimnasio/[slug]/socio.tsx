@@ -12,7 +12,8 @@ import {
   type ReservacionSocio,
   type Socio,
 } from "@/lib/gimnasio-tienda-api";
-import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, FilaMenu, Menu, Pildora, SUAVE, TARJETA, TITULO, type TonoPildora } from "./ui";
+import { Atras, Aviso, BOTON, BOTON_SECUNDARIO, FilaMenu, Filas, Menu, Pildora, Resultado, SUAVE, TARJETA, TITULO, type TonoPildora } from "./ui";
+import { iniciales } from "@/lib/marca";
 import type { TextosDeCompra } from "./comunes";
 
 const mensajeDe = (e: unknown) => (e instanceof TiendaGimnasioError ? e.message : "Algo salió mal. Intenta de nuevo.");
@@ -67,10 +68,16 @@ function TarjetaPaquete({ socio, textos }: { socio: Socio; textos: TextosDeCompr
   );
 }
 
-/** Todavía no hay avisos por WhatsApp: lo que el gimnasio canceló o movió se dice aquí, arriba de todo. */
+/** Las de hoy en adelante que canceló el gimnasio. */
+const canceladasPorElGimnasio = (socio: Socio) =>
+  socio.reservaciones.filter(
+    (r) => r.fecha >= socio.hoy && (r.estado === "CLASE_CANCELADA" || (r.estado === "CANCELADA_DEVUELTA" && r.canceladaPorElGimnasio)),
+  );
+
+/** Todavía no hay avisos por WhatsApp: lo que el gimnasio canceló o movió se dice en el inicio, arriba de todo. */
 function CambiosDelGimnasio({ socio }: { socio: Socio }) {
   const porVenir = socio.reservaciones.filter((r) => r.fecha >= socio.hoy);
-  const canceladas = porVenir.filter((r) => r.estado === "CLASE_CANCELADA" || (r.estado === "CANCELADA_DEVUELTA" && r.canceladaPorElGimnasio));
+  const canceladas = canceladasPorElGimnasio(socio);
   const movidas = porVenir.filter((r) => r.cambioDeHorario);
   return (
     <>
@@ -150,51 +157,91 @@ export function InicioSocio({
   );
 }
 
-function DatosClase({ clase }: { clase: ClaseTienda }) {
-  const filas: [string, string][] = [
-    ["Día", fechaLarga(clase.fecha)],
-    ["Hora", `${clase.hora} a ${clase.horaFin}`],
-    ["Instructor", clase.instructor],
-    ["Lugares", String(clase.disponibles)],
-  ];
+/** Los datos de la clase. `filaFinal` cambia «Lugares» por lo que explica un rechazo. */
+function DatosClase({ clase, filaFinal }: { clase: ClaseTienda; filaFinal?: [string, string] }) {
   return (
-    <dl className={`${TARJETA} flex flex-col gap-2`}>
-      {filas.map(([k, v]) => (
-        <div key={k} className="flex justify-between gap-3">
-          <dt className={SUAVE}>{k}</dt>
-          <dd className="text-sm font-semibold first-letter:uppercase">{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <Filas
+      filas={[
+        ["Día", <Dia key="d" fecha={clase.fecha} />],
+        ["Hora", `${clase.hora} a ${clase.horaFin}`],
+        ["Instructor", clase.instructor],
+        filaFinal ?? ["Lugares", String(clase.disponibles)],
+      ]}
+    />
   );
 }
+
+const Dia = ({ fecha }: { fecha: string }) => <span className="inline-block first-letter:uppercase">{fechaLarga(fecha)}</span>;
 
 /** Lo que ve un visitante al tocar una clase. Sin `onEntrar` (no hay forma de mandar el código) se le manda a recepción. */
 export function DetalleClaseVisitante({
   clase,
+  horasCancelacion,
+  hayPrueba,
   onAtras,
   onEntrar,
+  onPaquetes,
 }: {
   clase: ClaseTienda;
+  horasCancelacion: number;
+  hayPrueba: boolean;
   onAtras: () => void;
   onEntrar?: () => void;
+  onPaquetes: () => void;
 }) {
+  const llena = clase.estado === "LLENA";
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} a="Horario" />
       <h1 className={TITULO}>{clase.disciplina}</h1>
       <DatosClase clase={clase} />
-      {clase.estado === "LLENA" && <Aviso tipo="alerta">Esta clase está llena.</Aviso>}
-      {onEntrar ? (
-        <button type="button" className={BOTON} onClick={onEntrar}>
-          Entra para reservar
-        </button>
+      {llena ? (
+        <>
+          <Aviso tipo="alerta" titulo="Esta clase está llena">
+            Ya no quedan lugares.
+          </Aviso>
+          <button type="button" className={BOTON} onClick={onAtras}>
+            Ver otras clases
+          </button>
+        </>
+      ) : onEntrar ? (
+        <>
+          <Aviso tipo="info" titulo="Necesitas un paquete para reservar">
+            Reservar gasta una clase de tu paquete.{hayPrueba && " Puedes empezar con una clase de prueba."}
+          </Aviso>
+          <button type="button" className={BOTON} onClick={onPaquetes}>
+            Elegir paquete
+          </button>
+          <button type="button" className={BOTON_SECUNDARIO} onClick={onEntrar}>
+            Ya soy socio · Entrar
+          </button>
+        </>
       ) : (
         <Aviso tipo="info">Para reservar, pregunta en recepción.</Aviso>
       )}
+      <p className={`${SUAVE} text-center`}>{textoCancelacion(horasCancelacion)}</p>
     </div>
   );
 }
+
+interface Motivo {
+  codigo: string;
+  /** Lo que dijo el servidor; si la pantalla ya sabía que no procede, va vacío. */
+  mensaje?: string;
+}
+
+/** Los códigos con los que el servidor dice que esta clase ya no se puede reservar (lo demás se puede reintentar). */
+const RECHAZOS = new Set([
+  "YA_RESERVADA",
+  "MISMA_HORA",
+  "CLASE_LLENA",
+  "CLASE_CANCELADA",
+  "CLASE_EMPEZADA",
+  "FUERA_DE_VENTANA",
+  "SIN_PAQUETE",
+  "CLASE_FUERA_DE_VIGENCIA",
+  "SIN_SALDO",
+]);
 
 export function DetalleClase({
   slug,
@@ -204,6 +251,7 @@ export function DetalleClase({
   onAtras,
   onReservada,
   onError,
+  ir,
 }: {
   slug: string;
   clase: ClaseTienda;
@@ -212,18 +260,25 @@ export function DetalleClase({
   onAtras: () => void;
   onReservada: () => Promise<void>;
   onError: (e: unknown) => void;
+  ir: (vista: string) => void;
 }) {
   // Una llave por intento: un doble toque no crea dos reservaciones.
   const [llave] = useState(() => crypto.randomUUID());
   const [enviando, setEnviando] = useState(false);
+  const [rechazo, setRechazo] = useState<Motivo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const bloqueo = clase.reservacionId
-    ? "Ya tienes reservada esta clase."
-    : !socio.puedeReservar
-      ? textos.sinPaquete
-      : clase.estado === "LLENA"
-        ? "Esta clase está llena."
-        : null;
+
+  // Lo que ya se sabe antes de intentar. Mientras se envía no se mira: al releer, la propia reservación lo cambiaría.
+  const sabido: Motivo | null = enviando
+    ? null
+    : clase.reservacionId
+      ? { codigo: "YA_RESERVADA" }
+      : !socio.puedeReservar
+        ? { codigo: socio.paquete ? "SIN_SALDO" : "SIN_PAQUETE" }
+        : clase.estado === "LLENA"
+          ? { codigo: "CLASE_LLENA" }
+          : null;
+  const motivo = rechazo ?? sabido;
 
   async function reservar() {
     setEnviando(true);
@@ -232,34 +287,157 @@ export function DetalleClase({
       await api.reservar(slug, clase.id, llave);
       await onReservada();
     } catch (e) {
-      setError(mensajeDe(e));
+      if (e instanceof TiendaGimnasioError && e.code && RECHAZOS.has(e.code)) setRechazo({ codigo: e.code, mensaje: e.message });
+      else setError(mensajeDe(e));
       onError(e);
       setEnviando(false);
     }
   }
 
+  const horarios: Salida = ["Ver otros horarios", () => ir("reservar")];
+  const misReservaciones: Salida = ["Ver mis reservaciones", () => ir("reservaciones")];
+  const comprar: Salida = ["Comprar paquete", () => ir("paquetes")];
+  const p = socio.paquete;
+
+  let aviso: { titulo: string; texto?: string; salidas: Salida[]; filaFinal?: [string, string] } | null = null;
+  if (motivo) {
+    const { codigo, mensaje } = motivo;
+    if (codigo === "CLASE_LLENA")
+      aviso = {
+        titulo: mensaje ? "Esta clase se acaba de llenar" : "Esta clase está llena",
+        texto: mensaje
+          ? "Otra persona tomó el último lugar justo antes que tú. No se descontó ninguna clase de tu paquete."
+          : "Ya no quedan lugares.",
+        salidas: [["Ver otras clases", () => ir("reservar")]],
+      };
+    else if (codigo === "YA_RESERVADA")
+      aviso = { titulo: "Ya tienes reservada esta clase", salidas: [misReservaciones, horarios] };
+    else if (codigo === "MISMA_HORA") {
+      const otra = socio.reservaciones.find(
+        (r) => r.estado === "ACTIVA" && r.fecha === clase.fecha && r.hora === clase.hora && r.claseId !== clase.id,
+      );
+      aviso = {
+        titulo: "Ya tienes una clase a esa hora",
+        texto: otra ? `Tienes ${otra.disciplina} el ${fechaLarga(otra.fecha)} a las ${otra.hora}. Cancela esa clase o elige otro horario.` : mensaje,
+        salidas: [horarios, misReservaciones],
+      };
+    } else if (codigo === "CLASE_FUERA_DE_VIGENCIA")
+      aviso = {
+        titulo: "Esta clase queda fuera de tu paquete",
+        texto: mensaje,
+        // Con un paquete ya en cola no se puede comprar otro.
+        salidas: socio.enCola ? [horarios] : [comprar, horarios],
+        filaFinal: p ? ["Tu paquete vence", fechaConAnio(p.venceEl)] : undefined,
+      };
+    else if (codigo === "SIN_SALDO")
+      aviso = {
+        titulo: "No tienes clases disponibles",
+        texto: mensaje ?? textos.otro,
+        salidas: [comprar, misReservaciones],
+        filaFinal: ["Tu saldo", "0 clases"],
+      };
+    else if (codigo === "SIN_PAQUETE")
+      aviso = { titulo: "Necesitas un paquete para reservar", texto: mensaje ?? textos.sinPaquete, salidas: [comprar, horarios] };
+    else aviso = { titulo: "No puedes reservar esta clase", texto: mensaje, salidas: [horarios] };
+  }
+  const llena = motivo?.codigo === "CLASE_LLENA";
+
   return (
     <div className="flex flex-col gap-3">
       <Atras onClick={onAtras} a="Horario" />
       <h1 className={TITULO}>{clase.disciplina}</h1>
-      <DatosClase clase={clase} />
-      {bloqueo && <Aviso tipo="alerta">{bloqueo}</Aviso>}
+      {aviso ? (
+        <Aviso tipo="alerta" titulo={aviso.titulo} role={rechazo ? "alert" : undefined}>
+          {aviso.texto}
+        </Aviso>
+      ) : (
+        p &&
+        !p.ilimitado && (
+          <Aviso tipo="info" titulo="Se usará 1 clase">
+            De tu {p.nombre}.{p.clasesRestantes !== null && ` Te quedarán ${p.clasesRestantes - 1}.`}
+          </Aviso>
+        )
+      )}
+      <DatosClase clase={clase} filaFinal={aviso?.filaFinal} />
       {error && (
         <Aviso tipo="error" role="alert">
           {error}
         </Aviso>
       )}
-      {!bloqueo && socio.paquete && !socio.paquete.ilimitado && (
-        <p className={SUAVE}>
-          Se usará 1 clase de tu paquete.
-          {socio.paquete.clasesRestantes !== null && ` Te quedarán ${socio.paquete.clasesRestantes - 1}.`}
-        </p>
+      {aviso?.salidas.map(([texto, alTocar], i) => (
+        <button key={texto} type="button" className={i === 0 ? BOTON : BOTON_SECUNDARIO} onClick={alTocar}>
+          {texto}
+        </button>
+      ))}
+      {/* Con la clase llena no se enseña un botón apagado: solo la salida. */}
+      {!llena && (
+        <button type="button" className={BOTON} disabled={!!motivo || enviando} onClick={() => void reservar()}>
+          Confirmar reserva
+        </button>
       )}
-      <button type="button" className={BOTON} disabled={!!bloqueo || enviando} onClick={() => void reservar()}>
-        Confirmar reserva
-      </button>
-      <p className={SUAVE}>{textoCancelacion(socio.horasCancelacion)}</p>
+      <p className={`${SUAVE} text-center`}>{textoCancelacion(socio.horasCancelacion)}</p>
     </div>
+  );
+}
+
+type Salida = [string, () => void];
+
+/** Recién reservada. El saldo ya es el que quedó. */
+export function ClaseReservada({ clase, socio, onInicio }: { clase: ClaseTienda; socio: Socio; onInicio: () => void }) {
+  const p = socio.paquete;
+  return (
+    <div className="flex flex-col gap-3">
+      <Resultado icono="exito" tono="exito" titulo="Clase reservada">
+        Te esperamos, {socio.nombre.split(" ")[0]}.
+      </Resultado>
+      <Filas
+        filas={[
+          ["Clase", clase.disciplina],
+          ["Día", <Dia key="d" fecha={clase.fecha} />],
+          ["Hora", `${clase.hora} a ${clase.horaFin}`],
+          ...(p ? ([["Te quedan", p.ilimitado ? "Clases ilimitadas" : clasesDe(p.clasesRestantes ?? 0)]] as [string, string][]) : []),
+        ]}
+      />
+      <Aviso tipo="exito" role="status" titulo="Tu reservación está confirmada">
+        La ves en Mis reservaciones.
+      </Aviso>
+      <button type="button" className={BOTON} onClick={onInicio}>
+        Ir al inicio
+      </button>
+    </div>
+  );
+}
+
+const BOTON_EN_TARJETA = `${BOTON_SECUNDARIO} !min-h-10 !text-sm`;
+
+function TarjetaReserva({
+  r,
+  hoy,
+  estado,
+  children,
+}: {
+  r: ReservacionSocio;
+  hoy: string;
+  estado: [string, TonoPildora];
+  children: React.ReactNode;
+}) {
+  return (
+    <article className={`${TARJETA} flex flex-col gap-3`}>
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="gym-avatar shrink-0 !bg-(--marca-tinte) !text-(--marca-tinte-texto)">
+          {iniciales(r.disciplina)}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-bold">{r.disciplina}</span>
+          <span className="text-xs text-(--apagado) first-letter:uppercase">
+            {r.fecha === hoy ? "Hoy" : fechaLarga(r.fecha)} · {r.hora}
+          </span>
+          <span className="text-xs text-(--apagado)">Instructor {r.instructor}</span>
+        </span>
+        <Pildora tono={estado[1]}>{estado[0]}</Pildora>
+      </div>
+      {children}
+    </article>
   );
 }
 
@@ -298,6 +476,8 @@ export function Reservaciones({
   const [error, setError] = useState<string | null>(null);
   const porVenir = socio.reservaciones.filter((r) => r.porVenir);
   const historial = socio.reservaciones.filter((r) => !r.porVenir);
+  const canceladas = canceladasPorElGimnasio(socio);
+  const saldo = socio.paquete && !socio.paquete.ilimitado ? socio.paquete.clasesRestantes : null;
 
   async function cancelar(r: ReservacionSocio) {
     setEnviando(true);
@@ -320,33 +500,48 @@ export function Reservaciones({
       <Atras onClick={onAtras} />
       <h1 className={TITULO}>Mis reservaciones</h1>
       <p className={SUAVE}>{textoCancelacion(socio.horasCancelacion)}</p>
-      <CambiosDelGimnasio socio={socio} />
       {error && (
         <Aviso tipo="error" role="alert">
           {error}
         </Aviso>
       )}
+      {/* Todavía no hay avisos por WhatsApp: lo que el gimnasio canceló se ve aquí primero. */}
+      {canceladas.map((r) => (
+        <TarjetaReserva key={r.id} r={r} hoy={socio.hoy} estado={["Cancelada por el gimnasio", "neutro"]}>
+          <p className="text-sm text-(--exito)">Te devolvimos la clase. Ya está de nuevo en tu paquete.</p>
+          <button type="button" className={BOTON_EN_TARJETA} onClick={() => ir("reservar")}>
+            Reservar otra clase
+          </button>
+        </TarjetaReserva>
+      ))}
       {porVenir.length === 0 && <p className={`${TARJETA} ${SUAVE}`}>No tienes clases por venir.</p>}
       {porVenir.map((r) => (
-        <div key={r.id} className={`${TARJETA} flex flex-col gap-2`}>
-          <div className="flex flex-col">
-            <span className="font-semibold">{r.disciplina}</span>
-            <span className={SUAVE}>
-              {fechaLarga(r.fecha)} · {r.hora} · Instructor {r.instructor}
-            </span>
-          </div>
+        <TarjetaReserva
+          key={r.id}
+          r={r}
+          hoy={socio.hoy}
+          estado={r.cambioDeHorario ? ["Cambió de horario", "marca"] : ["Confirmada", "exito"]}
+        >
+          {r.cambioDeHorario && <p className="text-sm text-(--exito)">El gimnasio movió esta clase. Puedes cancelar sin costo.</p>}
           {r.puedeCancelar && (
             <>
-              <span className={SUAVE}>
-                {r.devolveria ? "Si cancelas, se te devuelve la clase." : "Si cancelas ahora, pierdes la clase."}
-              </span>
-              <button type="button" className={BOTON_SECUNDARIO} onClick={() => setPorCancelar({ ...r, falta: faltaPara(r.inicio, Date.now()) })}>
+              {!r.cambioDeHorario &&
+                (r.devolveria ? (
+                  <p className="text-sm text-(--exito)">Si cancelas, se te devuelve la clase.</p>
+                ) : (
+                  <p className="text-sm text-(--rosa-texto)">Si cancelas ahora, pierdes la clase.</p>
+                ))}
+              <button
+                type="button"
+                className={BOTON_EN_TARJETA}
+                onClick={() => setPorCancelar({ ...r, falta: faltaPara(r.inicio, Date.now()) })}
+              >
                 Cancelar clase
               </button>
             </>
           )}
-          {r.marcada && <span className={SUAVE}>Tu asistencia ya está registrada.</span>}
-        </div>
+          {r.marcada && <p className={SUAVE}>Tu asistencia ya está registrada.</p>}
+        </TarjetaReserva>
       ))}
       <button type="button" className={BOTON} onClick={() => ir("reservar")}>
         Reservar otra clase
@@ -366,18 +561,24 @@ export function Reservaciones({
         </>
       )}
       {porCancelar && (
-        <div role="dialog" aria-modal="true" aria-label="Cancelar clase" className="fixed inset-0 z-10 flex items-end justify-center bg-black/50 p-4">
-          <div className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-5">
-            <h2 className="text-lg font-bold">¿Cancelar tu clase?</h2>
-            <p className="text-sm">
+        <div role="dialog" aria-modal="true" aria-label="Cancelar clase" className="fixed inset-0 z-10 flex items-end justify-center bg-black/50">
+          <div className="gym-hoja">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="gym-titulo">¿Cancelar tu clase?</h2>
+              <button type="button" aria-label="Cerrar" onClick={() => setPorCancelar(null)} className="gym-avatar cursor-pointer !text-lg">
+                ×
+              </button>
+            </div>
+            <p className={SUAVE}>
               {porCancelar.disciplina}, {fechaLarga(porCancelar.fecha)} a las {porCancelar.hora}. {porCancelar.falta}.{" "}
               {porCancelar.devolveria ? "Se te devuelve la clase." : "Ya falta muy poco, así que no se te devuelve la clase."}
+              {!porCancelar.devolveria && saldo !== null && ` ${saldo === 1 ? "Queda 1 clase" : `Quedan ${saldo} clases`} en tu paquete.`}
             </p>
             <button type="button" className={BOTON_SECUNDARIO} onClick={() => setPorCancelar(null)}>
               Mantener clase
             </button>
             <button type="button" className={BOTON} disabled={enviando} onClick={() => void cancelar(porCancelar)}>
-              Sí, cancelar
+              Cancelar clase
             </button>
           </div>
         </div>

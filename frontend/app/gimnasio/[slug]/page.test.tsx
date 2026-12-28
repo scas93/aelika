@@ -117,7 +117,7 @@ describe("tienda del gimnasio", () => {
     expect(screen.getByRole("dialog").textContent).toContain("no se te devuelve la clase");
   });
 
-  it("el visitante toca una clase y ve su detalle con «Entra para reservar»", async () => {
+  it("el visitante toca una clase y ve su detalle con «Elegir paquete» y «Entrar»", async () => {
     vista = "horario";
     api();
     const empujar = vi.spyOn(window.history, "pushState");
@@ -126,7 +126,9 @@ describe("tienda del gimnasio", () => {
     expect(empujar).toHaveBeenLastCalledWith(null, "", "/somara?v=clase");
     vista = "clase";
     rerender(<TiendaGimnasio />);
-    expect(await screen.findByRole("button", { name: "Entra para reservar" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Ya soy socio · Entrar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Elegir paquete" })).toBeTruthy();
+    expect(screen.getByText(/con 6 horas o más/)).toBeTruthy();
   });
 
   it("los paquetes marcan «Más elegido» y el precio por clase", async () => {
